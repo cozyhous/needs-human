@@ -397,6 +397,8 @@ def main(
         if args.version:
             return _print_version(out)
         if getattr(args, "setup", None):
+            if args.instance:
+                out, err = setup_run.with_instance(out, args), setup_run.with_instance(err, args)
             return _run_settings(lambda: args.setup(args, out, err, tools), err)
         return _run(args, out, err, cwd, registry, rest_factory, board_factory, updater)
 

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -19,6 +21,7 @@ from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 from .. import config, former
 from ..errors import NhctlError
 from ..github import HttpResponse, urllib_transport
+from ..update import DISABLE_ENV
 
 # The states of a step. A step for a person cannot be done by a command: the text says where to click and how to see that it is done.
 DONE = "done"
@@ -115,6 +118,8 @@ class Tools:
             env[config.INSTANCE_DIR_ENV] = str(self.instance_dir)
         if config.STATE_DIR_ENV in os.environ:
             env[config.STATE_DIR_ENV] = os.environ[config.STATE_DIR_ENV]
+        # Whether the tool is behind its remote is no business of setup.
+        env[DISABLE_ENV] = "1"
         return env
 
     def run(self, command: Sequence[str], text: Optional[str] = None, folder: Optional[Path] = None, timeout: float = TIMEOUT) -> Result:
@@ -136,7 +141,19 @@ class Tools:
 
     def request(self, method: str, url: str, headers: Mapping[str, str], data: Optional[bytes]) -> HttpResponse:
         """A call to GitHub as the App."""
-        return urllib_transport(method, url, headers, data)
+        try:
+            return urllib_transport(method, url, headers, data)
+        except (OSError, http.client.HTTPException) as exc:
+            # Only the kind of error: the address may have a code in it.
+            raise NhctlError(f"GitHub gave no answer ({type(exc).__name__}).") from None
+
+    def open(self, address: str) -> None:
+        """Opens a page in the browser of this Mac."""
+        self.run(["/usr/bin/open", address])
+
+    def has_terminal(self) -> bool:
+        """Whether a person sees the output and can answer."""
+        return sys.stdin.isatty() and sys.stdout.isatty()
 
     def write(self, path: Path, content: bytes, mode: int = 0o644, new: bool = False) -> None:
         """Writes a file in one replace. With new, it fails when something is there already, also a broken link."""

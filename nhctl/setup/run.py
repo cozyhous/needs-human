@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import shlex
 from dataclasses import dataclass
-from typing import Callable, Optional, TextIO
+from typing import Any, Callable, Optional, TextIO
 
 from .. import checkup, config
 from ..errors import NhctlError
-from . import board, files, labels, local, repository
+from . import app, board, files, labels, local, repository
 from .base import BLOCKED, DONE, LEFT_OUT, TODO, UNKNOWN, Blocked, Report, Tools, plan_id
 from .context import Setup
 
@@ -37,11 +39,13 @@ STEPS = (
     Step("views", "the views of the board", board.look_views),
     Step("workflows", "the built-in workflows of the board", board.look_workflows),
     Step("forms", "the issue forms", local.look_forms),
+    Step(app.WHAT, "the GitHub App and its key in the Keychain", app.look),
+    Step(app.INSTALLATION, "the App on the account of the issue repository", app.look_installation),
 )
 
 # What exists already and can be taken over -> the function. What a person confirms -> the function.
 ADOPT = {"repository": repository.adopt, "board": board.adopt}
-CONFIRM = {"views": board.confirm, "workflows": board.confirm}
+CONFIRM = {"views": board.confirm, "workflows": board.confirm, app.PRIVATE: app.confirm}
 
 
 def step_named(name: str) -> Step:
@@ -80,6 +84,33 @@ def add_parsers(setup: argparse._SubParsersAction, run: Callable[..., None]) -> 
     confirm.add_argument("what", choices=list(CONFIRM))
     confirm.add_argument("--yes", action="store_true", required=True, help="a person has seen it")
     run(confirm, note_confirmation)
+    make = setup.add_parser("app", help="for a person in their own terminal: make the GitHub App in the browser and keep its key in the Keychain")
+    make.add_argument("--name", help="name of the App, which has to be unique on GitHub (default <owner>-needs-human); you can still change it in the browser")
+    make.add_argument("--again", action="store_true", help="a person has looked: the App of the last try is not there, or another one is wanted")
+    make.add_argument("--manual", action="store_true", help="only print the page of GitHub with the values filled in; the key then comes with import-key")
+    run(make, lambda args, out, err, tools=None: app.make(_setup(args, tools), args, out))
+    key = setup.add_parser("import-key", help="for a person in their own terminal: put the downloaded key of the App into the Keychain")
+    key.add_argument("file", help="the .pem file that the browser saved")
+    key.add_argument("--app-id", type=_number, metavar="ID", help="the ID on the page of the App; needed when the settings have none")
+    run(key, lambda args, out, err, tools=None: app.import_key(_setup(args, tools), args, out))
+
+
+def with_instance(out: TextIO, args: argparse.Namespace) -> Any:
+    """The output, with --instance in every command that it names: without it, the command would work on another instance."""
+    command = f"nhctl --instance {shlex.quote(str(args.instance))} setup "
+    return _Commands(out, json.dumps(command, ensure_ascii=False)[1:-1] if getattr(args, "json", False) else command)
+
+
+class _Commands:
+    def __init__(self, out: TextIO, command: str):
+        self._out, self._command = out, command
+
+    def write(self, text: str) -> int:
+        # Not in a message of a commit, "... (nhctl setup board)".
+        return self._out.write(re.sub(r"nhctl setup (?!\w+\))", lambda _found: self._command, text))
+
+    def flush(self) -> None:
+        self._out.flush()
 
 
 def show_status(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
@@ -202,6 +233,12 @@ def _add_options(parser: argparse.ArgumentParser, step: str) -> None:
         parser.add_argument("--terminal-title", metavar="TITLE", help="title of the terminal of its first agent in Orca")
     elif step == "board":
         parser.add_argument("--title", help=f"title of a new board (default {board.TITLE})")
+
+
+def _number(text: str) -> str:
+    if not (text.isascii() and text.isdigit()):
+        raise argparse.ArgumentTypeError(f"must be a number: {text}")
+    return text
 
 
 def _setup(args: argparse.Namespace, tools: Optional[Tools]) -> Setup:

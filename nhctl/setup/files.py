@@ -219,7 +219,14 @@ def publish(
         for path, text in texts.items()
         if text != states[path].folder
     ]
-    return writes + _finish(setup, message, list(texts), start)
+    commit, push = _finish(setup, message, list(texts), start)
+    if not writes:
+        # `setup app` has written the settings already, so nothing is noted yet.
+        commit.check = lambda: [check(path) for path in texts]
+        commit.run = lambda: (note(), _commit(setup))
+        commit.detail = [line for path, text in texts.items() for line in difference(states[path].head, text)]
+        commit.after += f" ({'; '.join(line for path in texts for line in lines[path])})"
+    return [*writes, commit, push]
 
 
 def unfinished(setup: Any) -> Optional[tuple]:

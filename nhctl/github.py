@@ -175,11 +175,41 @@ def load_app_key() -> Any:
         raise NhctlError(
             f"Could not read the App key ({config.KEYCHAIN_SERVICE}) from the Keychain (exit code {result.returncode})."
         )
+    return parse_app_key(result.stdout)
+
+
+def parse_app_key(stored: str) -> Any:
+    """The private key from the text in the Keychain. No error message holds any of it."""
     try:
-        pem = base64.b64decode(result.stdout.strip(), validate=True)
+        pem = base64.b64decode(stored.strip(), validate=True)
         return serialization.load_pem_private_key(pem, password=None)
     except (binascii.Error, ValueError, TypeError):
         raise NhctlError("The App key in the Keychain has the wrong format. It must be a PEM file encoded in base64.") from None
+
+
+def app_jwt(app_id: str, key: Any, now: float) -> str:
+    """The token with which the App itself asks GitHub, for the next nine minutes. It needs no installation."""
+    header = _b64url(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+    payload = _b64url(json.dumps({"iat": int(now) - 60, "exp": int(now) + 540, "iss": app_id}).encode())
+    signature = key.sign(f"{header}.{payload}".encode(), padding.PKCS1v15(), hashes.SHA256())
+    return f"{header}.{payload}.{_b64url(signature)}"
+
+
+def api_headers(authorization: str = "") -> dict:
+    return {
+        **({"Authorization": authorization} if authorization else {}),
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": USER_AGENT,
+    }
+
+
+def describe(response: HttpResponse) -> str:
+    """What went wrong: the status code and GitHub's message, nothing else."""
+    data = response.json()
+    message = data.get("message") if isinstance(data, dict) else None
+    hint = " (moved: the issue may have been transferred or the repository renamed)" if 300 <= response.status < 400 else ""
+    return f"HTTP {response.status}" + (f" {message}" if message else "") + hint
 
 
 class AppAuth:
@@ -215,24 +245,19 @@ class AppAuth:
     def _jwt(self) -> str:
         if self._key is None:
             self._key = self._key_loader()
-        now = int(self._clock())
-        header = _b64url(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
-        payload = _b64url(json.dumps({"iat": now - 60, "exp": now + 540, "iss": self._app_id}).encode())
-        signing_input = f"{header}.{payload}".encode()
-        signature = self._key.sign(signing_input, padding.PKCS1v15(), hashes.SHA256())
-        return f"{header}.{payload}.{_b64url(signature)}"
+        return app_jwt(self._app_id, self._key, self._clock())
 
     def _mint(self) -> None:
         path = f"/app/installations/{self._installation_id}/access_tokens"
         response = self._transport(
             "POST",
             config.API_URL + path,
-            _base_headers(f"Bearer {self._jwt()}"),
+            api_headers(f"Bearer {self._jwt()}"),
             None,
         )
         data = response.json()
         if response.status != 201 or not isinstance(data, dict) or "token" not in data:
-            raise NhctlError(f"Could not get an installation token for the App: {_describe(response)}")
+            raise NhctlError(f"Could not get an installation token for the App: {describe(response)}")
         self.__token = str(data["token"])
         self.__expires_at = _parse_time(data.get("expires_at")) or self._clock() + 3000
 
@@ -348,13 +373,13 @@ class GitHubRest:
 
     def _send(self, method: str, url: str, body: Any) -> HttpResponse:
         data = json.dumps(body).encode() if body is not None else None
-        headers = _base_headers(f"token {self._auth.token()}")
+        headers = api_headers(f"token {self._auth.token()}")
         if data is not None:
             headers["Content-Type"] = "application/json"
         response = self._transport(method, url, headers, data)
         if response.status >= 300:
             path = urllib.parse.urlsplit(url).path
-            raise GitHubError(f"GitHub API {method} {path} failed: {_describe(response)}", response.status)
+            raise GitHubError(f"GitHub API {method} {path} failed: {describe(response)}", response.status)
         return response
 
 
@@ -367,23 +392,6 @@ def _repository_of(data: Mapping[str, Any]) -> str:
 
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-
-def _base_headers(authorization: str) -> dict:
-    return {
-        "Authorization": authorization,
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": USER_AGENT,
-    }
-
-
-def _describe(response: HttpResponse) -> str:
-    """What went wrong: the status code and GitHub's message, nothing else."""
-    data = response.json()
-    message = data.get("message") if isinstance(data, dict) else None
-    hint = " (moved: the issue may have been transferred or the repository renamed)" if 300 <= response.status < 400 else ""
-    return f"HTTP {response.status}" + (f" {message}" if message else "") + hint
 
 
 def _next_link(headers: Mapping[str, str]) -> Optional[str]:

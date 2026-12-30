@@ -12,6 +12,9 @@
 - repository.py  the issue repository
 - labels.py      its labels
 - board.py       the board with its fields, views and workflows
+- app.py         the GitHub App and its installation, and the commands for its key
+- manifest.py    the local page that the browser comes back to when GitHub has made the App
+- keychain.py    the key in the Keychain
 
 `status` and `plan` change nothing. `apply` carries out a plan that somebody has seen: it computes the plan again and stops when
 that is another one.

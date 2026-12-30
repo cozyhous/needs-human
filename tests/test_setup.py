@@ -110,15 +110,16 @@ class ManualTest(unittest.TestCase):
 
 
 class WayTest(SetupCase):
-    """An installation from an empty home folder to the issue forms."""
+    """An installation from an empty home folder to the installed App."""
 
     def test_with_a_bot(self):
-        self.install_until("forms")
+        self.install_until("installation")
         code, out, err = self.nhctl("setup", "status", "--json")
         self.assertEqual({step["step"]: step["state"] for step in json.loads(out)["steps"]}, dict.fromkeys((step.name for step in run.STEPS), "done"), err)
         self.assertEqual(code, 0)
         self.assertEqual(self.git("log", "--format=%s", "--reverse").splitlines(), [
             "Start the instance of needs-human (nhctl setup repository)", "Add the project app (nhctl setup project)", "Set the board (nhctl setup board)", "Make the issue forms (nhctl setup forms)",
+            "Set the GitHub App (nhctl setup app)", "Set the installation of the GitHub App (nhctl setup installation)",
         ])
         self.assertEqual((self.git("status", "--porcelain"), self.git("rev-parse", "HEAD")), ("", self.world.main()))
         found, made = self.world.repository(), self.world.the_board()
@@ -131,13 +132,11 @@ class WayTest(SetupCase):
         self.assertEqual(self.settings()["repository_id"], found["id"])
         self.assertEqual((self.settings()["board"]["number"], self.settings()["board"]["id"]), (made["number"], made["id"]))
         self.assertIn('assignees: ["alice"]', self.world.on_github(".github/ISSUE_TEMPLATE/decision.yml"))
-        # What is left belongs to the App: `config check` finds nothing else.
-        _code, _out, err = self.nhctl("config", "check")
-        self.assertEqual(re.findall(r"fill in ([\w.]+)", err), ["github_app.slug", "github_app.app_id", "github_app.installation_id"])
-        self.assertNotIn("registry", err)
+        code, out, err = self.nhctl("config", "check")
+        self.assertEqual((code, err), (0, ""), out)
 
     def test_without_a_bot(self):
-        self.install_until("forms", bot=False)
+        self.install_until("installation", bot=False)
         self.assertNotIn("bot", self.settings()["operator"])
         self.assertNotIn("orca", (self.world.folder / "registry" / "agents.yaml").read_text(encoding="utf-8").replace("orca:", ""))
 
@@ -157,7 +156,7 @@ class WayTest(SetupCase):
         self.apply(step, *options)
 
     def test_second_run_changes_nothing(self):
-        self.install_until("forms")
+        self.install_until("installation")
         self.world.journal.clear()
         for step in run.STEPS:
             known, out = self.plan(step.name)
@@ -423,6 +422,21 @@ class RefusalTest(SetupCase):
         code, out, _err = self.nhctl("setup", "status", "--json")
         states = {step["step"]: step["state"] for step in json.loads(out)["steps"]}
         self.assertEqual((code, states["install"], states["settings"], states["project"], states["labels"], states["board"]), (1, "done", "done", "done", "unknown", "unknown"))
+
+
+class RepeatedSettingsTest(SetupCase):
+    def test_same_answers_later(self):
+        """Nothing is changed or refused. Another repository or state folder would leave the notes of setup behind."""
+        self.install_until("labels")
+        before = self.snapshot()
+        code, out, err = self.nhctl("setup", "plan", "settings", "--folder", self.world.folder, *self.ANSWERS, "--set", "paths.state_dir=~/.local/state/needs-human")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("setup apply", out)
+        self.assertEqual(self.snapshot(), before)
+        for value in ("repository=alice/other", "paths.state_dir=~/elsewhere"):
+            code, out, err = self.nhctl("setup", "plan", "settings", "--set", value)
+            self.assertIn(f"{value.split('=')[0]} cannot be changed here any more", out + err)
+        self.assertEqual(self.snapshot(), before)
 
 
 class FileTest(SetupCase):

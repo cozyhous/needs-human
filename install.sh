@@ -124,7 +124,7 @@ sys.path = [path for path in sys.path if path]
 assert sys.version_info >= (3, 11)
 import yaml
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding' </dev/null >/dev/null 2>&1
+from cryptography.hazmat.primitives.asymmetric import padding, rsa' </dev/null >/dev/null 2>&1
 }
 
 # can_make <python>: whether an environment can be made with it.

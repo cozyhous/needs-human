@@ -309,10 +309,11 @@ def _check_changes(setup: Setup, changes: Mapping[str, Any], old: Optional[str],
     wrong = [partial.problems[key] for key in changes if key in partial.problems]
     if wrong:
         raise Blocked(f"Nothing was changed: {'; '.join(wrong)}.")
-    moved = [key for key in changes if key in ("paths.state_dir", "repository")]
-    if moved and old is not None:
+    if old is not None:
         before = config.read_partial(setup.path, old)
-        if before.fields["repository"] and setup.record.path.exists():
+        # The same value given again changes nothing.
+        moved = [key for key, field in (("paths.state_dir", "state_dir"), ("repository", "repository")) if key in changes and before.fields[field] != partial.fields[field]]
+        if moved and before.fields["repository"] and setup.record.path.exists():
             raise Blocked(f"{moved[0]} cannot be changed here any more, because setup has its notes in {setup.record.folder}. Move the state folder and change the value by hand.")
 
 

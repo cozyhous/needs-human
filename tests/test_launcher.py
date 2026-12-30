@@ -52,7 +52,7 @@ def main(args):
 
 CRYPTOGRAPHY = ("__init__", "hazmat/__init__", "hazmat/primitives/__init__", "hazmat/primitives/hashes",
                 "hazmat/primitives/serialization", "hazmat/primitives/asymmetric/__init__",
-                "hazmat/primitives/asymmetric/padding")
+                "hazmat/primitives/asymmetric/padding", "hazmat/primitives/asymmetric/rsa")
 
 # A shell without execfail, such as dash, ends with the error when exec fails (/bin/sh on macOS is bash).
 HAS_EXECFAIL = subprocess.run(["/bin/sh", "-c", "shopt -s execfail"], capture_output=True).returncode == 0

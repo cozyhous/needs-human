@@ -11,20 +11,32 @@ from __future__ import annotations
 import atexit
 import base64
 import copy
+import html
+import http.client
 import io
 import json
 import os
+import re
+import secrets
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
 import tests  # noqa: F401 - prepares the test environment before nhctl is imported
 from nhctl import cli, config
+from nhctl.errors import NhctlError
+from nhctl.github import HttpResponse
+from nhctl.registry import Registry
 from nhctl.setup import board
 from nhctl.setup.base import Result, Tools
 
@@ -59,8 +71,22 @@ class World:
         # Runs before the read or write with this text in its command, once.
         self.meanwhile: list = []
         self._late: list = []
+        # Apps on GitHub, and the codes for which GitHub gives one of them once.
+        self.apps: dict = {}
+        self.codes: dict = {}
+        self.installations: list = []
+        self.tokens: dict = {}
+        # (account, service) -> text. `security` answers with an error although it has stored something, or stores nothing.
+        self.keychain: dict = {}
+        self.security = "works"
+        self.terminal = True
+        self.browser: Callable[[str], None] = self.make_app
+        # Every page of the local server, every command with its arguments, and everything that nobody may see.
+        self.pages: list = []
+        self.commands: list = []
+        self.secrets: set = set()
         # The last number that was given out.
-        self.last = {"id": 5000, "mark": 0}
+        self.last = {"id": 5000, "mark": 0, "key": 0}
         (self.home / ".local" / "bin").mkdir(parents=True)
         (self.home / ".local" / "bin" / "nhctl").symlink_to(config.TOOL_DIR / "bin" / "nhctl")
         (self.home / ".gitconfig").write_text("[user]\n\tname = Alice\n\temail = alice@example.com\n", encoding="utf-8")
@@ -115,7 +141,134 @@ class World:
         done = subprocess.run(["git", "-C", str(self.repository()["bare"]), "show", f"main:{path}"], capture_output=True, text=True, check=False)
         return done.stdout if done.returncode == 0 else None
 
+    # The App.
+
+    def new_key(self) -> bytes:
+        """The next private key in a PEM file. Making one takes a while, so the tests share them."""
+        number = self.number("key") - 1
+        while len(_KEYS) <= number:
+            _KEYS.append(rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
+        self.secrets.add(_KEYS[number].decode())
+        return _KEYS[number]
+
+    def secret(self) -> str:
+        made = secrets.token_hex(20)
+        self.secrets.add(made)
+        return made
+
+    def add_app(self, name: str, owner: str = OWNER, **more: Any) -> dict:
+        """An App on GitHub, without a key."""
+        number = self.number()
+        self.apps[number] = {"id": number, "slug": name.lower().replace(" ", "-"), "name": name, "owner": self.accounts[owner], "html_url": f"https://github.com/apps/{name}",
+                             "permissions": {"issues": "write", "metadata": "read"}, "events": ["issues", "issue_comment"], "keys": [], **more}
+        return self.apps[number]
+
+    def app_key(self, app: dict) -> bytes:
+        """A person clicks "Generate a private key"."""
+        app["keys"].append(self.new_key())
+        return app["keys"][-1]
+
+    def install(self, app: dict, account_name: str = OWNER, repositories: tuple = (), **more: Any) -> dict:
+        found = {"id": self.number(), "app_id": app["id"], "account": self.accounts[account_name], "repository_selection": "selected", "permissions": dict(app["permissions"]),
+                 "suspended_at": None, "html_url": "https://github.com/settings/installations/1", "repositories": list(repositories), **more}
+        self.installations.append(found)
+        return found
+
+    def get(self, url: str, host: Optional[str] = None, method: str = "GET") -> tuple:
+        """What a browser on this Mac gets: (status, page, headers)."""
+        parts = urllib.parse.urlsplit(url)
+        connection = http.client.HTTPConnection("127.0.0.1", parts.port, timeout=10)
+        connection.request(method, parts.path + (f"?{parts.query}" if parts.query else ""), headers={"Host": host or parts.netloc})
+        answer = connection.getresponse()
+        page = answer.read().decode()
+        connection.close()
+        self.pages += [page, str(answer.headers)]
+        return answer.status, page, answer.headers
+
+    def submit(self, url: str, owner: str = OWNER, **more: Any) -> tuple:
+        """The owner clicks the button of the local page and the one of GitHub. (App, address that GitHub sends the browser back to)"""
+        _status, page, _headers = self.get(url)
+        action = html.unescape(re.search(r'action="([^"]+)"', page).group(1))
+        manifest = json.loads(html.unescape(re.search(r'name="manifest" value="([^"]+)"', page).group(1)))
+        self.form = (action, manifest)
+        app = self.add_app(manifest["name"], owner, **{"permissions": dict(manifest["default_permissions"]), "events": list(manifest["default_events"]), **more})
+        code = self.secret()
+        self.codes[code] = app["id"]
+        state = urllib.parse.parse_qs(urllib.parse.urlsplit(action).query)["state"][0]
+        self.secrets.add(state)
+        return app, f"{manifest['redirect_url']}?{urllib.parse.urlencode({'code': code, 'state': state})}"
+
+    def make_app(self, url: str, **more: Any) -> None:
+        """The browser of the owner, to the end."""
+        _app, back = self.submit(url, **more)
+        status, _page, headers = self.get(back)
+        assert status == 303, status
+        self.last_page = self.get(urllib.parse.urljoin(url, headers["Location"]))[1]
+
+    def request(self, method: str, path: str, headers: Any) -> HttpResponse:
+        """GitHub as the App sees it."""
+        status, data = self._as_app(method, path, headers.get("Authorization", ""))
+        return HttpResponse(status, {}, json.dumps(data, default=str).encode())
+
+    def _as_app(self, method: str, path: str, authorization: str) -> tuple:
+        path, _sep, _query = path.partition("?")
+        parts = path.strip("/").split("/")
+        if parts[0] == "app-manifests" and method == "POST":
+            number = self.codes.pop(parts[1], None)
+            if number is None:
+                return 404, {"message": "Not Found"}
+            app = self.apps[number]
+            return 201, {**{name: value for name, value in app.items() if name != "keys"}, "pem": self.app_key(app).decode(), "client_id": "Iv1.x", "client_secret": self.secret(), "webhook_secret": self.secret()}
+        if path == "/installation/repositories":
+            found = self.tokens.get(authorization.removeprefix("Bearer "))
+            if found is None:
+                return 401, {"message": "Bad credentials"}
+            there = list(self.repositories.values()) if found["repository_selection"] == "all" else found["repositories"]
+            return (200, {"total_count": len(there), "repositories": there}) if there else (404, {"message": "Not Found"})
+        app = self._signed_by(authorization.removeprefix("Bearer "))
+        if app is None:
+            return 401, {"message": "A JSON web token could not be decoded"}
+        if path == "/app":
+            return 200, {name: value for name, value in app.items() if name != "keys"}
+        mine = [item for item in self.installations if item["app_id"] == app["id"]]
+        if path == "/app/installations":
+            return 200, mine
+        found = next((item for item in mine if parts[:2] == ["app", "installations"] and str(item["id"]) == parts[2]), None)
+        if found and parts[3:] == ["access_tokens"] and method == "POST":
+            token = self.secret()
+            self.tokens[token] = found
+            return 201, {"token": token, "expires_at": "2099-01-01T00:00:00Z"}
+        return 404, {"message": "Not Found"}
+
+    def _signed_by(self, token: str) -> Optional[dict]:
+        try:
+            head, payload, signature = token.split(".")
+            app = self.apps.get(int(json.loads(_decoded(payload))["iss"]))
+        except ValueError:
+            return None
+        for pem in app["keys"] if app else ():
+            try:
+                serialization.load_pem_private_key(pem, None).public_key().verify(_decoded(signature), f"{head}.{payload}".encode(), padding.PKCS1v15(), hashes.SHA256())
+                return app
+            except InvalidSignature:
+                pass
+        return None
+
     # The Mac.
+
+    def in_keychain(self, words: list) -> Result:
+        """`security` with these arguments."""
+        given = dict(zip(words[1::2], words[2::2]))
+        place = (given.get("-a"), given.get("-s"))
+        if words[0] == "find-generic-password" and words[-1] == "-w":
+            return Result(0, self.keychain[place] + "\n", "") if place in self.keychain else Result(44, "", "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n")
+        assert words[0] == "add-generic-password" and "-U" not in words, "setup never replaces an item"
+        error = Result(0, f"security> {' '.join(words)}\n", f"security: SecKeychainItemCreateFromContent: failed {' '.join(words)}\n")
+        if place in self.keychain or self.security == "refuses":
+            return error
+        self.keychain[place] = given["-w"]
+        return error if self.security == "complains" else Result(0, "", "")
 
     def tools(self) -> "FakeTools":
         return FakeTools(self)
@@ -294,6 +447,15 @@ class FakeTools(Tools):
             return self.world.gh(command[4], command[5], json.loads(text) if "--input" in command else None, headers)
         if name == "gh" and command[1:3] == ["config", "get"]:
             return Result(0, "https\n", "")
+        self.world.commands.append(" ".join(command))
+        if name == "security":
+            assert command[0] == "/usr/bin/security", command
+            if command[1:] != ["-i"]:
+                return self.world.in_keychain(command[1:])
+            assert text.endswith("\n") and text.count("\n") == 1 and len(text) <= 4094
+            return self.world.count("security add", lambda: self.world.in_keychain(text.split()), lambda: Result(1, "", text))
+        if name == "nhctl":
+            return self._nhctl(command[1:], folder)
         if name == "xcode-select":
             return Result(0, "/Library/Developer/CommandLineTools\n", "")
         if name == "python3":
@@ -314,6 +476,36 @@ class FakeTools(Tools):
         if what in _GIT_WRITES or (what == "remote" and "add" in command):
             return self.world.count(f"git {what}", do, lambda: Result(128, "", "fatal: the connection was closed"), in_doubt=what == "push")
         return do()
+
+    def _nhctl(self, args: list, folder) -> Result:
+        """The commands that need the complete settings and nothing else of the instance."""
+        config.load_instance(self.world.folder)
+        if args == ["whoami"]:
+            found = Registry.load(self.world.folder / "registry").agents_for_path(folder)
+            return Result(0, f"{found[0].id}\tproject=x\n", "") if found else Result(1, "", "nhctl: this folder has no agent")
+        assert args == ["issue", "list"], args
+        return Result(0, "", "")
+
+    def request(self, method, url, headers, data) -> HttpResponse:
+        assert url.startswith(config.API_URL), url
+        path = url.removeprefix(config.API_URL)
+        if not self.world.reachable:
+            raise NhctlError("Could not connect to GitHub: no route")
+        do = lambda: self.world.request(method, path, headers)  # noqa: E731
+        if not path.startswith("/app-manifests/"):
+            return do()
+
+        def lost():
+            raise NhctlError("GitHub gave no answer (TimeoutError).")
+
+        return self.world.count("app POST conversions", do, lost, in_doubt=False)
+
+    def open(self, address: str) -> None:
+        self.world.thread = threading.Thread(target=self.world.browser, args=(address,), daemon=True)
+        self.world.thread.start()
+
+    def has_terminal(self) -> bool:
+        return self.world.terminal
 
     def find(self, name: str) -> Optional[str]:
         return self.world.programs.get(name)
@@ -343,6 +535,10 @@ def _base() -> Path:
 
 
 _FOLDERS: list = []
+# Private keys in PEM files.
+_KEYS: list = []
+# What `keep` copies of the world.
+_STATE = ("repositories", "boards", "last", "time", "apps", "codes", "installations", "tokens", "keychain", "secrets")
 # (last step, whether with a bot) -> what the world had then.
 _KEPT: dict = {}
 
@@ -365,15 +561,22 @@ class SetupCase(unittest.TestCase):
         known = config.instance() if config._instance is not None else None
         self.addCleanup(config.reset_instance, known)
         self.world = World(self.base)
+        # The last step that install_until has done.
+        self.installed = None
         os.environ["HOME"] = str(self.world.home)
         self.project_folder = self.world.home / "work" / "app"
         self.project_folder.mkdir(parents=True)
+        # Everything that a command has written.
+        self.said: list = []
 
     def nhctl(self, *args: str) -> tuple:
         """(exit code, output, errors)"""
         out, err = io.StringIO(), io.StringIO()
         config.reset_instance()
-        code = cli.main([str(arg) for arg in args], out=out, err=err, cwd=Path("/"), tools=self.world.tools())
+        try:
+            code = cli.main([str(arg) for arg in args], out=out, err=err, cwd=Path("/"), tools=self.world.tools())
+        finally:
+            self.said += [out.getvalue(), err.getvalue()]
         return code, out.getvalue(), err.getvalue()
 
     def plan(self, step: str, *options: str) -> tuple:
@@ -421,13 +624,16 @@ class SetupCase(unittest.TestCase):
 
     def install_until(self, last: str, bot: bool = True) -> None:
         """Every step up to this one, as the owner and the agent do them."""
-        steps = ("settings", "repository", "project", "labels", "board", "views", "workflows", "forms")
-        kept = next((step for step in reversed(steps[: steps.index(last) + 1]) if (step, bot) in _KEPT), None)
+        steps = ("settings", "repository", "project", "labels", "board", "views", "workflows", "forms", "app", "installation")
         fresh = not self.world.journal and self.world.last["id"] == 5000
-        if kept and fresh:
-            self.restore(self.base.with_name(f"{kept}-{bot}"), _KEPT[kept, bot])
-            if kept == last:
-                return
+        done = self.installed
+        if fresh:
+            done = next((step for step in reversed(steps[: steps.index(last) + 1]) if (step, bot) in _KEPT), None)
+            if done:
+                self.restore(self.base.with_name(f"{done}-{bot}"), _KEPT[done, bot])
+        self.installed = last
+        if done == last:
+            return
         answers = self.ANSWERS if bot else (*self.ANSWERS[:4], "--unset", "operator.bot")
         orca = ("--orca-repo", "app", "--terminal-title", "app-main") if bot else ()
         for step, options in (
@@ -439,14 +645,25 @@ class SetupCase(unittest.TestCase):
             ("views", ()),
             ("workflows", ()),
             ("forms", ()),
+            ("app", ()),
+            ("installation", ()),
         ):
-            if kept and fresh and steps.index(step) <= steps.index(kept):
+            if done and steps.index(step) <= steps.index(done):
                 continue
             if step == "workflows":
                 self.nhctl("setup", "confirm", "workflows", "--yes")
             elif step == "views":
                 self.apply(step)
                 self.nhctl("setup", "confirm", "views", "--yes")
+            elif step == "app":
+                code, out, err = self.nhctl("setup", "app")
+                self.assertEqual(code, 0, out + err)
+                self.apply(step)
+                self.nhctl("setup", "confirm", "app-private", "--yes")
+            elif step == "installation":
+                app, = self.world.apps.values()
+                self.world.install(app, repositories=(self.world.repository(),))
+                self.done(step)
             else:
                 self.done(step, *options)
             self.assertEqual(self.state(step), "done", self.report(step))
@@ -458,7 +675,7 @@ class SetupCase(unittest.TestCase):
     def keep(self, folder: Path) -> dict:
         """Copies the home folder and GitHub, and gives what `restore` needs with it."""
         shutil.copytree(self.base, folder, symlinks=True)
-        return {name: copy.deepcopy(getattr(self.world, name)) for name in ("repositories", "boards", "last", "time")}
+        return {name: copy.deepcopy(getattr(self.world, name)) for name in _STATE}
 
     def restore(self, folder: Path, state: dict) -> None:
         shutil.rmtree(self.base)
@@ -468,5 +685,5 @@ class SetupCase(unittest.TestCase):
         self.world.journal, self.world.writes, self.world._late, self.world.stop = [], 0, [], None
 
 
-def encoded(text: str) -> str:
-    return base64.b64encode(text.encode()).decode()
+def _decoded(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))

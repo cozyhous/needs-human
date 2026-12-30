@@ -49,7 +49,7 @@ def problem():
     try:
         import yaml
         from cryptography.hazmat.primitives import hashes, serialization
-        from cryptography.hazmat.primitives.asymmetric import padding
+        from cryptography.hazmat.primitives.asymmetric import padding, rsa
     except Exception as exc:
         import sysconfig
         marker = os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED")
