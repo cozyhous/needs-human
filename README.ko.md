@@ -1,4 +1,4 @@
-<!-- Translated from README.md, SHA-256 527d3e4118dcf59aecd506e8118996b02cc32a261b7bde11ac507a961865e863 -->
+<!-- Translated from README.md, SHA-256 20f54cb1213274e83a813a724c0dd8b7f049ee2ba168c7fb95373294e8e7317d -->
 
 ![AI 코딩 에이전트가 터미널에서 A-1 명세의 stale-epoch 경우를 어떻게 처리할지 묻는 화면. 선택지 네 개를 보여 주지만 어느 것도 설명하지 않는다.](docs/images/banner.png)
 
@@ -30,6 +30,7 @@ Codex나 Claude 같은 코딩 에이전트에게 일을 맡기면 중간중간 �
 | `nhctl` (`bin/`, `nhctl/`) | 에이전트와 운영 봇이 쓰는 명령줄 도구 |
 | [needs-human-agent](skills/needs-human-agent/SKILL.md) | 프로젝트 에이전트의 스킬: 무엇을 묻고, 어떻게 등록하고, 답을 어떻게 기록하는지 |
 | [needs-human-operator](skills/needs-human-operator/SKILL.md) | 운영 봇의 스킬. 감시 스크립트와 자동화 프롬프트가 들어 있습니다 |
+| [needs-human-setup](skills/needs-human-setup/SKILL.md) | 설치 스킬. 에이전트가 사용자와 함께 전체를 구성할 때 씁니다 |
 | [templates/instance/](templates/instance/) | 설정, 프로젝트와 에이전트 목록(Registry), 이슈 양식의 예시 |
 
 저장소나 프로젝트 이름처럼 사용자마다 다른 값은 여기에 넣지 않습니다. 그런 값은 비공개 이슈 저장소의 checkout인 **인스턴스 폴더**에 둡니다. 이 저장소의 checkout은 **도구 폴더**라고 부르고, 누가 쓰든 내용이 같습니다.
@@ -37,35 +38,33 @@ Codex나 Claude 같은 코딩 에이전트에게 일을 맡기면 중간중간 �
 ## 필요한 것
 
 - macOS. GitHub App의 키를 macOS Keychain에 둡니다.
-- Python 3.11 이상과 `cryptography`, `PyYAML` 패키지.
+- Python 3.11 이상. `nhctl`에 필요한 패키지 두 개는 `install.sh`가 설치합니다.
 - [GitHub CLI](https://cli.github.com). 자기 계정으로 로그인하고 `repo`와 `project` 권한이 있어야 합니다.
-- 이슈를 둘 비공개 저장소, 개인 계정의 Projects 보드, 직접 만든 GitHub App. 만드는 방법은 설치 설명서에 있습니다.
+- 이슈를 둘 비공개 저장소, Projects 보드, 직접 만든 GitHub App. 셋 다 설치하면서 만듭니다.
 - 답을 자동으로 전달하려면 Orca. Orca가 없어도 `nhctl`로 등록하고 읽고 기록할 수 있습니다. 이때 [건너뛸 것과 직접 할 일](docs/manual/ko/setup.md#orca-없이-쓰기)은 설치 설명서에 있습니다.
 
 ## 설치
 
-저장소, 보드, App, 양식, 스킬, 자동화까지 모두 구성하려면 처음에는 시간이 꽤 걸립니다. [설치 설명서](docs/manual/ko/setup.md)가 단계마다 확인 방법과 함께 안내합니다. `nhctl`만 설치하는 과정은 짧습니다.
+먼저 도구를 받습니다. `<tool-dir>`은 다른 저장소 안에 있지 않은 새 폴더의 절대 경로입니다.
 
 ```bash
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
-mkdir -p ~/.local/bin ~/.config/needs-human
-if { ls -ld ~/.local/bin/nhctl; command -v nhctl || true; } 2>/dev/null | grep .; then
-  echo "An nhctl is already there. Nothing was changed."
-elif ln -s <tool-dir>/bin/nhctl ~/.local/bin/nhctl && ~/.local/bin/nhctl --version; then
-  echo <instance-dir> > ~/.config/needs-human/instance
-  ~/.local/bin/nhctl setup status
-else
-  echo "nhctl does not work yet, and the instance folder is not set."
-fi
 ```
 
-`<tool-dir>`과 `<instance-dir>`에는 두 폴더의 절대 경로를 적습니다. `nhctl setup status`는 두 폴더와 아직 빠진 것을 보여 줍니다. `~/.local/bin`이 `PATH`에 있어야 합니다. `An nhctl is already there`가 나오면 이름이 같은 다른 프로그램일 수 있으니 [무엇인지 확인하고](docs/manual/ko/setup.md#5-nhctl-설치) 진행합니다.
+그다음 코딩 에이전트에게 이렇게 말합니다.
 
-`nhctl does not work yet`가 나오면 바로 위 줄에 이유가 있습니다. 원인을 고치고(링크가 없는 곳을 가리키면 지우고 절대 경로로 다시 만듭니다) 나머지만 실행합니다.
-
-```bash
-~/.local/bin/nhctl --version && echo <instance-dir> > ~/.config/needs-human/instance && ~/.local/bin/nhctl setup status
+```text
+Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
 ```
+
+에이전트가 몇 가지를 묻고, 단계마다 무엇이 바뀌는지 보여 준 뒤, 동의하면 진행합니다. 저장소, 라벨, 보드, 이슈 양식, 스킬, 자동화가 이렇게 만들어집니다. GitHub App 만들기처럼 직접 해야 하는 일도 몇 가지 있습니다. App의 키는 에이전트에게 보이지 않습니다. 마지막에는 질문 하나를 처음부터 끝까지 보내 시험합니다.
+
+직접 설치할 수도 있습니다.
+
+- **명령으로.** `<tool-dir>/install.sh`를 실행하고, 이어서 `~/.local/bin/nhctl setup status`를 실행합니다. 다음 단계를 알려 줍니다. 전체 순서는 [설치 설명서](docs/manual/ko/install.md)에 있습니다.
+- **손으로.** [구성 설명서](docs/manual/ko/setup.md)에 단계마다 이유와 확인 방법이 있습니다.
+
+`install.sh`는 도구 폴더 안에 Python 패키지 두 개를 설치하고 `~/.local/bin/nhctl` 링크를 만듭니다. 이미 있는 `nhctl`은 바꾸지 않습니다. [이름이 같은 다른 프로그램](docs/manual/ko/setup.md#5-nhctl-설치)이 있기 때문입니다.
 
 ## 간단한 예
 
@@ -112,7 +111,8 @@ GitHub에서 답했으면 운영 봇이 댓글 ID로 답을 기록하고 에이�
 
 ## 문서
 
-- [설치](docs/manual/ko/setup.md): 빈 계정에서 시작해 운영 봇을 실행하기까지, 프로젝트 추가, 문제 해결, 지우는 방법
+- [설치](docs/manual/ko/install.md): 빈 계정에서 시작해 운영 봇을 실행하기까지. `install.sh`와 `nhctl setup`을 씁니다
+- [구성](docs/manual/ko/setup.md): 같은 일을 손으로 하는 방법, 전체가 함께 동작하는 방식, 프로젝트 추가, 문제 해결, 지우는 방법
 - [명령](docs/manual/ko/commands.md): `nhctl` 명령이 하는 일과 거절하는 이유
 - [설계](docs/design.md)(영어): 이슈, 라벨, 보드, 결정 기록, 봇의 규칙과 그 이유
 - [개발](docs/development.md)(영어): 도구를 고칠 때의 테스트와 검사

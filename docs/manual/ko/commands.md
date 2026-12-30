@@ -1,8 +1,8 @@
-<!-- Translated from docs/manual/en/commands.md, SHA-256 65832d046a9710f9562c3495227312c8c47be771d2f049b737fed24c1ed54f29 -->
+<!-- Translated from docs/manual/en/commands.md, SHA-256 21aa767dccc69224297fe7aec78f1386bf5df39a04c82b3ba989749852a5b35f -->
 
 # nhctl 명령
 
-nhctl 명령이 하는 일과, 명령이 거절하는 이유를 적었습니다. 설치는 [setup.md](setup.md)를 따릅니다. 전체 옵션은 `nhctl <그룹> <명령> --help`로 봅니다.
+nhctl 명령이 하는 일과, 명령이 거절하는 이유를 적었습니다. 설치는 [install.md](install.md)를 따릅니다. 전체 옵션은 `nhctl <그룹> <명령> --help`로 봅니다.
 
 nhctl은 인스턴스의 GitHub App으로 이슈, 댓글, 라벨을 읽고 씁니다. 필요한 명령을 실행할 때 macOS Keychain의 App 키로 설치 토큰을 만들고 메모리에만 둡니다. 보드는
 오너의 `gh` 로그인으로 씁니다.
@@ -308,6 +308,31 @@ nhctl --agent global:claude:operator board sync --json      # 자동화에 쓸 J
   항목 하나는 `{"number", "title", "changes": [글], "problems": [글], "error": 글 또는 null}`입니다.
 - 쓰지 못한 이슈가 있으면 종료 코드가 1이고, 없으면 0입니다. 실패한 항목은 비교 기준을 고치지 않으므로 다음 실행이 다시 처리합니다.
 
+## 설치와 점검
+
+`nhctl setup`은 needs-human을 단계별로 설치하고, 이미 있는 설치를 점검합니다. 전체 순서와 상태의 뜻은 [install.md](install.md)에 있습니다. 이 명령들은 App이 아니라 오너의 `gh` 로그인으로
+동작합니다.
+
+```bash
+nhctl setup status [<단계>] [--json]                     # 설치가 어디까지 됐는지. 단계를 주면 그 단계를 자세히
+nhctl setup plan <단계> [<옵션>]                         # 그 단계가 무엇을 바꾸는지
+nhctl setup apply <단계> [<옵션>] --yes --plan <ID>      # 이 계획을 실행한다
+nhctl setup adopt <대상> --id <ID> --yes                 # 이미 있는 것을 쓴다
+nhctl setup confirm <대상> --yes                         # 사람이 화면에서 확인한 것을 적어 둔다
+nhctl setup health [--since <시각>]                      # 마지막 정기 점검이 모두 읽었는지
+nhctl setup app                                          # 사람이 실행한다. 브라우저에서 GitHub App을 만든다
+nhctl setup import-key <파일>                            # 사람이 실행한다. App의 키를 Keychain에 넣는다
+```
+
+- 단계는 다음 순서입니다: `install`, `system`, `settings`, `repository`, `project`, `labels`, `board`, `views`, `workflows`, `forms`, `app`, `installation`, `watches`, `skills`, `rules`, `bot`, `connectors`, `webhook`, `automations`, `trial`.
+  단계의 옵션은 `nhctl setup plan <단계> --help`로 봅니다.
+- `status`, `plan`, `health`는 아무것도 바꾸지 않습니다. `status`는 남은 것이 있을 때, `plan`은 단계가 막혔거나 읽지 못했을 때, `health`는 읽지 못한 것이 있을 때 1로 끝납니다.
+- `apply`는 이 ID의 계획만 실행합니다. GitHub, Orca, 파일, 옵션 가운데 하나라도 `plan`이 본 것과 다르면 아무것도 바꾸지 않고 멈춥니다. 할 일을 다 했어도 사람이 할 일이 남은 단계면
+  1로 끝납니다.
+- `apply`가 도중에 끊겼으면 그 단계를 다시 plan하고 apply합니다. 만들기 시작했는데 찾을 수 없는 것은 두 번 만들지 않습니다.
+- `setup` 앞에 `--instance <폴더>`를 쓰면 다른 인스턴스에서 동작합니다([설정과 폴더](#설정과-폴더)).
+- `app`과 `import-key`는 터미널에서만 실행되고, 키를 출력하지 않습니다.
+
 ## 설정과 폴더
 
 인스턴스마다 다른 값은 인스턴스 폴더의 `config/instance.yaml`에 있습니다. 키의 뜻은
@@ -317,14 +342,12 @@ nhctl --agent global:claude:operator board sync --json      # 자동화에 쓸 J
 찾지 않습니다. `NHCTL_INSTANCE_DIR`이나 파일이 비어 있거나 절대 경로가 아니면 다음 것을 쓰지 않고 멈춥니다.
 
 ```bash
-nhctl setup status [--json]                # 두 폴더의 위치와 빠진 파일
 nhctl config check                         # 설정, Registry, 이슈 양식이 서로 맞는지
 nhctl config show [--json]                 # 설정 파일과 모든 값
 nhctl config get operator.agent_id         # 값 하나. 스크립트에 쓴다
 nhctl config render <템플릿> --set ITEM="7번 항목"   # 스킬 템플릿의 {{NAME}} 자리를 채워 출력한다
 ```
 
-- `setup status`는 빠진 것이 있으면 1로 끝납니다.
 - `config`와 `setup`에는 App 토큰이 필요 없습니다. `setup status`와 `self-update`는 설정을 읽을 수 없을 때도 실행됩니다.
 - `config check`는 문제를 모두 알리고, 하나라도 있으면 1로 끝납니다. 모르는 키도 문제로 봅니다. 다른 명령은 모르는 키를 경고만 합니다.
 - `render`는 설정과 Registry에서 오는 자리를 채우고([setup.md의 "템플릿 채우기"](setup.md#템플릿-채우기)), 나머지는 `--set`에서 가져옵니다. 채우지 못한 자리가 있거나 `--set`에 템플릿에 없는 이름이 있으면 아무것도 출력하지 않고 1로 끝납니다.

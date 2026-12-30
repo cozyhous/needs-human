@@ -15,7 +15,7 @@
 # script then ends with 1.
 set -eu
 
-SKILLS="needs-human-agent needs-human-operator"
+SKILLS="needs-human-agent needs-human-operator needs-human-setup"
 
 usage() {
   sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'

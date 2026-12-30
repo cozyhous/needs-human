@@ -367,7 +367,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup = groups.add_parser(
         "setup",
         help="set needs-human up step by step",
-        description="Looks at an installation, plans its steps and carries them out (docs/manual/en/setup.md). GitHub is used with the owner's gh login.",
+        description="Looks at an installation, plans its steps and carries them out (docs/manual/en/install.md). GitHub is used with the owner's gh login.",
     )
     setup_commands = setup.add_subparsers(dest="command", metavar="<command>", required=True)
     setup_run.add_parsers(setup_commands, lambda command, function: command.set_defaults(handler=None, setup=function))

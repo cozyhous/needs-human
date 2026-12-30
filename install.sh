@@ -69,7 +69,7 @@ root=$(CDPATH= cd "$(dirname "$script")" && pwd -P)
 # With environment variables that point to another repository, git would answer for that one instead of this folder.
 unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_PREFIX
 top=$(cd "$root" && git rev-parse --show-toplevel 2>/dev/null) || stop "$root is not a checkout of git, so nhctl could not update itself. Nothing was changed." \
-  "Get it with git clone, as the setup manual shows (docs/manual/en/setup.md, step 2)."
+  "Get it with git clone, as the manual shows (docs/manual/en/install.md)."
 [ "$top" -ef "$root" ] || stop "$root is a folder inside another git repository ($top). Nothing was changed." \
   "Clone needs-human outside of that repository and run this there."
 common=$(cd "$root" && cd "$(git rev-parse --git-common-dir)" && pwd -P)

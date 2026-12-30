@@ -376,7 +376,8 @@ def read_partial(root: Path, text: Optional[str] = None) -> Partial:
         data = yaml.safe_load(target.read_text(encoding="utf-8") if text is None else text)
     except FileNotFoundError:
         raise NhctlError(
-            f"The instance settings {target} do not exist. See `nhctl setup status`, then copy "
+            f"The instance settings {target} do not exist. Make them with "
+            "`nhctl setup plan settings` (docs/manual/en/install.md), or copy "
             f"{TOOL_DIR / 'templates' / 'instance' / SETTINGS_PATH} and fill it in (docs/manual/en/setup.md)."
         ) from None
     except OSError as exc:

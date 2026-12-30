@@ -163,7 +163,9 @@ def change_settings(setup: Any, step: str, message: str, values: Mapping[str, Un
         return set_values(state.head, {key: value.get() if isinstance(value, Late) else value for key, value in wanted.items()})
 
     late = any(isinstance(value, Late) for value in wanted.values())
-    lines = [f"{key}: {_shown(noted[key]['before'] if key in noted else setup.partial.raw(key))} -> {_shown(value)}" for key, value in wanted.items()]
+    shown = [(key, _shown(noted[key]["before"] if key in noted else setup.partial.raw(key)), _shown(value)) for key, value in wanted.items()]
+    # A value that stays is left out, unless only the way it is written changes.
+    lines = [f"{key}: {before} -> {after}" for key, before, after in [item for item in shown if item[1] != item[2]] or shown]
     also = [set_values(state.head, {key: value["after"] for key, value in noted.items()})] if noted else []
     return publish(setup, step, message, {SETTINGS: text if late else text()}, {SETTINGS: lines}, also={SETTINGS: also})
 

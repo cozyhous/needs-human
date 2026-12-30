@@ -1,0 +1,248 @@
+<!-- Translated from docs/manual/en/install.md, SHA-256 5d83123b5a2a57b5587b287afac86566aadcfd3c61ced20ee681f361e4fe2c61 -->
+
+# 명령으로 needs-human 설치하기
+
+`install.sh`와 `nhctl setup`으로 needs-human을 구성하는 방법입니다. 빈 계정에서 시작해 운영 봇이 실행되는 데까지 갑니다. 대부분은 에이전트가 하고, 바뀌는 것마다
+동의를 받습니다. 로그인, 동의, 비밀 값이 필요한 몇 가지는 직접 해야 합니다.
+
+같은 일을 손으로 하는 방법과 값마다의 이유는 [setup.md](setup.md)에 있습니다. 여기서 어떤 단계가 멈추거나, 직접 하고 싶은 단계가 있을 때 봅니다. 설치한 뒤의 일, 곧 전체가 함께 동작하는 방식, 프로젝트 추가, 문제 해결, 지우는
+방법도 거기에 있습니다.
+
+- webhook URL, App 개인 키, 토큰은 문서, 이슈, 대화, 파일 어디에도 적지 않습니다. 여기 나오는 명령은 대화에서 이런 값을 묻지 않습니다.
+- 명령의 `<...>`는 자리표시자입니다. 자기 값으로 바꿉니다.
+
+## 필요한 것
+
+- macOS와 Command Line Tools(`xcode-select --install`), Python 3.11 이상(예: Homebrew의 Python).
+- 오너로 로그인한 `gh`와 scope `repo`, `project`: `gh auth login`, 이어서 `gh auth refresh -s project`.
+- 커밋에 쓸 이름과 이메일 주소를 설정한 `git`.
+- 답을 자동으로 전달하려면 Orca. 없으면 [운영 봇 없이 쓰기](#운영-봇-없이-쓰기)를 봅니다.
+- 첫 프로젝트의 에이전트가 일하는 폴더와 그 에이전트. Orca를 쓰면 그 에이전트의 터미널에 고정된 제목이 있어야 합니다.
+
+시작하기 전에 정할 것:
+
+| 값 | 예 |
+| --- | --- |
+| 이슈 저장소의 이름. 비공개로 만듭니다 | `alice/inbox` |
+| 도구 폴더와 인스턴스 폴더(이슈 저장소의 checkout). 둘 다 다른 저장소 바깥에 둡니다 | `~/work/needs-human`, `~/work/inbox` |
+| 이슈에 쓰는 글의 언어. `en` 또는 `ko` | `ko` |
+| 운영 봇의 시간대 | `Asia/Seoul` |
+| Orca에서 운영 봇의 이름. 이미 있는 봇이어도 됩니다 | `Operator` |
+| 에이전트가 전역 지침으로 읽는 파일. 이 사용자의 모든 에이전트가, 다른 프로젝트에서도 읽습니다 | `~/.agents/AGENTS.md` |
+
+## 에이전트와 함께 하기
+
+도구를 clone하고 에이전트에게 맡깁니다. 에이전트는 이 문서를 따르는 스킬 `needs-human-setup`을 읽습니다.
+
+```bash
+gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
+```
+
+```text
+Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+```
+
+에이전트는 위의 값을 묻고, 단계마다 무엇이 바뀌는지 보여 준 뒤 답을 기다립니다. 직접 해야 하는 일이 나오면 어디를 눌러야 하는지 알려 줍니다. App의 키와 webhook URL은 에이전트에게
+보여 주지 않습니다.
+
+## 명령의 동작
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `nhctl setup status [<단계>]` | 설치가 어디까지 됐는지 보여 줍니다. 아무것도 바꾸지 않고, 남은 것이 있으면 1로 끝납니다 |
+| `nhctl setup plan <단계>` | 그 단계가 무엇을 바꾸는지 보여 줍니다. 대상마다 지금 값과 바뀔 값이 나옵니다. 아무것도 바꾸지 않고 이 계획의 ID를 출력합니다 |
+| `nhctl setup apply <단계> --yes --plan <ID>` | 바로 이 계획을 실행합니다. 그 사이에 달라진 것이 있으면 멈춥니다. 그때는 다시 plan합니다 |
+| `nhctl setup adopt <대상> --id <ID> --yes` | 이미 있는 것을, 확인한 뒤에 그대로 씁니다 |
+| `nhctl setup confirm <대상> --yes` | 화면에서만 볼 수 있고 명령으로는 읽을 수 없는 것을 확인했다고 적어 둡니다 |
+
+- `plan`에 준 옵션은 `apply`에도 똑같이 줍니다.
+- 상태는 `done`(끝남), `to do`(할 일이 있음), `for a person`(사람이 할 일), `waiting`(다음 1시간 점검처럼 먼저 일어나야 하는 일이 있음), `blocked`(다른 단계가 먼저이거나 고칠 것이 있음),
+  `left out`(여기서는 필요 없음), `unknown`(네트워크가 끊긴 경우처럼 읽지 못함)입니다.
+- **언제 멈춰도 됩니다.** 상태는 늘 GitHub, Orca, 파일에서 읽습니다. 그래서 `status`가 지금 위치를 알고, 같은 단계를 다시 실행하면 멈춘 데서 이어집니다.
+- **다른 것을 바꿔치기하지 않습니다.** 이름이 같은 저장소, 보드, 자동화, 링크, Keychain 항목, 절이 이미 있고 setup이 만든 것이 아니면 그 단계는 멈춥니다. 무엇을 찾았는지, 어떻게 하면
+  되는지 함께 나옵니다.
+- 인스턴스 폴더의 파일을 바꾸면 단계마다 커밋 하나로 이슈 저장소에 push합니다. 커밋하지 않은 변경이 있으면 그 단계는 멈춥니다.
+- 비밀이 아닌 값(App ID, 보드 번호 등)은 `config/instance.yaml`에 있습니다. 봇과 자동화의 ID, 그리고 확인한 내용은 상태 폴더의 `setup/record.json`에
+  있습니다.
+
+## 1. nhctl
+
+```bash
+<tool-dir>/install.sh
+~/.local/bin/nhctl setup status
+```
+
+`install.sh`는 `<tool-dir>/.venv`에 Python 환경을 만들어 `cryptography`와 `PyYAML` 패키지를 내려받고, `~/.local/bin/nhctl` 링크를 만듭니다. `--dry-run`을 주면 무엇을 할지 말하기만 합니다. 셸이 이미 `nhctl`이라는
+다른 프로그램을 실행하고 있으면 아무것도 바꾸지 않고 그 위치를 알려 줍니다([setup.md의 5단계](setup.md#5-nhctl-설치)). `~/.local/bin`이 `PATH`에 없다고 나오면 셸 설정 파일에
+더합니다. 그때까지는 아래 명령의 `nhctl`을 `~/.local/bin/nhctl`로 씁니다.
+
+`status`는 모든 단계를 보여 줍니다. 처음 두 단계 `install`과 `system`이 `done`이어야 합니다. 빠진 것마다 고치는 방법이 함께 나옵니다.
+
+## 2. 파일, 저장소, 첫 프로젝트
+
+여기부터는 `plan` 줄이 출력한 내용을 읽은 뒤, 같은 줄에서 `plan`을 `apply`로 바꾸고 끝에 `--yes --plan <ID>`를 붙여 실행합니다. 뒤의 단계도 모두 같습니다.
+
+```bash
+nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
+  --set language=en --set timezone=<Area/City> --set operator.bot=<bot>
+nhctl setup plan repository
+nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <에이전트가 일하는 폴더> \
+  --orca-repo <orca repo list에 나오는 이름> --terminal-title <터미널 제목>
+```
+
+- `settings`는 설정, Registry, 그리고 `~/.config/needs-human/instance`를 만듭니다. 마지막 파일은 이 사용자의 모든 nhctl이 쓸 인스턴스 폴더를 가리킵니다. 이슈에 한국어로 쓰려면 `language=ko`로 합니다. 정할 수 있는 키는 모두
+  [templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml)에 있습니다.
+- 운영 봇이 일지를 적을 Orca 항목이 있으면 `--set operator.log_item="<item>"`을 더합니다. 없으면 봇은 자기 대화에 일지를 남깁니다.
+- `repository`는 비공개 저장소와 첫 커밋을 만듭니다.
+- `project`는 에이전트가 하나인 프로젝트를 더합니다. 에이전트 ID는 `<key>:claude:main`입니다. 뒤의 두 부분은 `--engine`과 `--role`로 바꿉니다. 프로젝트 자기 저장소의 이슈에 관한 옵션은
+  [setup.md의 12단계](setup.md#12-프로젝트-추가하기)에 있습니다.
+
+## 3. 라벨, 보드, 양식
+
+```bash
+nhctl setup plan labels
+nhctl setup plan board
+nhctl setup plan views
+nhctl setup confirm views --yes
+nhctl setup confirm workflows --yes
+nhctl setup plan forms
+```
+
+이 가운데 둘은 보드 페이지를 눈으로 봐야 합니다. 주소는 `nhctl setup status views`와 `nhctl setup status workflows`에 나옵니다.
+
+- **`confirm views` 전에:** 탭 일곱 개가 `status`에 나온 순서대로 있고 Needs me가 맨 앞인지, 표마다 제목 뒤에 필드 다섯 개가 보이는지 봅니다. 아니면 끌어서 옮깁니다. 탭의 순서는 GitHub가 명령에
+  알려 주지 않습니다.
+- **`confirm workflows` 전에:** Item closed와 Pull request merged가 꺼져 있고, Auto-add to project와 Auto-archive items를 뺀 나머지도 모두 꺼져 있어야 합니다. GitHub는 새 보드마다 앞의 둘을 켜 두는데,
+  명령으로는 이것을 볼 수 없습니다. 켜 두면 닫힌 이슈를 needs-human이 모르는 상태로 옮깁니다. 쓸모 있는 두 자동화를 설정하는 방법은
+  [setup.md의 "기본 자동화"](setup.md#기본-자동화)에 있습니다.
+
+## 4. GitHub App
+
+이 부분은 자기 터미널에서 직접 합니다. 에이전트가 실행하면 안 되고, 터미널이 아니면 명령이 실행을 거절합니다.
+
+```bash
+nhctl setup app
+```
+
+브라우저가 열립니다. 오너로 로그인해 버튼을 누르고, 이어서 Create GitHub App을 누릅니다. App은 이슈를 읽고 쓰는 권한만 받습니다. 개인 키는 곧바로 Keychain에 들어갑니다. 화면에 나오지 않고 파일로도 남지
+않습니다. 그다음은 에이전트를 통해서 해도 됩니다.
+
+```bash
+nhctl setup plan app
+nhctl setup confirm app-private --yes
+```
+
+- **`confirm app-private` 전에:** `status`가 알려 주는 페이지의 Advanced에 "Make public" 버튼이 있는지 봅니다. 있으면 App이 비공개이고, 다른 사람은 설치할 수 없습니다.
+- 브라우저가 명령으로 돌아오지 않았거나 Keychain이 키를 거절했으면, App은 이미 만들어졌을 수 있습니다. 하나 더 만들지 않습니다. 어디를 볼지는 `nhctl setup status app`이 알려 줍니다. App을 열어
+  Generate a private key를 누르고, 내려받은 파일을 `import-key`에 줍니다. 그다음 그 파일을 지우고, App 페이지에서 잃어버린 키도 지웁니다.
+- 브라우저에서 App을 직접 만들고 싶으면 `nhctl setup app --manual`을 실행합니다. 값이 채워진 주소를 출력합니다. 키는 `import-key`로 넣습니다.
+
+  ```bash
+  nhctl setup import-key <내려받은 파일>.pem --app-id <App ID>
+  ```
+
+이제 App을 설치합니다. 주소는 `nhctl setup status installation`에 나옵니다. Install, 자기 계정, **Only select repositories**, 이슈 저장소, Install 순서로 누릅니다. 그다음:
+
+```bash
+nhctl setup plan installation
+```
+
+설치를 찾아 그 ID를 설정에 적고, 에이전트마다 그 폴더에서 `nhctl whoami`를, 이어서 `nhctl issue list`를 실행해 봅니다. GitHub가 404로 답하거나 저장소가 빠져 있으면 먼저 설치 페이지의 Repository access를 봅니다. 바꾼 선택은 **Save**를 눌러야
+적용됩니다.
+
+여기까지 하면 이슈를 등록하고, 읽고, 결정을 기록할 수 있습니다.
+
+## 5. 감시, 스킬, 지침
+
+```bash
+nhctl setup plan watches
+nhctl setup plan skills
+nhctl setup plan settings --set paths.rules_files=<전역 지침 파일>
+nhctl setup plan rules
+```
+
+- `watches`는 운영 봇이 언제부터의 일을 알릴지 정합니다. 새 저장소에서는 잃을 것이 없습니다. 전에 쓰던 저장소라면 처리한 것으로 치게 될 결정, 늦은 댓글, 작업 요청을 모두 보여 줍니다. 이 목록을 하나씩
+  확인합니다. 더 볼 것이 하나도 없을 때만 `--restart-from-now`를 붙여 다시 plan합니다.
+- `skills`는 Claude Code와 Codex에 스킬을 링크합니다.
+- `rules`는 에이전트의 전역 지침에 절 하나를 두 표시 줄 사이에 넣습니다. 그 바깥은 그대로 둡니다. 나중에 설정을 바꾸면 차이가 보이고, `plan rules`로 절을 다시 맞춥니다. 에이전트는
+  다음 세션을 시작할 때 이 절을 읽습니다. 파일이 여럿이면 `:`로 나눕니다.
+
+## 6. 운영 봇과 자동화
+
+설정에 적은 이름으로 Orca 앱에서 봇을 만듭니다. 그다음:
+
+```bash
+nhctl setup plan bot
+nhctl setup plan webhook
+nhctl setup confirm webhook --yes
+nhctl setup plan automations --with agent-wait
+```
+
+- 자동화는 모두 **꺼진 상태로** 만듭니다. 마지막 단계에서 켭니다.
+- **`confirm webhook` 전에:** Orca에서 자동화를 열어 **Copy URL**을 누르고, 그 주소를 App 페이지(General, Webhook URL)에 붙여 넣습니다. Active를 켜고 Save changes를 누릅니다. 이어서 Permissions & events의
+  Subscribe to events에서 Issues와 Issue comment를 고르고 Save changes를 누릅니다. 이 주소는 비밀입니다. 아는 사람은 누구나 실행을 시작할 수 있습니다. 다른 곳에는, 에이전트와의 대화에도 붙여 넣지
+  않습니다.
+- `--with agent-wait`은 넣지 않아도 됩니다. 세션에서 오래 답을 기다리는 질문을 이슈로 등록하게 하는 자동화입니다.
+- 나머지 선택 자동화(프로젝트 이슈의 변화, 새 이슈, 업스트림의 수정)는 [setup.md의 10단계](setup.md#10-1시간-점검과-감시)대로 손으로 만듭니다. Orca의 GitHub 연결은 그중 일부에만
+  필요합니다.
+
+## 7. 마지막 확인
+
+결정 하나를 처음부터 끝까지 보냅니다. 에이전트가 질문을 등록하고, 오너가 답하고, 운영 봇이 답을 기록해 에이전트에게 전달합니다. 이것이 되어야 나머지 자동화를 켭니다. 프로젝트 에이전트의 세션이 실행 중이어야
+합니다.
+
+```bash
+nhctl setup plan trial
+```
+
+`status`가 `done`이라고 할 때까지, 한 부분이 끝날 때마다 `plan`과 `apply`를 다시 실행합니다. 그 사이에는 `status`가 무엇을 기다리는지 알려 줍니다.
+
+1. webhook 자동화만 켭니다.
+2. `ping`을 다시 보냅니다. App 페이지의 Advanced, Recent Deliveries에서 Redeliver를 누릅니다. GitHub는 `ping`을 3일 동안만 보여 줍니다. 목록에 없으면 `--no-ping`을 붙여 진행합니다.
+3. 에이전트의 이름으로 작은 질문 이슈가 등록되고, 오너가 멘션됩니다.
+4. 오너가 평소 말투로 댓글을 답니다. 이슈는 닫지 않습니다.
+5. 운영 봇이 답을 기록합니다. 에이전트의 세션을 봅니다. 이 이슈와 이 답이 적힌 메시지가 있어야 합니다. Orca에서 메시지를 보낸 실행을 찾아 둘을 함께 확인합니다.
+
+   ```bash
+   nhctl setup confirm delivery --run <실행 ID> --yes
+   ```
+
+6. 나머지 자동화를 켭니다. 다음 1시간 점검이 제시간에 실행됩니다. 점검이 모두 읽었으면 시험이 끝납니다.
+
+어느 부분이 실패하면 `nhctl setup plan trial --cancel`로 모든 자동화를 시험 전 상태로 되돌립니다. 시험용 이슈를 닫을지는 직접 정합니다.
+
+나중에는 `nhctl setup health`가 마지막 1시간 점검이 모두 읽었는지 알려 줍니다. 읽지 못한 것이 있으면 이름을 대고 1로 끝납니다.
+
+## 운영 봇 없이 쓰기
+
+Orca가 없어도 등록하고 읽고 기록할 수 있습니다. 자동으로 전달되는 것은 없습니다. 2단계에서 봇을 뺍니다.
+
+```bash
+nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
+  --set language=en --set timezone=<Area/City> --unset operator.bot
+nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <에이전트가 일하는 폴더>
+```
+
+그러면 `watches`, `bot`, `connectors`, `webhook`, `automations`, `trial` 단계는 `left out`이 되고, 전역 지침의 절에는 봇이 할 일을 오너가 직접 한다고 적힙니다. 무엇을 해야 하는지는
+[setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다. 나중에 봇을 더하려면 `operator.bot`을 정합니다. 그러면 `status`가 남은 단계를 알려 줍니다.
+
+## 단계가 멈출 때
+
+| 나오는 말 | 할 일 |
+| --- | --- |
+| setup이 만들지 않은 것이 이미 있다 | 무엇인지 봅니다. 손으로 설치할 때 만든 것처럼 맞는 것이면, 나온 ID로 `nhctl setup adopt <대상> --id <ID> --yes`를 실행합니다. 아니면 설정에서 다른 이름을 고릅니다 |
+| setup이 만들기 시작한 것을 찾을 수 없다 | 요청이 아직 처리되는 중일 수 있습니다. 몇 분 뒤에 알려 준 곳을 봅니다. 확실히 없을 때만 `--not-made --yes`를 붙여 그 단계를 `apply`합니다 |
+| 변경이 아직 GitHub에 없고 브랜치는 더 나아갔다 | git으로 인스턴스 폴더와 GitHub를 맞춥니다. 그다음 그 단계를 다시 plan합니다. 그 변경이 더는 필요 없으면 `--drop-change --yes`를 붙여 `apply`합니다. 기록만 지우고 파일은 그대로 둡니다 |
+| 커밋하지 않은 변경이 있는 파일이 있다 | 커밋하거나 되돌린 뒤 다시 plan합니다 |
+| Keychain 항목에 다른 키가 있다 | 누구의 키인지 알 수 없어 그대로 둡니다. 다른 이름을 고릅니다: `nhctl setup plan settings --set github_app.keychain.service=<이름>` |
+| 전에 있던 감시의 비교 기준이 없거나 망가졌다 | 백업이 있으면 상태 폴더를 되돌립니다. 없으면 거기서 기다리던 것은 잃습니다. 백업이 없으면 `plan watches`의 목록을 확인합니다 |
+
+그 밖의 문제는 [setup.md의 13단계](setup.md#13-문제-해결)에 있습니다.
+
+## 나중에 바꾸기
+
+- **프로젝트 추가:** `nhctl setup plan project --key <key> ...`. 라벨과 보드의 옵션도 함께 더합니다. 그다음 `forms`와 `rules`를 plan합니다.
+- **설정 변경:** `nhctl setup plan settings --set <key>=<value>`. 그다음 `nhctl setup status`를 실행하면 결과가 설정과 맞지 않게 된 단계를 모두 알려 줍니다.
+- **도구를 갱신한 뒤:** 프롬프트, 양식, 절이 달라졌는지 `nhctl setup status`로 봅니다.
+- **App의 새 키:** 옛 키를 잃었거나 다른 사람이 알게 됐을 수 있을 때 만듭니다. Keychain에 옛 키가 아직 있으면 먼저 항목의 새 이름을 정합니다:
+  `nhctl setup plan settings --set github_app.keychain.service=<이름>`. App 페이지에서 키를 만들고, `nhctl setup import-key <파일>.pem`을 실행하고, 내려받은 파일과 그 페이지의 옛 키를 지웁니다.

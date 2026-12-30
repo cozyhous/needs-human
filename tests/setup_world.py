@@ -464,7 +464,7 @@ class FakeTools(Tools):
             return self.world.count("security add", lambda: self.world.in_keychain(text.split()), lambda: Result(1, "", text))
         if name == "nhctl":
             assert command[0] in (str(self.world.home / ".local" / "bin" / "nhctl"), str(config.TOOL_DIR / "bin" / "nhctl")), command
-            return self.world.run_nhctl(command[1:], folder, plain)
+            return self.world.run_nhctl(command[1:], folder, self.environment(plain))
         if name == "orca":
             return self.world.orca(list(command[1:]))
         if name == "install.sh":

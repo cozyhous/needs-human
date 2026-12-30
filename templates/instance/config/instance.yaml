@@ -1,10 +1,11 @@
 # Example of the instance settings
 #
-# Copy this file to config/instance.yaml in the instance folder and fill it in. Keep the instance folder apart from the tool folder.
+# `nhctl setup plan settings` makes config/instance.yaml in the instance folder from this file. By hand: copy it there and fill it
+# in. Keep the instance folder apart from the tool folder.
 # Everything that differs between installations goes in here. nhctl and the scripts of the skills read it.
 # `nhctl config show` shows the values, `nhctl config check` also checks that they fit the Registry and the issue forms.
 # No secrets such as keys, tokens or webhook URLs. Of the App's private key, only the name of its Keychain item.
-# How to get the values, and in which order: docs/manual/en/setup.md
+# How to get the values, and in which order: docs/manual/en/install.md, or docs/manual/en/setup.md by hand
 # The names of your projects and bots, incidents and past decisions belong in a document of the instance (for example
 # config/instance-notes.md), not in the documents of the tool. Link it from here.
 

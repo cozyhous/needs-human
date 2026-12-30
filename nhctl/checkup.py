@@ -1,7 +1,7 @@
 """Checks of the instance folder: `nhctl setup status` and `nhctl config check`. They only read, and use no network.
 
-- setup status: where the tool folder and the instance folder are, and which files the instance folder lacks. It also runs
-  when there is no instance yet.
+- setup status and --version: where the tool folder and the instance folder are, also when there is no instance yet. The steps of
+  an installation are in setup/.
 - config check: whether the settings, the Registry and the issue forms fit together. Other commands only warn about an unknown
   setting; here it is a problem.
 """

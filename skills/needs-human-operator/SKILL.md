@@ -3,9 +3,9 @@ name: needs-human-operator
 description: >-
   Use as the operator bot of needs-human: when the owner commented on, closed or moved an issue and a plain answer has to be
   recorded (decision relay) and forwarded to the agent that asked, when the hourly check woke you, when a registered project got a
-  new issue or an upstream (engine, platform) released or merged something that a project waits for, when setting up needs-human in a
-  new environment (issue repository, labels, board, GitHub App, nhctl, Orca automations), and when adding a project. Project agents
-  that file a question or answer one use the needs-human-agent skill instead.
+  new issue or an upstream (engine, platform) released or merged something that a project waits for, and when adding a project.
+  Project agents that file a question or answer one use the needs-human-agent skill instead. To install needs-human or to check an
+  installation, use the needs-human-setup skill.
 ---
 
 # needs-human for the operator bot
@@ -77,8 +77,8 @@ needs-human section of `~/.agents/AGENTS.md` have it as your instance uses it. C
 | Once, before you handle anything the owner did | [references/lessons.md](references/lessons.md): the operating rules and their reasons |
 | Someone opened an issue in a project repository | [references/new-issues.md](references/new-issues.md) |
 | An event in an upstream (a repository whose fixes a project waits for), a result of the `upstream` watch, adding or removing something that a project waits for | [references/upstreams.md](references/upstreams.md) |
-| Setting up a new environment | `docs/manual/en/setup.md` in the tool folder, steps 1 to 11 |
-| Adding a project | `docs/manual/en/setup.md` in the tool folder, step 12. For the coordinator session, `references/coordinator.md` of the `needs-human-agent` skill |
+| Setting up a new environment, or a step of `nhctl setup status` that is not done | the skill `needs-human-setup` |
+| Adding a project | `nhctl setup plan project` with the owner (skill `needs-human-setup`), then `docs/manual/en/setup.md` in the tool folder, step 12, items 7 and 8. For the coordinator session, `references/coordinator.md` of the `needs-human-agent` skill |
 | Something does not work | `docs/manual/en/setup.md` in the tool folder, step 13 |
 
 ## Regular work

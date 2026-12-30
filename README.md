@@ -28,6 +28,7 @@ Agents write up the decisions they need from you as GitHub issues, with the back
 | `nhctl` (`bin/`, `nhctl/`) | the command line tool for agents and the operator bot |
 | [needs-human-agent](skills/needs-human-agent/SKILL.md) | the skill for project agents: what to ask, how to file it, how to record your answer |
 | [needs-human-operator](skills/needs-human-operator/SKILL.md) | the skill for the operator bot, with its watch scripts and the prompts of its automations |
+| [needs-human-setup](skills/needs-human-setup/SKILL.md) | the skill for setting everything up together with you |
 | [templates/instance/](templates/instance/) | examples of your settings, your list of projects and agents (the Registry) and the issue forms |
 
 Your own values, such as the names of your repositories and projects, never go in here. They are in the **instance folder**, a checkout of your private issue repository. This repository is the **tool folder** and is the same for everybody.
@@ -35,35 +36,33 @@ Your own values, such as the names of your repositories and projects, never go i
 ## What you need
 
 - macOS. The key of the GitHub App is kept in the macOS Keychain.
-- Python 3.11 or newer with the packages `cryptography` and `PyYAML`.
+- Python 3.11 or newer. The two packages that `nhctl` needs come with `install.sh`.
 - [GitHub CLI](https://cli.github.com) with your login and the scopes `repo` and `project`.
-- A private repository for the issues, a Projects board in your personal account, and a GitHub App of your own. The setup manual shows how to create them.
+- A private repository for the issues, a Projects board, and a GitHub App of your own. All three are made during the installation.
 - Orca, if answers are to be delivered automatically. Without Orca you can still file, read and record with `nhctl`. The setup manual says [what you leave out and do yourself](docs/manual/en/setup.md#without-orca).
 
 ## Installation
 
-Setting up everything (repository, board, App, forms, skills, automations) takes a while the first time. [The setup manual](docs/manual/en/setup.md) goes through it step by step, with a check after each step. The installation of `nhctl` itself is short:
+Get the tool. `<tool-dir>` is the absolute path of a new folder that is not inside another repository:
 
 ```bash
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
-mkdir -p ~/.local/bin ~/.config/needs-human
-if { ls -ld ~/.local/bin/nhctl; command -v nhctl || true; } 2>/dev/null | grep .; then
-  echo "An nhctl is already there. Nothing was changed."
-elif ln -s <tool-dir>/bin/nhctl ~/.local/bin/nhctl && ~/.local/bin/nhctl --version; then
-  echo <instance-dir> > ~/.config/needs-human/instance
-  ~/.local/bin/nhctl setup status
-else
-  echo "nhctl does not work yet, and the instance folder is not set."
-fi
 ```
 
-`<tool-dir>` and `<instance-dir>` are the absolute paths of the two folders. `nhctl setup status` shows both folders and what is still missing. `~/.local/bin` has to be in your `PATH`. If it prints that an `nhctl` is already there, [look at whose it is](docs/manual/en/setup.md#5-installing-nhctl) before you go on: another program has the same name.
+Then tell your coding agent:
 
-If it prints that `nhctl` does not work yet, the lines above that say why. Correct it (when the link leads nowhere, delete it and make it again with absolute paths) and run only the rest:
-
-```bash
-~/.local/bin/nhctl --version && echo <instance-dir> > ~/.config/needs-human/instance && ~/.local/bin/nhctl setup status
+```text
+Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
 ```
+
+The agent asks you a few questions, shows what each step would change, and goes on when you agree: repository, labels, board, issue forms, skills, automations. Some things only you can do, such as creating the GitHub App, whose key the agent never sees. At the end, one question goes the whole way as a test.
+
+You can also do it yourself:
+
+- **With the commands.** Run `<tool-dir>/install.sh`, then `~/.local/bin/nhctl setup status`. It names the next step. [The installation manual](docs/manual/en/install.md) goes through all of them.
+- **By hand.** [The setup manual](docs/manual/en/setup.md) has every step with its reasons and a check.
+
+`install.sh` puts two Python packages into the tool folder and links `~/.local/bin/nhctl`. It never replaces an `nhctl` that is already there: [another program has the same name](docs/manual/en/setup.md#5-installing-nhctl).
 
 ## A short example
 
@@ -110,7 +109,8 @@ When you answered on GitHub, the operator bot records it with the ID of your com
 
 ## Documents
 
-- [Setup](docs/manual/en/setup.md): from an empty account to a running operator bot, adding a project, troubleshooting, removing it again
+- [Installation](docs/manual/en/install.md): from an empty account to a running operator bot, with `install.sh` and `nhctl setup`
+- [Setup](docs/manual/en/setup.md): the same by hand, how it all works together, adding a project, troubleshooting, removing it again
 - [Commands](docs/manual/en/commands.md): what the commands of `nhctl` do and why it rejects some of them
 - [Design](docs/design.md): the rules for issues, labels, the board, decision records and the bots, with the reasons
 - [Development](docs/development.md): tests and checks for changes to the tool

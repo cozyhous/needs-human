@@ -1,9 +1,12 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 b99d37606729a0ea8fb124c987b95f4f962713928fa7c4d8874820b2d63b20f8 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 8a478881a33ecd82e1aa83aefcc9d9e6ad2e640fc0d36ef2e2a08e91c35e208d -->
 
 # needs-human 처음 구성하기
 
-아무것도 없는 환경에서 needs-human을 구성하는 순서입니다. 단계마다 확인 방법을 적었습니다. 설계와 규칙은
-[design.md](../../design.md)(영어), nhctl 명령은 [commands.md](commands.md), 운영 절차는 `skills/`의 두 스킬에 있습니다.
+needs-human을 손으로 구성하는 순서입니다. 단계마다 확인 방법을 적었습니다. 그 뒤에는 전체가 함께 동작하는 방식, 프로젝트를 추가하는 방법, 문제가 생겼을 때 볼 것, 지우는 방법이 있습니다. 설계와 규칙은
+[design.md](../../design.md)(영어), nhctl 명령은 [commands.md](commands.md), 운영 절차는 `skills/`의 스킬에 있습니다.
+
+새로 설치할 때는 [install.md](install.md)부터 봅니다. 로그인, 동의, 비밀 값이 필요한 일을 뺀 1~10단계를 `install.sh`와 `nhctl setup`이 함께 진행합니다. 이 문서는 직접 하고 싶은 단계가 있을 때 봅니다. 두 방법을 섞어 써도
+됩니다. `nhctl setup status`는 누가 만들었든 지금 있는 것을 보고, 손으로 만든 저장소, 보드, 봇, 자동화는 `nhctl setup adopt`로 이어받습니다.
 
 - webhook URL, App 개인 키, 토큰은 이 문서나 이슈, 채팅, 파일 어디에도 적지 않습니다.
 - 명령의 `<...>`는 자리표시자입니다. 아래 표의 값으로 바꿔 씁니다.
@@ -16,7 +19,8 @@
   [Orca 없이 쓰기](#orca-없이-쓰기)에 있습니다.
 - Orca의 GitHub 연결과 webhook은 Orca Cloud를 거칩니다. webhook 본문은 그곳에 최대 7일 동안 남을 수 있습니다.
 - GitHub Free의 비공개 저장소에는 브랜치 보호와 ruleset이 없습니다. needs-human은 이 기능에 의존하지 않습니다.
-- 조직에서는 App을 설치하거나 Orca를 연결할 때 관리자 승인이 필요할 수 있습니다. 보드는 개인 계정의 것이어야 합니다.
+- 조직에서는 App을 설치하거나 Orca를 연결할 때 관리자 승인이 필요할 수 있습니다. 보드는 개인 계정의 것이어도 되고 조직의 것이어도 됩니다. 어느 쪽이든 nhctl은 오너의 `gh` 로그인으로 씁니다.
+  지금까지는 개인 계정의 보드로만 시험했습니다.
 
 ## 자리표시자와 설정
 
@@ -32,14 +36,15 @@ checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두�
 | --- | --- | --- | --- |
 | `<owner>` | 오너의 GitHub 로그인 | `owner` | `alice` |
 | `<repo>` | 이슈 저장소(`owner/name`). 이슈는 `<저장소 이름>#<번호>`로 적습니다 | `repository` | `alice/inbox` |
-| `<board>` | 오너 계정의 Projects 보드 번호 | `board.number` | `1` |
+| `<board>` | `board.owner` 계정(보통은 오너)의 Projects 보드 번호 | `board.number` | `1` |
 | `<app-slug>` | GitHub App 설정 페이지의 주소 `https://github.com/settings/apps/<app-slug>`에 나오는 이름(4단계) | `github_app.slug` | `alice-needs-human` |
 | `<keychain-item>` | App 개인 키를 넣은 Keychain 항목 | `github_app.keychain.service` | `needs-human-app-key` |
 | `<operator-id>` | 운영 봇의 Agent ID | `operator.agent_id` | `global:claude:operator` |
 | `<bot>` | Orca에서 쓰는 운영 봇 이름 | `operator.bot` | 봇을 만들 때 정한 이름 |
-| `<항목>` | 운영 봇이 기록을 남기는 Orca 항목. 9단계 전에 봇의 대화에서 `orca bot item add --title "needs-human 기록"`으로 만듭니다 | (없음) | `item 7` |
+| `<항목>` | 운영 봇이 기록을 남기는 Orca 항목. 9단계 전에 봇의 대화에서 `orca bot item add --title "needs-human 기록"`으로 만듭니다 | `operator.log_item`(선택) | `item 7` |
 | (없음) | nhctl이 이슈에 쓰는 글과 이슈 양식의 언어 | `language`(선택) | `en`(기본), `ko` |
 | (없음) | 운영 봇이 쓰는 글의 언어. 영어 이름으로 적습니다 | `operator.language`(선택) | `language`의 언어(기본), `Japanese` |
+| (없음) | 자동화의 시간대. IANA 이름으로 적습니다 | `timezone`(선택) | `Europe/Berlin` |
 | `<tool-dir>` | 도구 폴더의 절대 경로 | (없음). nhctl이 자기 실행 위치로 압니다. `config show`와 `config get`에는 `paths.tool_dir`로 나옵니다 | `~/work/needs-human` |
 | `<instance-dir>` | 인스턴스 폴더의 절대 경로(2단계에서 정합니다) | (없음). 고른 인스턴스에 따라 정해집니다. `config show`와 `config get`에는 `paths.instance_dir`로 나옵니다 | `~/work/inbox` |
 | `<hourly-dir>` | 1시간 점검 결과를 두는 폴더 | `paths.hourly_dir`(선택) | `~/.local/state/needs-human/operator-hourly` |
@@ -58,18 +63,11 @@ checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두�
 | macOS(Keychain과 `security` 명령) | `security list-keychains` |
 | `repo`와 `project` 권한이 있는 `gh` 로그인 | `gh auth login`(`gh`를 처음 쓸 때. git 인증도 함께 설정합니다)과 `gh auth refresh -s project`를 실행한 뒤 `gh auth status`의 Token scopes에 `repo`와 `project`가 보입니다 |
 | 커밋에 쓸 이름과 이메일이 설정된 git | `git config --global user.name`과 `git config --global user.email`이 값을 출력합니다 |
-| Python 3.11 이상과 `cryptography`, `PyYAML`(nhctl용) | `/opt/homebrew/bin/python3 -c 'import cryptography, yaml'`가 오류 없이 끝납니다 |
+| Python 3.11 이상(nhctl용) | `/opt/homebrew/bin/python3 --version`. Intel Mac에서는 `/usr/local/bin/python3 --version` |
 | macOS의 `/usr/bin/python3`(감시 스크립트용, 표준 라이브러리만 씁니다) | `/usr/bin/python3 --version`. Xcode Command Line Tools를 설치하라고 하면 설치합니다 |
 | Orca와 운영 봇으로 쓸 봇 하나([Orca 없이 쓰기](#orca-없이-쓰기)를 고르면 필요 없음) | `orca automations trigger-options --bot <bot>` 출력에 `webhook.call`이 있습니다 |
 
-- Homebrew의 `python3`에 두 패키지가 없으면 아래 명령으로 설치하거나, 패키지가 있는 Python을 `NHCTL_PYTHON`으로 지정합니다.
-  Homebrew가 `python3`를 다음 버전(3.N)으로 올리면 새 Python에는 패키지가 없으므로 다시 설치합니다. 그때까지 nhctl은 설치된
-  Python 가운데 패키지가 있는 것을 찾아 쓰고, 없으면 멈춥니다. `NHCTL_PYTHON`을 정했으면 그 Python만 씁니다(5단계).
-
-  ```bash
-  /opt/homebrew/bin/python3 -m pip install --break-system-packages cryptography PyYAML
-  ```
-
+- nhctl에는 `cryptography`와 `PyYAML` 패키지도 필요합니다. `install.sh`(2단계)가 도구 폴더의 전용 환경 `<tool-dir>/.venv`에 내려받습니다. Homebrew의 Python은 바꾸지 않습니다.
 - 운영 봇은 Orca 앱에서 만듭니다. 다른 일을 함께 맡은 봇이어도 됩니다.
 
 ### Orca 없이 쓰기
@@ -100,7 +98,10 @@ checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두�
 
 ```bash
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
+<tool-dir>/install.sh
 ```
+
+- `install.sh`가 nhctl을 설치합니다. 하는 일과 멈췄을 때 할 일은 [5단계](#5-nhctl-설치)에 있습니다.
 
 - 고정된 경로에 두고 `release` 브랜치를 유지합니다. nhctl과 스킬 링크가 이 경로를 가리키고, `nhctl self-update`가 이 checkout을
   갱신합니다. worktree는 지워질 수 있으므로 쓰지 않습니다.
@@ -133,12 +134,14 @@ echo <instance-dir> > ~/.config/needs-human/instance
 - 이슈 양식에는 보드 번호가 필요하므로 5단계에서 만듭니다.
 - 다른 저장소에서 이슈를 옮겨 와 글에 옛 번호가 남아 있으면 `link_bare_numbers`를 `false`로 둡니다. 그러면 nhctl이 이름 없이 적은
   `#<번호>`를 관계나 언급으로 세지 않습니다. GitHub 화면에서는 그대로 링크로 보입니다.
+- `gh issue transfer`는 이슈가 실제로 옮겨지기 전에 답합니다. 30초쯤 걸릴 수 있습니다. 그동안 옛 이슈는 열려 있고, 새 저장소에는 라벨이 없는 사본이 보일 수 있습니다. 옮긴 이슈는 번호가 새로 붙고, 이슈와 댓글의 ID도
+  바뀝니다.
 - 파일을 커밋해 `main`에 push합니다. 빠진 값을 다 채운 뒤 5단계에서 한 번 더 커밋합니다.
 
 확인:
 
 - `gh repo view <repo> --json visibility -q .visibility`가 `PRIVATE`를 출력합니다.
-- `<tool-dir>/bin/nhctl setup status`가 두 폴더의 위치를 출력합니다. 빠진 파일은 이슈 양식뿐입니다.
+- `nhctl setup status`가 맨 앞에 두 폴더의 위치를 출력합니다. `settings` 단계는 `done`이고, 뒤의 단계에서 채울 값이 함께 나옵니다.
 
 ### 라벨
 
@@ -169,13 +172,13 @@ gh label create "project:needs-human" -R "$R" --force --color 0b7285 --descripti
 gh label create "project:<key>"      -R "$R" --force --color 0e8a7d --description "<프로젝트 이름> 프로젝트"
 ```
 
-- GitHub 기본 라벨(`bug`, `enhancement` 등)은 쓰지 않습니다. 헷갈리면 `gh label delete <이름> -R "$R" --yes`로 지웁니다.
+- GitHub이 새 저장소에 넣는 기본 라벨 열 개(`accessibility`, `bug`, `enhancement` 등)는 쓰지 않습니다. 헷갈리면 `gh label delete <이름> -R "$R" --yes`로 지웁니다.
 
 확인: `gh label list -R "$R" --limit 100`에 위 라벨 20개가 보입니다.
 
 ## 3. Projects 보드
 
-보드는 오너의 개인 계정에 만듭니다. 보드 필드는 라벨을 복제한 것이고, 우선순위와 오너의 판단을 기다리는 이슈를 보여 줍니다. GitHub App은
+보드는 보통 오너의 개인 계정에 만듭니다. 조직의 보드를 쓰려면 `board.owner`에 그 조직을 적고 아래의 `--owner`에도 조직 이름을 씁니다. 보드 필드는 라벨을 복제한 것이고, 우선순위와 오너의 판단을 기다리는 이슈를 보여 줍니다. GitHub App은
 개인 계정의 보드에 접근하지 못하므로, 보드를 만드는 일과 이후의 보드 쓰기는 모두 오너의 `gh` 로그인(`project` 권한)으로 합니다.
 이슈를 만들거나 라벨, 상태를 바꾸는 nhctl 명령은 끝날 때 그 이슈의 보드 항목을 맞춥니다(즉시 반영). 오너가 옮긴 카드와 그동안 놓친 것은 운영 봇이 매시간
 실행하는 `nhctl board sync`가 처리합니다.
@@ -282,31 +285,30 @@ GitHub Settings → Developer settings → GitHub Apps → New GitHub App을 열
   않습니다. 주어도 App은 개인 계정의 보드에 쓸 수 없습니다.
 - Where can this GitHub App be installed: Only on this account
 
-만든 뒤 값 두 개를 `instance.yaml`에 옮겨 적습니다. 둘 다 비밀이 아닙니다.
+App 페이지에 있는 값 두 개가 `instance.yaml`에 들어갑니다. 둘 다 비밀이 아닙니다. 아래의 `import-key`가 둘 다 적습니다.
 
 - `github_app.app_id`: General 페이지 위쪽 About에 있는 **App ID**입니다.
-- `github_app.slug`: 그 페이지의 주소 `https://github.com/settings/apps/<app-slug>`의 마지막 부분입니다. App 이름을 기억나는 대로 적지 않습니다. GitHub는 주소에서 이름을 소문자로
-  바꾸고 공백을 하이픈으로 바꿉니다. nhctl은 이 값으로 자기가 쓴 댓글을 알아봅니다.
+- `github_app.slug`: 그 페이지의 주소 `https://github.com/settings/apps/<app-slug>`의 마지막 부분입니다. GitHub는 주소에서 App 이름을 소문자로 바꾸고 공백을 하이픈으로 바꿉니다. nhctl은 이 값으로 자기가 쓴
+  댓글을 알아봅니다.
 
 ### 개인 키를 Keychain에 넣기
 
-에이전트에게 맡기지 말고 자기 터미널에서 직접 합니다. General 페이지의 Private keys에서 Generate a private key를 누르면 `.pem` 파일을 받습니다. 아래
-명령은 키를 base64로 바꿔 Keychain에 넣고, 모든 단계가 성공하고 저장된 값이 온전할 때만 파일을 지웁니다. 키는 파이프로 넘기므로 프로세스 목록에 보이지 않습니다.
+이 단계는 에이전트를 거치지 않고 자기 터미널에서 직접 합니다. General 페이지의 Private keys에서 Generate a private key를 누르면 `.pem` 파일을 받습니다. nhctl은 이름만 같은 다른 저장소에서 일하지 않도록, 지금 저장소가 맞는지 먼저
+확인받습니다. 첫 명령이 저장소의 ID를 보여 줍니다.
 
 ```bash
-key="$(base64 -i "<받은 파일>.pem")" && [ -n "$key" ] &&
-  printf 'add-generic-password -U -a <owner> -s <keychain-item> -w %s\n' "$key" | security -i &&
-  stored="$(security find-generic-password -a <owner> -s <keychain-item> -w)" && [ "$stored" = "$key" ] &&
-  rm "<받은 파일>.pem" && echo stored
-unset key stored
+nhctl setup plan repository
+nhctl setup adopt repository --id <저장소 ID> --yes
+nhctl setup import-key <받은 파일>.pem --app-id <App ID>
 ```
 
-- 파일은 전체 경로로 적습니다. 따옴표 안에서는 `~`를 쓸 수 없습니다.
-- `-U`는 같은 이름의 항목이 있으면 바꿉니다.
-- `stored`가 나오지 않으면 파일이 그대로 남아 있습니다. 메시지를 보고 다시 합니다.
+- `import-key`는 어느 App의 키인지 GitHub에 묻고, 키를 base64로 바꿔 Keychain에 넣고, 다시 읽어 비교합니다. 키가 프로그램의 인자에 들어가지 않으므로 프로세스 목록에 나타나지
+  않습니다.
+- 항목 이름과 계정은 `instance.yaml`의 `github_app.keychain`에 있습니다. 같은 이름의 항목에 다른 키가 들어 있으면 그대로 두고 멈춥니다. 그때는 다른 이름을 정합니다.
+- 키를 Keychain에 넣었다고 나오면 파일을 지우고 휴지통을 비웁니다. 중간에 멈췄으면 파일을 남겨 둡니다. 메시지를 보고 다시 합니다.
+- 이제 `instance.yaml`에 ID들과 slug가 적혀 있습니다. 5단계에서 커밋합니다.
 - 키를 채팅, 이슈, 파일로 보내지 않습니다. 에이전트는 Keychain 항목의 이름만 씁니다.
 - 같은 macOS 사용자의 다른 프로그램도 `security`로 이 항목을 읽을 수 있습니다.
-- 항목 이름과 계정을 `instance.yaml`의 `github_app.keychain`에 적습니다.
 
 확인: `security find-generic-password -a <owner> -s <keychain-item> >/dev/null && echo ok`가 `ok`를 출력합니다. `-w`를 붙이지 않으면 키는 출력되지
 않습니다.
@@ -316,34 +318,32 @@ unset key stored
 App 페이지에서 Install App → 오너 계정 → **Only select repositories** → `<repo>`를 고릅니다. 설치하면 브라우저 주소가
 `.../installations/<숫자>`로 끝납니다. 이 숫자가 **Installation ID**입니다. `instance.yaml`의 `github_app.installation_id`에 적습니다.
 
+나중에 App이 쓸 저장소를 바꾸면 Repository access에서 **Save**까지 눌러야 합니다. 누르지 않으면 전에 고른 것이 그대로 남고 nhctl이 404로 실패합니다.
+
 확인:
 
 - 설치 페이지에 "Read and write access to issues"와 "Read access to metadata"가 보이고, 저장소는 `<repo>` 하나입니다.
-- 5단계에서 nhctl을 설치한 뒤 `nhctl --agent <operator-id> issue list --limit 1`이 성공하면 키와 설치 토큰이 제대로 된 것입니다. 이 토큰은
+- `nhctl --agent <operator-id> issue list --limit 1`이 성공하면 키와 설치 토큰이 제대로 된 것입니다. 404로 실패하면 Repository access에 `<repo>`가 저장돼 있는지부터 봅니다. 이 토큰은
   `<repo>`만 볼 수 있습니다. 다른 저장소를 조회하면 GitHub가 404로 답합니다(design.md의 "Technical checks").
 
 ## 5. nhctl 설치
 
+2단계에서 `install.sh`를 실행했습니다. 언제든 다시 실행해도 됩니다. 이미 맞는 것은 그대로 둡니다.
+
 ```bash
-mkdir -p ~/.local/bin
-if { ls -ld ~/.local/bin/nhctl; command -v nhctl || true; } 2>/dev/null | grep .; then
-  echo "An nhctl is already there. Nothing was changed."
-else
-  ln -s <tool-dir>/bin/nhctl ~/.local/bin/nhctl && ~/.local/bin/nhctl --version
-fi
+<tool-dir>/install.sh
 ```
 
-- `~/.local/bin`이 `PATH`에 있어야 합니다.
-- 이미 있는 `nhctl`은 덮어쓰지 않습니다. `~/.local/bin/nhctl` 자리에 있는 것을 보여 주고, 다음 줄에 셸이 `nhctl`로 실제 실행하는 것을 보여 줍니다.
-  - `~/.local/bin/nhctl`이 `<tool-dir>/bin/nhctl`로 가는 링크이고 셸도 이 링크를 실행하면 링크는 맞습니다. 둘째 줄이 없으면 `~/.local/bin`이 아직 `PATH`에 없는 것입니다.
-    `~/.local/bin/nhctl --version`을 실행해 보고, 실패하면 나온 원인을 고칩니다. 링크는 그대로 두면 됩니다.
-  - `~/.local/bin/nhctl`이 더 쓰지 않는 도구 폴더로 가는 내 링크면 그 링크를 지우고 위의 명령을 다시 실행합니다. 이 이름의 셸 함수나 alias도 지웁니다.
-  - 셸이 다른 프로그램을 실행하거나 `~/.local/bin/nhctl` 자리에 다른 프로그램이 있으면, 내 링크가 있더라도 여기서 멈춥니다. 예를 들어 Nocalhost의 명령도 이름이 `nhctl`입니다. 에이전트와
-    스크립트가 그 프로그램을 부르게 되므로, 그 프로그램이 `PATH`에 없는 환경에만 needs-human을 설치합니다.
-- nhctl은 `NHCTL_PYTHON`, `/opt/homebrew/bin/python3`, `PATH`의 `python3` 순서로 Python을 고릅니다. 고른 Python이 실행되지 않거나, 3.11보다 낮거나, 두 패키지
-  가운데 하나라도 없으면 쓸 수 있는 `python3.N`을 찾습니다. `/opt/homebrew/bin`을 먼저 보고, 다음으로 `PATH`에서 처음 찾은 `python3`의 폴더를 보며, 폴더마다 높은
+- 두 패키지가 들어 있는 환경 `<tool-dir>/.venv`와, `<tool-dir>/bin/nhctl`을 가리키는 링크 `~/.local/bin/nhctl`을 만듭니다. `--dry-run`은 할 일을 알려 주기만 하고, `--python <경로>`는 환경을 만들 Python을 정합니다. `sudo`는 필요 없고
+  셸 프로필을 고치지 않습니다. `~/.local/bin`이 `PATH`에 없으면 프로필에 넣을 줄을 알려 줍니다.
+- **`nhctl`이 이미 있다고 나오면** 아무것도 바꾸지 않은 것이고, 어디에 무엇이 있는지 보여 줍니다.
+  - 더 쓰지 않는 도구 폴더로 가는 내 링크면 그 링크를 지우고 `install.sh`를 다시 실행합니다.
+  - 다른 프로그램이면 여기서 멈춥니다. 예를 들어 Nocalhost의 명령도 이름이 `nhctl`입니다. 에이전트와 스크립트가 그 프로그램을 부르게 되므로, 그 프로그램이 `PATH`에 없는 환경에만 needs-human을 설치합니다.
+- 이 이름의 셸 함수나 alias는 스크립트가 볼 수 없습니다. 자기 셸에서 `command -v nhctl`을 실행합니다. `~/.local/bin/nhctl`의 전체 경로가 나와야 합니다.
+- nhctl은 `NHCTL_PYTHON`, `install.sh`가 만든 환경, `/opt/homebrew/bin/python3`, `PATH`의 `python3` 순서로 Python을 고릅니다. 고른 Python이 실행되지 않거나, 3.11보다 낮거나, 두 패키지
+  가운데 하나라도 없으면 쓸 수 있는 `python3.N`을 찾습니다. `/opt/homebrew/bin`을 먼저 보고, 다음으로 `/usr/local/bin`과 `PATH`에서 처음 찾은 `python3`의 폴더를 보며, 폴더마다 높은
   버전부터 봅니다. 찾은 Python으로 실행하고 stderr에 한 줄로 알립니다. 이때 pyenv, asdf, mise의 shim은 건너뜁니다. `NHCTL_PYTHON`을 정했으면 다른 Python을 찾지 않습니다. 쓸 수 있는 Python이
-  없으면 확인한 Python마다 이유를 알리고 1로 끝납니다. 패키지를 자동으로 설치하지는 않습니다.
+  없으면 확인한 Python마다 이유를 알리고 1로 끝납니다. 패키지를 자동으로 설치하지는 않으므로 `install.sh`를 다시 실행합니다.
 - 보드에 바로 반영하려면 에이전트가 nhctl을 실행하는 환경에서 오너의 `gh` 로그인(`project` 권한)을 쓸 수 있어야 합니다. `gh auth status`로 권한을
   확인합니다. 쓸 수 없어도 명령은 성공하고 stderr에 한 줄을 씁니다. 보드는 1시간 점검이 맞춥니다.
 - sandbox 안에서 실행되는 에이전트는 Keychain이나 GitHub에 접근하지 못할 수 있습니다. nhctl은 sandbox 밖에서 실행하게 합니다.
@@ -399,7 +399,7 @@ GitHub는 기본 브랜치의 양식만 보여 줍니다. push한 뒤 New issue 
 
 ## 6. 스킬 설치
 
-`skills/install.sh`는 두 스킬을 `~/.agents/skills/`와 `~/.claude/skills/`에 심볼릭 링크로 설치합니다.
+`skills/install.sh`는 세 스킬(에이전트용, 운영 봇용, 설치용)을 `~/.agents/skills/`와 `~/.claude/skills/`에 심볼릭 링크로 설치합니다.
 
 ```bash
 <tool-dir>/skills/install.sh --dry-run
@@ -412,7 +412,7 @@ GitHub는 기본 브랜치의 양식만 보여 줍니다. push한 뒤 New issue 
   Claude Code는 뒤의 폴더를 읽습니다.
 - worktree에서 실행해도 링크는 스크립트가 들어 있는 저장소의 기본 checkout을 가리킵니다. 다른 checkout을 쓰려면 `--source <경로>`를 줍니다. `--source` 없이
   실행했는데 git이 도구 폴더를 다른 저장소의 일부로 보면(clone하지 않고 그 저장소 안에 복사한 경우) 아무것도 설치하지 않고 1로 끝납니다.
-- 같은 이름의 실제 파일이나 폴더가 있으면 그대로 두고 1로 끝납니다. 스크립트는 몇 번을 다시 실행해도 됩니다.
+- 같은 이름의 실제 파일이나 폴더가 있거나, needs-human checkout이 아닌 곳을 가리키는 링크가 있으면 그대로 두고 1로 끝납니다. 스크립트는 몇 번을 다시 실행해도 됩니다.
 - 링크가 도구 폴더를 가리키므로 `nhctl self-update`로 스킬도 함께 갱신됩니다. `--source`로 고른 checkout은 갱신하지 않습니다.
 - `--uninstall`은 이 스크립트가 지금 만들 링크와 대상이 같은 링크만 지웁니다. `--source`를 주고 설치했으면 지울 때도 같은 `--source`를 줍니다.
 
@@ -435,6 +435,7 @@ GitHub는 기본 브랜치의 양식만 보여 줍니다. push한 뒤 New issue 
 - `{{SCOPE}}`에는 이 절을 적용할 프로젝트를 적습니다. 처음에는 프로젝트 하나로 시작합니다. 예:
   ``app 프로젝트(`~/work/app`와 `~/orca/workspaces/app/*`의 모든 checkout과 worktree)``
 - 시범 프로젝트에서 문제가 없으면 다른 프로젝트를 더합니다.
+- 이 단계는 `nhctl setup plan rules`로도 할 수 있습니다. `paths.rules_files`에 적은 파일에 절을 두 표시 사이에 넣고, 나중에 달라지면 고칩니다. 표시 없이 직접 붙여 넣은 절은 건드리지 않습니다.
 
 ```bash
 mkdir -p <instance-dir>/tmp
@@ -612,6 +613,8 @@ S=$HOME/.agents/skills/needs-human-operator/scripts
 /usr/bin/python3 -I "$S/nh_request_watch.py" init
 /usr/bin/python3 -I "$S/nh_decision_impact.py" init
 ```
+
+지금 있는 것은 이 뒤로 모두 처리한 것으로 보고 다시 알리지 않습니다. 전에 쓰던 저장소라면 먼저 목록을 봅니다. `init` 대신 `init --list`를 쓰면 목록만 출력하고 아무것도 바꾸지 않습니다.
 
 precheck를 시험합니다(self-update와 board sync를 실제로 실행합니다).
 
@@ -822,7 +825,8 @@ orca automations create --bot "<bot>" --name "업스트림 수정" \
 - 감시는 만든 시각이 최근인 것부터 정해진 수만 읽습니다. `request`는 작업 요청 200개, `decision`은 이슈 1,000개, `issue`는 `add-repo`로 등록한 저장소마다 이슈 500개와 머지된 PR 50개입니다. 그보다 오래된
   것의 변화는 알리지 않습니다. 오래됐지만 중요한 이슈는 `add`로 번호를 등록하면 `issue`가 점검할 때마다 읽습니다. 열린 작업 요청 전체는 `nhctl issue list --type request --state open --limit 0`으로, 결정 하나는 `nhctl decision show <번호>`로 봅니다.
 - 잠금, 진행 상태, 전송권, 전달 표시는 이 컴퓨터의 상태 폴더에 있습니다. 운영 봇은 한 컴퓨터에서만 실행합니다.
-- 결정을 보낸 직후 표시하기 전에 실행이 멈추면 같은 결정을 한 번 더 보낼 수 있습니다. 전달 순서도 보장되지 않습니다. 그래서 받은 에이전트는 행동하기 전에 `nhctl decision show`로 지금 유효한 기록을 확인합니다.
+- 결정을 보낸 직후 표시하기 전에 실행이 멈추면 같은 결정을 한 번 더 보낼 수 있습니다. 이때 감시는 그 결정을 `claim_expired`와 함께 알립니다. 다시 보내기 전에 에이전트의 세션을 읽습니다. 메시지가 이미 있으면 보냈다는 표시만 남깁니다(`nh_decision_impact.py forwarded`, 스킬 `needs-human-operator`의
+  `references/owner-actions.md`). 전달 순서도 보장되지 않습니다. 그래서 받은 에이전트는 행동하기 전에 `nhctl decision show`로 지금 유효한 기록을 확인합니다.
 - 닫힌 이슈에서 전달한 질문은 `question` 감시가 따라가지 않습니다. 운영 봇이 봇 항목을 만들어 두고 실행될 때마다 답이 왔는지 확인합니다.
 
 **관련 이슈.** 결정 하나가 다른 열린 이슈의 전제나 선택지를 바꿀 수 있습니다. 에이전트는 이슈를 등록할 때 `--blocked-by`와 `--related`로 이런 관계를 남깁니다. 운영 봇은 결정마다
@@ -841,7 +845,9 @@ Ready로 시작합니다. 받을 에이전트는 Ready일 때 `nhctl request acc
 
 ## 12. 프로젝트 추가하기
 
-이슈 저장소를 따로 clone한 폴더나 인스턴스 폴더의 새 브랜치에서 아래 파일을 고칩니다. nhctl은 인스턴스 폴더에 지금 있는 파일을 그대로 읽습니다. 따로 clone한 폴더에서 고칠 때는
+에이전트가 하나인 프로젝트라면 `nhctl setup plan project`가 1, 2, 3, 5번을, `plan forms`가 4번을, `plan rules`가 6번을 합니다([install.md의 "나중에 바꾸기"](install.md#나중에-바꾸기)). 7번과 8번, 그리고 표에 있는 옵션은 직접 합니다.
+
+손으로 할 때는 이슈 저장소를 따로 clone한 폴더나 인스턴스 폴더의 새 브랜치에서 아래 파일을 고칩니다. nhctl은 인스턴스 폴더에 지금 있는 파일을 그대로 읽습니다. 따로 clone한 폴더에서 고칠 때는
 작업할 터미널에서 먼저 `export NHCTL_INSTANCE_DIR=<그 폴더의 절대 경로>`를 실행합니다. 그러면 아래의 확인 명령과 5단계의 명령이 그 폴더를 읽습니다. 양식도 그 폴더에 써야 하므로 5단계의 `<instance-dir>`에
 그 경로를 씁니다. 끝나면 `unset NHCTL_INSTANCE_DIR`을 실행합니다.
 
@@ -891,13 +897,15 @@ Ready로 시작합니다. 받을 에이전트는 Ready일 때 `nhctl request acc
 | webhook 주소가 바뀌었다(자동화를 다시 만들었거나 키를 교체함) | 카드의 Copy URL로 새 주소를 복사해 App의 webhook 설정에 넣고 저장합니다. Recent Deliveries의 Redeliver나 시험 댓글로 응답이 200인지 확인합니다. 그동안 실패한 이벤트도 Redeliver로 다시 보냅니다. |
 | 운영 봇이 `error.txt` 때문에 깨어난다 | 끝나지 못한 감시가 있습니다. `<watch-dir>/<감시>/error.txt`의 종료 코드와 출력을 봅니다. "the time limit was exceeded"면 10단계의 `--budget`을 봅니다. "The lock was not free"면 다른 실행과 겹친 것이고 다음 점검이 다시 합니다. "Could not read the state file"이면 거기 적힌 파일의 권한이나 내용을 고칩니다. 비교 기준과 아직 꺼내지 않은 결과를 덮어쓰지 않으려고 그 감시만 멈춘 것입니다. `precheck/<자동화>/error.txt`가 있으면 `nhctl config show`가 되는지 확인하고 자동화의 precheck 명령을 봅니다. 감시가 다시 정상으로 끝나면 파일은 지워집니다. |
 | `nh_hourly_attention.py --list`가 `-1`을 출력한다 | GitHub이나 설정을 읽지 못했습니다. `gh auth status`, 네트워크, `nhctl config show`를 확인합니다. 이때 precheck는 운영 봇을 깨웁니다. |
-| nhctl이 인스턴스 폴더를 찾지 못한다 | `nhctl setup status`가 어느 폴더를 보는지, 어떤 파일이 빠졌는지 알려 줍니다. `~/.config/needs-human/instance`에 인스턴스 폴더의 절대 경로를 적습니다. |
+| nhctl이 인스턴스 폴더를 찾지 못한다 | `nhctl setup status`가 어느 폴더를 보는지, 거기서 무엇이 남았는지 알려 줍니다. `~/.config/needs-human/instance`에 인스턴스 폴더의 절대 경로를 적습니다. |
+| `nhctl setup`의 단계가 멈추거나, 상태가 `blocked`나 `unknown`이다 | 무엇을 찾았고 무엇을 해야 하는지 함께 나옵니다. 자주 있는 경우는 [install.md의 "단계가 멈출 때"](install.md#단계가-멈출-때)에 있습니다. 이미 한 일은 그대로 남고, 같은 단계를 다시 실행하면 거기서 이어집니다. |
+| 저장소가 있는데도 명령이 404로 실패한다 | App이 그 저장소를 보지 못합니다. 설치 페이지를 엽니다(주소는 `nhctl setup status installation`에 나옵니다). Repository access에 이슈 저장소가 선택돼 있어야 합니다. 바꿨으면 **Save**를 누릅니다. 누르지 않으면 바뀌지 않습니다. |
 | nhctl이 어떤 환경 변수가 "is no longer used"라며 멈춘다 | 이전 버전에서 쓰던 이름입니다. 그 변수를 지우고 메시지가 알려 주는 변수를 씁니다. 자동화의 precheck는 이 말을 stderr에만 쓰고, 이때는 점검이 하나도 실행되지 않은 것입니다. 다른 프로그램이 그 변수를 써야 하면 precheck 명령 앞에 `env -u <변수>`를 붙입니다. |
 | 명령이 "is not an issue of this repository"라며 번호를 거절한다 | 번호에 다른 저장소의 이름이 붙어 있습니다. 옮겨 온 이슈면 이슈 저장소에서 새 번호를 찾습니다. |
 | 명령이 `HTTP 301`로 실패한다 | GitHub가 다른 주소로 넘긴 것입니다. 저장소 이름이 바뀌었거나 이슈를 다른 저장소로 옮긴 경우입니다. nhctl은 따라가지 않습니다. 설정 `repository`와 이슈 번호를 확인합니다. `decision relay`를 하던 중이었으면 이슈의 댓글을 확인한 뒤 `nhctl decision resume`으로 기록을 마칩니다. |
 | nhctl이 "Instance settings ...: fill in ..."이나 "... is missing"이라며 멈춘다 | `config/instance.yaml`에 자리표시자(`<...>`)가 남아 있거나 키가 없습니다. 알려 준 키를 채우고 `nhctl config show`로 확인합니다. |
 | nhctl이 "The default Python does not work"라고 알린다 | 메시지에 적힌 다른 Python으로 명령을 실행한 것입니다. 메시지의 `How to repair it:`대로 고치면 사라집니다. 그때까지는 명령마다 Python을 다시 찾느라 조금 느립니다. |
-| nhctl이 "No usable Python interpreter found."나 "The interpreter specified by NHCTL_PYTHON does not work, ..."라며 멈춘다 | 확인한 Python마다 이유가 나옵니다. `Install:` 뒤의 명령을 실행하거나, 패키지가 있는 Python을 `NHCTL_PYTHON`에 적습니다. |
+| nhctl이 "No usable Python interpreter found."나 "The interpreter specified by NHCTL_PYTHON does not work, ..."라며 멈춘다 | 확인한 Python마다 이유가 나옵니다. `<tool-dir>/install.sh`를 실행하거나, 패키지가 있는 Python을 `NHCTL_PYTHON`에 적습니다. |
 | 기본 Python의 라이브러리나 실행 파일이 망가져 nhctl이 그 오류로 멈춘다 | nhctl은 이미 시작한 Python이 왜 끝났는지 알 수 없어 다른 Python을 찾지 않습니다. 그 Python을 다시 설치합니다. 그때까지는 `NHCTL_PYTHON`에 다른 Python을 적습니다. |
 | 폴더가 "is the state folder of ..., so it is not used for ..."(또는 "is the result folder of ...")라며 nhctl이나 스크립트가 멈춘다 | 다른 이슈 저장소가 쓰는 폴더입니다. 인스턴스 설정의 `paths.state_dir`(정했으면 `paths.hourly_dir`, `paths.watch_dir`도)을 다른 폴더로 바꿉니다. 저장소 이름만 바꾼 것이면 그 폴더의 `repository.txt`에 새 이름을 적습니다. |
 | 1시간 점검이 운영 봇을 깨웠는데 `<hourly-dir>`에 지난 점검의 결과가 있다 | precheck가 설정을 읽지 못했거나 결과 폴더를 쓸 수 없어 board sync를 하지 않았습니다. `<watch-dir>/hourly/error.txt`를 따릅니다. 그 파일이 없으면 설정을 읽지 못한 것입니다. `nhctl config check`가 문제를 알려 줍니다. |
@@ -906,12 +914,16 @@ Ready로 시작합니다. 받을 에이전트는 Ready일 때 `nhctl request acc
 
 ## 14. needs-human 지우기
 
-1. Orca의 자동화를 지우고, App의 webhook 설정을 지웁니다.
-2. 전역 지침에서 needs-human 절을 빼고 스킬 링크를 지웁니다: `<tool-dir>/skills/install.sh --uninstall`(6단계에서 `--source`를
+1. nhctl을 쓸 수 있을 때, 이 설치에 속한 것을 적어 둡니다.
+   - `nhctl setup status webhook`과 `nhctl setup status automations`에 자동화의 ID가 나옵니다. 10단계에서 손으로 만든 선택 자동화는 이 목록에 없습니다. 전체는 `orca automations list`로 봅니다.
+   - `nhctl config show`에 `paths.state_dir`, `paths.hourly_dir`, `paths.watch_dir` 폴더, Keychain 항목, `paths.rules_files`의 파일이 나옵니다.
+2. 적어 둔 ID의 자동화를 Orca에서 지우고, App의 webhook 설정을 지웁니다. 봇은 이 용도로만 만들었을 때만 지웁니다.
+3. 전역 지침에서 needs-human 절을 뺍니다. `nhctl setup plan rules`로 넣은 절은 `<!-- needs-human rules: <repo> -->` 줄부터
+   `<!-- end of needs-human rules: <repo> -->` 줄까지입니다. 스킬 링크를 지웁니다: `<tool-dir>/skills/install.sh --uninstall`(6단계에서 `--source`를
    줬으면 똑같이 줍니다)
-3. App 설치를 지우고 App을 삭제합니다(GitHub Settings → Developer settings → GitHub Apps → Edit → Advanced). Keychain에서 키를 지웁니다:
+4. App 설치를 지우고 App을 삭제합니다(GitHub Settings → Developer settings → GitHub Apps → Edit → Advanced). Keychain에서 키를 지웁니다:
    `security delete-generic-password -a <owner> -s <keychain-item>`
-4. nhctl을 쓸 수 있을 때 `nhctl config show`로 상태 폴더의 위치를 확인합니다. `paths.state_dir`과, 다른 곳에 두었으면 `paths.hourly_dir`, `paths.watch_dir`입니다. 그다음 이 폴더들과 `~/.local/bin/nhctl`(도구 폴더로 가는 링크일 때만),
-   `~/.config/needs-human`, 도구 폴더를 지웁니다.
-5. 이슈 저장소와 보드에는 결정 기록이 있습니다. 그대로 두거나, 저장소를 보관(archive)하거나, GitHub에서 둘 다 지웁니다. 인스턴스 폴더는 이 저장소의 checkout일 뿐입니다. 지우기
+5. 1번에서 적은 폴더, `~/.local/bin/nhctl`(도구 폴더로 가는 링크일 때만), `~/.config/needs-human`, 도구 폴더를 지웁니다. 상태 폴더에는 `nhctl setup`의 기록과, 고치기 전 전역 지침의 사본(`setup/backup`)도
+   있습니다.
+6. 이슈 저장소와 보드에는 결정 기록이 있습니다. 그대로 두거나, 저장소를 보관(archive)하거나, GitHub에서 둘 다 지웁니다. 인스턴스 폴더는 이 저장소의 checkout일 뿐입니다. 지우기
    전에 이 폴더에만 있는 파일과 커밋이 있는지 `git status --ignored`(`tmp/`의 파일은 git이 무시합니다)와 `git log --branches --not --remotes`로 확인합니다.

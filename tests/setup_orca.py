@@ -279,13 +279,13 @@ class OrcaWorld:
 
     # nhctl and the scripts of the operator skill.
 
-    def run_nhctl(self, args: list, folder: Optional[Path] = None, plain: bool = False) -> Result:
-        """The real command in this process, with the environment that the program would get."""
+    def run_nhctl(self, args: list, folder: Optional[Path] = None, environment: Optional[dict] = None) -> Result:
+        """The real command in this process, with the environment that the program would get. Without one, that of the operator bot."""
         out, err = io.StringIO(), io.StringIO()
         known = config._instance
         config.reset_instance()
         try:
-            with mock.patch.dict(os.environ, {**self.tools().environment(plain), "NHCTL_NO_BOARD_SYNC": "1", "NHCTL_NO_UPDATE_CHECK": "1"}, clear=True):
+            with mock.patch.dict(os.environ, {**(environment or self.tools().environment(plain=True)), "NHCTL_NO_BOARD_SYNC": "1", "NHCTL_NO_UPDATE_CHECK": "1"}, clear=True):
                 code = cli.main([str(arg) for arg in args], out=out, err=err, cwd=folder or self.home, rest_factory=lambda: Rest(self))
         finally:
             config.reset_instance(known)

@@ -1,7 +1,11 @@
 # Setting up needs-human
 
-How to set up needs-human in an environment that has nothing yet, step by step, with a check for each step. The design and its rules are in
-[design.md](../../design.md), the commands of nhctl in [commands.md](commands.md), and the procedures for running it in the two skills in `skills/`.
+How to set up needs-human by hand, step by step, with a check for each step. After that: how it all works together, how to add a project, what to do when something does not work, and how to
+remove it. The design and its rules are in [design.md](../../design.md), the commands of nhctl in [commands.md](commands.md), and the procedures for running it in the skills in `skills/`.
+
+For a new installation, start with [install.md](install.md). There, `install.sh` and `nhctl setup` do steps 1 to 10 with you, except for what needs a login, a consent or a secret. This page is for a step
+that you want to do yourself. You can mix both ways: `nhctl setup status` looks at what is there, whoever made it, and `nhctl setup adopt` takes over a repository, a board, a bot or an automation that you
+made by hand.
 
 - Never write the webhook URL, the private key of the App or a token into this document, an issue, a chat or a file.
 - `<...>` in a command is a placeholder. Replace it with your value from the table below.
@@ -15,7 +19,8 @@ What you need to know before you start:
   forwarded automatically. What you leave out and do yourself then is under [Without Orca](#without-orca) in step 1.
 - Orca's GitHub connection and its webhooks go through Orca Cloud. The body of a webhook can be kept there for up to 7 days.
 - GitHub Free has no branch protection and no rulesets for private repositories. needs-human does not rely on them.
-- In an organization, installing the App and connecting Orca may need the approval of an administrator. The board has to belong to a personal account.
+- In an organization, installing the App and connecting Orca may need the approval of an administrator. The board may belong to a personal account or to an
+  organization, and nhctl uses it with the `gh` login of the owner in both cases. So far this was tried only with boards of personal accounts.
 
 ## Placeholders and settings
 
@@ -32,14 +37,15 @@ file. Once every placeholder is filled in (after step 4), `nhctl config show` pr
 | --- | --- | --- | --- |
 | `<owner>` | GitHub login of the owner | `owner` | `alice` |
 | `<repo>` | the issue repository (`owner/name`). Issues are written `<repository name>#<number>` | `repository` | `alice/inbox` |
-| `<board>` | number of the Projects board in the owner's account | `board.number` | `1` |
+| `<board>` | number of the Projects board in the account `board.owner`, normally the owner's | `board.number` | `1` |
 | `<app-slug>` | name of the GitHub App in the address of its settings page, `https://github.com/settings/apps/<app-slug>` (step 4) | `github_app.slug` | `alice-needs-human` |
 | `<keychain-item>` | Keychain item that holds the private key of the App | `github_app.keychain.service` | `needs-human-app-key` |
 | `<operator-id>` | Agent ID of the operator bot | `operator.agent_id` | `global:claude:operator` |
 | `<bot>` | name of the operator bot in Orca | `operator.bot` | the name you gave the bot |
-| `<item>` | item in Orca in which the operator bot keeps its log. Make it before step 9, in the chat of the bot: `orca bot item add --title "needs-human log"` | (none) | `item 7` |
+| `<item>` | item in Orca in which the operator bot keeps its log. Make it before step 9, in the chat of the bot: `orca bot item add --title "needs-human log"` | `operator.log_item` (optional) | `item 7` |
 | (none) | language of the texts that nhctl writes into issues and of the issue forms | `language` (optional) | `en` (default), `ko` |
 | (none) | language in which the operator bot writes, by its English name | `operator.language` (optional) | the language of `language` (default), `Japanese` |
+| (none) | time zone of the automations, as an IANA name | `timezone` (optional) | `Europe/Berlin` |
 | `<tool-dir>` | absolute path of the tool folder | (none). nhctl knows it from where it runs. `config show` and `config get` have it as `paths.tool_dir` | `~/work/needs-human` |
 | `<instance-dir>` | absolute path of the instance folder (chosen in step 2) | (none). It comes from the choice of the instance. `config show` and `config get` have it as `paths.instance_dir` | `~/work/inbox` |
 | `<hourly-dir>` | folder for the results of the hourly check | `paths.hourly_dir` (optional) | `~/.local/state/needs-human/operator-hourly` |
@@ -58,18 +64,11 @@ again (steps 7, 9 and 10).
 | macOS (Keychain and the `security` command) | `security list-keychains` |
 | a `gh` login with the scopes `repo` and `project` | after `gh auth login` (if you have never used `gh`; let it set up git too) and `gh auth refresh -s project`, `gh auth status` shows `repo` and `project` under Token scopes |
 | git with your name and email address for commits | `git config --global user.name` and `git config --global user.email` print them |
-| Python 3.11 or newer with `cryptography` and `PyYAML` (for nhctl) | `/opt/homebrew/bin/python3 -c 'import cryptography, yaml'` ends without an error |
+| Python 3.11 or newer (for nhctl) | `/opt/homebrew/bin/python3 --version`, or `/usr/local/bin/python3 --version` on a Mac with an Intel processor |
 | `/usr/bin/python3` of macOS (for the watch scripts, which use only the standard library) | `/usr/bin/python3 --version`. If it asks you to install the Command Line Tools of Xcode, do that |
 | Orca with one bot that becomes the operator bot, unless you go [without Orca](#without-orca) | the output of `orca automations trigger-options --bot <bot>` has `webhook.call` |
 
-- If the two packages are missing in the `python3` of Homebrew, install them with the command below, or point `NHCTL_PYTHON` to a Python that has them. When Homebrew
-  moves `python3` to the next version (3.N), the new Python does not have the packages, so install them again. Until then nhctl
-  uses another installed Python that has them, and stops if there is none. If `NHCTL_PYTHON` is set, nhctl uses only that Python (step 5).
-
-  ```bash
-  /opt/homebrew/bin/python3 -m pip install --break-system-packages cryptography PyYAML
-  ```
-
+- nhctl also needs the packages `cryptography` and `PyYAML`. `install.sh` (step 2) downloads them into an environment of its own in the tool folder, `<tool-dir>/.venv`. The Python of Homebrew stays as it is.
 - Create the operator bot in the Orca app. It may be a bot that also does other work.
 
 ### Without Orca
@@ -100,7 +99,10 @@ again (steps 7, 9 and 10).
 
 ```bash
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
+<tool-dir>/install.sh
 ```
+
+- `install.sh` installs nhctl. What it does, and what to do when it stops, is in [step 5](#5-installing-nhctl).
 
 - Use a fixed path and stay on the branch `release`. nhctl and the links of the skills point to this path, and `nhctl self-update` updates this checkout.
   Do not use a worktree, because it may be deleted.
@@ -134,12 +136,14 @@ echo <instance-dir> > ~/.config/needs-human/instance
 - The issue forms need the number of the board, so you make them in step 5.
 - If you brought over issues from another repository and their texts still have the old numbers, set `link_bare_numbers` to `false`. Then
   nhctl does not count a `#<number>` without a name as a relation or a mention. GitHub still shows it as a link.
+- `gh issue transfer` answers before the issue has moved. That can take half a minute. Until then the old issue is still open, and the new repository may show a copy without labels. The moved issue has
+  a new number, and it and its comments have new IDs.
 - Commit the files and push them to `main`. You commit again in step 5, when the missing values are filled in.
 
 Check:
 
 - `gh repo view <repo> --json visibility -q .visibility` prints `PRIVATE`.
-- `<tool-dir>/bin/nhctl setup status` prints where the two folders are. Only the issue forms are still missing.
+- `nhctl setup status` begins with the two folders. The step `settings` is `done`. It names the values that later steps fill in.
 
 ### Labels
 
@@ -170,14 +174,14 @@ gh label create "project:needs-human" -R "$R" --force --color 0b7285 --descripti
 gh label create "project:<key>"      -R "$R" --force --color 0e8a7d --description "Project <project name>"
 ```
 
-- The default labels of GitHub (`bug`, `enhancement` and so on) are not used. If they are in the way, delete them with
+- GitHub puts ten labels of its own into a new repository (`accessibility`, `bug`, `enhancement` and so on). They are not used. If they are in the way, delete them with
   `gh label delete <name> -R "$R" --yes`.
 
 Check: `gh label list -R "$R" --limit 100` shows these 20 labels.
 
 ## 3. The Projects board
 
-The board belongs to the owner's personal account. Its fields copy the labels and show priorities and what waits for the owner. A GitHub App
+The board normally belongs to the owner's personal account. For a board of an organization, set `board.owner` to that organization and use its name for `--owner` below. The fields of the board copy the labels and show priorities and what waits for the owner. A GitHub App
 cannot access the board of a personal account, so the board is created, and later written, with the `gh` login of the owner (scope
 `project`). An nhctl command that files an issue or changes its labels or status updates the board item of that issue when it ends (immediate update). The hourly
 `nhctl board sync` of the operator bot handles cards that the owner moved, and whatever was missed.
@@ -288,32 +292,30 @@ Open GitHub Settings → Developer settings → GitHub Apps → New GitHub App a
   not add a permission for boards. The App could not use it on the board of a personal account.
 - Where can this GitHub App be installed: Only on this account
 
-Then copy two values into `instance.yaml`. Neither is a secret.
+The page of the App has two values that belong into `instance.yaml`. Neither is a secret. `import-key` below writes both.
 
 - `github_app.app_id`: the **App ID** from the About section at the top of the General page.
-- `github_app.slug`: the last part of the address of that page, `https://github.com/settings/apps/<app-slug>`. Do not type the name of the App from memory: in the
-  address, GitHub writes it in lower case and with hyphens for spaces. nhctl recognizes its own comments by this value.
+- `github_app.slug`: the last part of the address of that page, `https://github.com/settings/apps/<app-slug>`. In the address, GitHub writes the name of the App in lower case and with hyphens for
+  spaces. nhctl recognizes its own comments by this value.
 
 ### Put the private key into the Keychain
 
-Do this yourself in your own terminal, not through an agent. Under Private keys on the General page, click Generate a private key. You get a
-`.pem` file. The commands below store it in the Keychain, encoded with base64, and delete the file only when every step worked and the stored value is
-complete. The key goes through a pipe, so it never appears in the list of processes.
+Do this yourself in your own terminal, not through an agent. Under Private keys on the General page, click Generate a private key. You get a `.pem` file. nhctl first needs to know that your repository is the right
+one, so that it never works on another one of the same name. The first command shows its ID.
 
 ```bash
-key="$(base64 -i "<downloaded file>.pem")" && [ -n "$key" ] &&
-  printf 'add-generic-password -U -a <owner> -s <keychain-item> -w %s\n' "$key" | security -i &&
-  stored="$(security find-generic-password -a <owner> -s <keychain-item> -w)" && [ "$stored" = "$key" ] &&
-  rm "<downloaded file>.pem" && echo stored
-unset key stored
+nhctl setup plan repository
+nhctl setup adopt repository --id <ID of the repository> --yes
+nhctl setup import-key <downloaded file>.pem --app-id <App ID>
 ```
 
-- Give the full path of the file. `~` does not work inside the quotes.
-- `-U` replaces an item with the same name.
-- If it does not print `stored`, the file is still there. Look at the message and try again.
+- `import-key` asks GitHub which App the key belongs to, stores the key in the Keychain, encoded with base64, reads it again and compares. The key is in no argument of a program, so it never appears in the list
+  of processes.
+- The name of the item and the account are in `github_app.keychain` of `instance.yaml`. When there is an item with this name that has another key, it stays as it is and the command stops. Choose another name then.
+- When the command says that the key is in the Keychain, delete the file and empty the trash. When it stops, the file has to stay. Look at the message and try again.
+- The IDs and the slug are now changes in `instance.yaml`. You commit them in step 5.
 - Do not send the key through a chat, an issue or a file. Agents use only the name of the Keychain item.
 - Other programs of the same macOS user can read the item with `security` too.
-- Write the name of the item and the account into `github_app.keychain` of `instance.yaml`.
 
 Check: `security find-generic-password -a <owner> -s <keychain-item> >/dev/null && echo ok` prints `ok`. Without `-w` it does not
 print the key.
@@ -323,34 +325,32 @@ print the key.
 On the page of the App: Install App → the owner's account → **Only select repositories** → `<repo>`. After that the address in the browser ends with
 `.../installations/<number>`. That number is the **Installation ID**. Write it into `github_app.installation_id` of `instance.yaml`.
 
+When you change the repositories of the App later, click **Save** under Repository access. Without it the old choice stays, and nhctl fails with 404.
+
 Check:
 
 - The page of the installation shows "Read and write access to issues" and "Read access to metadata", and `<repo>` as the only repository.
-- After you installed nhctl in step 5, `nhctl --agent <operator-id> issue list --limit 1` succeeds. Then the key and the installation token
-  work. The token sees only `<repo>`. For any other repository GitHub answers 404 (design.md, "Technical checks").
+- `nhctl --agent <operator-id> issue list --limit 1` succeeds. Then the key and the installation token
+  work. When it fails with 404, look first whether `<repo>` is saved under Repository access. The token sees only `<repo>`. For any other repository GitHub answers 404 (design.md, "Technical checks").
 
 ## 5. Installing nhctl
 
+You ran `install.sh` in step 2. You can run it again at any time: what is right already stays as it is.
+
 ```bash
-mkdir -p ~/.local/bin
-if { ls -ld ~/.local/bin/nhctl; command -v nhctl || true; } 2>/dev/null | grep .; then
-  echo "An nhctl is already there. Nothing was changed."
-else
-  ln -s <tool-dir>/bin/nhctl ~/.local/bin/nhctl && ~/.local/bin/nhctl --version
-fi
+<tool-dir>/install.sh
 ```
 
-- `~/.local/bin` has to be in `PATH`.
-- This never replaces an `nhctl` that is already there. It shows what is at `~/.local/bin/nhctl`, and on the next line what your shell runs as `nhctl`:
-  - `~/.local/bin/nhctl` is a link to `<tool-dir>/bin/nhctl`, and your shell runs this link: the link is right. If the second line is missing, `~/.local/bin` is not in `PATH` yet.
-    Run `~/.local/bin/nhctl --version`. If it fails, correct what it says. The link can stay.
-  - `~/.local/bin/nhctl` is a link of yours to a tool folder that you no longer use: delete the link and run the lines again. A shell function or an alias with this name has to go too.
-  - Your shell runs another program, or another program is at `~/.local/bin/nhctl`. The command of Nocalhost, for example, is called `nhctl` too. Stop here, also when your link is there. The agents and
-    the scripts would call that program, so install needs-human only where it is not in `PATH`.
-- nhctl chooses its Python in this order: `NHCTL_PYTHON`, `/opt/homebrew/bin/python3`, `python3` in `PATH`. If that one does not run, is older than 3.11 or
-  lacks one of the two packages, nhctl looks for a `python3.N` that works, first in `/opt/homebrew/bin`, then in the folder of the first `python3` in `PATH`,
+- It makes the environment `<tool-dir>/.venv` with the two packages, and the link `~/.local/bin/nhctl` to `<tool-dir>/bin/nhctl`. `--dry-run` only says what it would do, and `--python <path>` chooses the Python for the
+  environment. It needs no `sudo` and does not change your shell profile. When `~/.local/bin` is not in `PATH`, it prints the line that you add there.
+- **When it says that an `nhctl` is already there,** it has changed nothing and shows what is where:
+  - It is a link of yours to a tool folder that you no longer use: delete the link and run `install.sh` again.
+  - It is another program. The command of Nocalhost, for example, is called `nhctl` too. Stop here. The agents and the scripts would call that program, so install needs-human only where it is not in `PATH`.
+- A script cannot see a shell function or an alias with this name. Run `command -v nhctl` in your shell: it has to print `~/.local/bin/nhctl` with its whole path.
+- nhctl chooses its Python in this order: `NHCTL_PYTHON`, the environment of `install.sh`, `/opt/homebrew/bin/python3`, `python3` in `PATH`. If that one does not run, is older than 3.11 or
+  lacks one of the two packages, nhctl looks for a `python3.N` that works, first in `/opt/homebrew/bin`, then in `/usr/local/bin` and in the folder of the first `python3` in `PATH`,
   the highest version first in each. It uses that one and says so in one line on stderr. This search skips the shims of pyenv, asdf and mise. If `NHCTL_PYTHON` is set, it does not
-  look for another. When no Python works, nhctl stops with 1 and names the reason for each one it tried. It never installs packages itself.
+  look for another. When no Python works, nhctl stops with 1 and names the reason for each one it tried. It never installs packages itself: run `install.sh` again.
 - The immediate update of the board needs the `gh` login of the owner (scope `project`) in the environment where agents run nhctl.
   Check the scopes with `gh auth status`. Without it the commands still succeed and write one line to stderr, and the hourly check updates the
   board.
@@ -411,7 +411,7 @@ it fails or postpones, it writes one line to stderr and still succeeds. `NHCTL_N
 
 ## 6. Installing the skills
 
-`skills/install.sh` installs the two skills as symbolic links in `~/.agents/skills/` and `~/.claude/skills/`.
+`skills/install.sh` installs the three skills (for agents, for the operator bot, and for setting up) as symbolic links in `~/.agents/skills/` and `~/.claude/skills/`.
 
 ```bash
 <tool-dir>/skills/install.sh --dry-run
@@ -424,7 +424,7 @@ it fails or postpones, it writes one line to stderr and still succeeds. `NHCTL_N
   the first folder, Claude Code the second.
 - The links point to the main checkout of the repository that contains the script, also when you run it in a worktree. Choose another checkout with
   `--source <path>`. Without `--source`, the script installs nothing and ends with 1 when git takes the tool folder for a part of another repository (it was copied into one, not cloned).
-- If a real file or folder with that name exists, it is left alone and the script ends with 1. You can run the script again at any time.
+- If a real file or folder with that name exists, or a link that leads to something else than a needs-human checkout, it is left alone and the script ends with 1. You can run the script again at any time.
 - The links point into the tool folder, so `nhctl self-update` updates the skills as well. It does not update another checkout that you chose with `--source`.
 - `--uninstall` removes only links with the targets that the script would give them now. If you installed with `--source`, give the same `--source` again.
 
@@ -448,6 +448,7 @@ result.
 - `{{SCOPE}}` says to which projects the section applies. Start with one project. For example:
   ``the project app (every checkout and worktree of `~/work/app` and `~/orca/workspaces/app/*`)``
 - When the pilot project runs without problems, add more projects.
+- `nhctl setup plan rules` can do this step: it puts the section between two marks into the files that `paths.rules_files` names, and brings it up to date later. It does not touch a section that you pasted without these marks.
 
 ```bash
 mkdir -p <instance-dir>/tmp
@@ -637,6 +638,8 @@ S=$HOME/.agents/skills/needs-human-operator/scripts
 /usr/bin/python3 -I "$S/nh_request_watch.py" init
 /usr/bin/python3 -I "$S/nh_decision_impact.py" init
 ```
+
+Everything that is there now counts as handled after this and is never reported. When the repository was used before, look at it first: `init --list` instead of `init` prints it and changes nothing.
 
 Try the precheck (it really runs self-update and board sync):
 
@@ -874,7 +877,8 @@ Limits:
   `add`. It is then read in every check. `nhctl issue list --type request --state open --limit 0` shows all open work
   requests, `nhctl decision show <number>` a single decision.
 - The locks, the progress, the right to send and the marks of delivery are in the state folder of this computer. Do not run the operator bot on two computers.
-- If a run stops right after it sent a decision and before it marked that, the decision may be sent once more. The order of deliveries is not guaranteed either. So the
+- If a run stops right after it sent a decision and before it marked that, the decision may be sent once more. The watch then reports the decision with `claim_expired`. Read the session of the agent before you send it again. When the message is there already, only note
+  that (`nh_decision_impact.py forwarded`, in `references/owner-actions.md` of the skill `needs-human-operator`). The order of deliveries is not guaranteed either. So the
   receiving agent checks the record that is in force with `nhctl decision show` before it acts.
 - The `question` watch does not follow questions that were forwarded from a closed issue. The operator bot adds a bot item for such a question and
   looks at it whenever it runs.
@@ -902,7 +906,10 @@ says so on the issue and tells the owner. The answer stays on the issue, where a
 
 ## 12. Adding a project
 
-Change these files in another checkout of the issue repository, or on a branch in the instance folder. nhctl works with the files of the instance folder as they are. If you
+`nhctl setup plan project` does items 1, 2, 3 and 5 for a project with one agent, `plan forms` does item 4 and `plan rules` item 6 ([install.md, "Changing something later"](install.md#changing-something-later)). Items 7 and 8 stay with
+you, and so do the options in the tables.
+
+By hand, change these files in another checkout of the issue repository, or on a branch in the instance folder. nhctl works with the files of the instance folder as they are. If you
 use another checkout, run `export NHCTL_INSTANCE_DIR=<absolute path of that checkout>` first in the terminal in which you work. Then the checks below and
 the commands of step 5 read that checkout. Write the forms there too: use its path for `<instance-dir>` in step 5. Run `unset NHCTL_INSTANCE_DIR` at the end.
 
@@ -961,13 +968,15 @@ Check: `nhctl whoami` prints the right Agent ID in every workspace, and the issu
 | The address of the webhook changed (the automation was created again, or the key was rotated) | Copy the new address with Copy URL on the card, enter it in the webhook settings of the App and save. Check for a 200 with Redeliver under Recent Deliveries or with a trial comment. Redeliver the events that failed until then too. |
 | The operator bot is woken because of an `error.txt` | A watch did not finish. Look at the exit code and the output in `<watch-dir>/<watch>/error.txt`. "the time limit was exceeded": see `--budget` in step 10. "The lock was not free": another run was active, and the next check does it again. "Could not read the state file": correct the permissions or the content of the file it names. Only that watch stopped, so that its baseline and the results that nobody took are not overwritten. If there is a `precheck/<automation>/error.txt`, check that `nhctl config show` works and look at the precheck command of the automation. The file is deleted when the watch ends normally again. |
 | `nh_hourly_attention.py --list` prints `-1` | It could not read GitHub or the settings. Check `gh auth status`, the network and `nhctl config show`. The precheck wakes the operator bot in this case. |
-| nhctl does not find the instance folder | `nhctl setup status` shows which folder it looks at and which files are missing. Write the absolute path of the instance folder into `~/.config/needs-human/instance`. |
+| nhctl does not find the instance folder | `nhctl setup status` shows which folder it looks at and what is left to do there. Write the absolute path of the instance folder into `~/.config/needs-human/instance`. |
+| A step of `nhctl setup` stops, or its state is `blocked` or `unknown` | It says what it found and what to do. The usual cases are in [install.md, "When a step stops"](install.md#when-a-step-stops). What is done already stays, and the same step goes on from there. |
+| A command fails with 404 although the repository is there | The App cannot see the repository. Open the page of the installation (`nhctl setup status installation` has the address). Under Repository access, the issue repository has to be chosen. Click **Save**: without it a new choice does not count. |
 | nhctl stops because an environment variable "is no longer used" | It has a name from an earlier version. Unset it and use the variable that the message names. A precheck of an automation says it only on stderr, and then no check ran. If another program needs the variable, start the precheck with `env -u <variable>`. |
 | A command refuses a number that "is not an issue of this repository" | The number was written with the name of another repository. If the issue was transferred, look up its new number in the issue repository. |
 | A command fails with `HTTP 301` | GitHub redirects to another address: the repository was renamed, or the issue was transferred to another one. nhctl does not follow it. Check the setting `repository` and the number of the issue. If this happened during `decision relay`, look at the comments of the issue and then finish the record with `nhctl decision resume`. |
 | nhctl stops with "Instance settings ...: fill in ..." or "... is missing" | A placeholder (`<...>`) is left in `config/instance.yaml`, or a key is not there. Fill in the key it names and check with `nhctl config show`. |
 | nhctl says "The default Python does not work" | The command ran with the other Python that the message names. Follow `How to repair it:` in the message and it goes away. Until then every command searches again and is a little slower. |
-| nhctl stops with "No usable Python interpreter found." or "The interpreter specified by NHCTL_PYTHON does not work, ..." | It gives the reason for every Python that it checked. Run the command after `Install:`, or set `NHCTL_PYTHON` to a Python that has the packages. |
+| nhctl stops with "No usable Python interpreter found." or "The interpreter specified by NHCTL_PYTHON does not work, ..." | It gives the reason for every Python that it checked. Run `<tool-dir>/install.sh`, or set `NHCTL_PYTHON` to a Python that has the packages. |
 | A library or the program of the default Python is damaged, and nhctl stops with that error | nhctl cannot tell why a Python that it already started ended, so it does not look for another one. Install that Python again. Until then set `NHCTL_PYTHON` to another one. |
 | nhctl or a script stops because a folder "is the state folder of ..., so it is not used for ..." (or "is the result folder of ...") | Another issue repository uses this folder. Set `paths.state_dir` (and `paths.hourly_dir` and `paths.watch_dir`, if you set them) to another folder in the instance settings. If you only renamed the repository, write its new name into `repository.txt` of that folder. |
 | The hourly check woke the operator bot, but `<hourly-dir>` has the results of the check before | The precheck could not read the settings or use the result folder, so it did not run board sync. Follow `<watch-dir>/hourly/error.txt`. If there is no such file, the settings could not be read. `nhctl config check` shows the problem. |
@@ -976,12 +985,16 @@ Check: `nhctl whoami` prints the right Agent ID in every workspace, and the issu
 
 ## 14. Removing needs-human
 
-1. Delete the automations in Orca, then the webhook settings of the App.
-2. Remove the needs-human section from the global instructions and the links of the skills: `<tool-dir>/skills/install.sh --uninstall` (with the same `--source` as in step 6, if you
+1. While nhctl still works, note what belongs to this installation:
+   - `nhctl setup status webhook` and `nhctl setup status automations` show the IDs of the automations. The optional ones that you made by hand in step 10 are not in this list. `orca automations list` shows all.
+   - `nhctl config show` shows the folders `paths.state_dir`, `paths.hourly_dir` and `paths.watch_dir`, the Keychain item, and the files in `paths.rules_files`.
+2. Delete these automations in Orca, by their IDs, and then the webhook settings of the App. Delete the bot only if you made it for this and nothing else.
+3. Remove the needs-human section from the global instructions. When `nhctl setup plan rules` wrote it, it is everything from the line `<!-- needs-human rules: <repo> -->` to the line
+   `<!-- end of needs-human rules: <repo> -->`. Remove the links of the skills: `<tool-dir>/skills/install.sh --uninstall` (with the same `--source` as in step 6, if you
    used it)
-3. Uninstall the App and delete it (GitHub Settings → Developer settings → GitHub Apps → Edit → Advanced). Delete its key from the Keychain:
+4. Uninstall the App and delete it (GitHub Settings → Developer settings → GitHub Apps → Edit → Advanced). Delete its key from the Keychain:
    `security delete-generic-password -a <owner> -s <keychain-item>`
-4. While nhctl still works, look up the state folders with `nhctl config show`: `paths.state_dir`, and `paths.hourly_dir` and `paths.watch_dir` if they are somewhere else. Then delete these
-   folders, `~/.local/bin/nhctl` if it is the link to the tool folder, `~/.config/needs-human` and the tool folder.
-5. The issue repository and the board hold your decisions. Keep them, archive the repository, or delete both on GitHub. The instance folder is only a checkout of the repository. Before you delete it, look
+5. Delete the folders from item 1, `~/.local/bin/nhctl` if it is the link to the tool folder, `~/.config/needs-human` and the tool folder. The state folder also has the notes of `nhctl setup` and copies of your global
+   instructions from before each change (`setup/backup`).
+6. The issue repository and the board hold your decisions. Keep them, archive the repository, or delete both on GitHub. The instance folder is only a checkout of the repository. Before you delete it, look
    for files and commits that are only there: `git status --ignored` (the files in `tmp/` are ignored) and `git log --branches --not --remotes`.

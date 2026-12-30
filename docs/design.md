@@ -6,13 +6,13 @@ ended or was replaced.
 
 The tool and the instance are separate. Values that differ between instances (names of repositories, the owner, the board, the App, the operator bot) are not in this repository. They are
 in the instance folder, a checkout of the issue repository ([Instance settings](#instance-settings)). In the examples, the project is `app` and the issue repository is `inbox`. To set
-everything up from the beginning, follow [setup.md](manual/en/setup.md). The commands are described in [commands.md](manual/en/commands.md).
+everything up from the beginning, follow [install.md](manual/en/install.md), or [setup.md](manual/en/setup.md) by hand. The commands are described in [commands.md](manual/en/commands.md).
 
 ## Assumptions and limits
 
 **Assumptions**
 
-- The issue repository is a private repository of the owner's personal account, and the board belongs to the same account.
+- The issue repository is a private repository of the owner's personal account, and the board belongs to the same account. An organization can be used for both (`board.owner`), but this was not tried yet.
 - The GitHub App is installed on the issue repository only. Its only permission is Issues, read and write (GitHub adds Metadata, read).
 - Labels are the source of truth, the board is a copy. Projects are built and run in their own Orca workspaces.
 
@@ -20,8 +20,8 @@ everything up from the beginning, follow [setup.md](manual/en/setup.md). The com
 
 - The installation token of the App has the permissions `issues:write` and `metadata:read` and reaches the issue repository only. It cannot even read a board of a personal account (GraphQL
   answers `NOT_FOUND`).
-- With the owner's token, GraphQL can create board fields, replace the options of Status, create views and set their filters. There is no API for the sorting and grouping of a view, or for
-  turning the built-in workflows of the board on and off. That is done on the page.
+- With the owner's token, GraphQL can create board fields, replace the options of Status, create views and set their filters. The REST API can also give a new view its sorting and grouping, but not change them
+  later. This is what its documentation says. It was not tried yet. The order of the tabs and the built-in workflows can only be changed on the page of the board.
 - According to the GitHub documentation, the webhook for changes of board items (`projects_v2_item`) exists only for boards of organizations. When a card is moved on a board of a personal
   account, no event arrives.
 
@@ -590,7 +590,7 @@ nhctl decision show 42
 No command lets an agent decide on its own. The label Decided comes only from something the owner did: an answer that is recorded with `nhctl decision relay` or `nhctl decision resume`, closing the issue, or moving its card to Decided, which `nhctl board sync` copies
 ([Decision records](#decision-records)). The label alone is not a decision to act on: after a moved card, the issue may be open and without a record. An agent acts only when the issue is closed and has a current record.
 
-All commands are in [commands.md](manual/en/commands.md). The procedures for agents and for the operator bot are in the skills `needs-human-agent` and `needs-human-operator` in `skills/`. They are kept there, and not in the memory of a bot or in one
+All commands are in [commands.md](manual/en/commands.md). The procedures for agents, for the operator bot and for an installation are in the skills `needs-human-agent`, `needs-human-operator` and `needs-human-setup` in `skills/`. They are kept there, and not in the memory of a bot or in one
 session, so that another environment can be set up the same way.
 
 - **Agent ID.** From `--agent`, or from the working directory: the agent of the workspace in `registry/projects.yaml` (`orca.workspaces`) that contains it, the deepest one if several do. When it finds none or several, a command that needs an Agent ID asks for `--agent`. nhctl refuses when `--agent` is not
@@ -631,6 +631,22 @@ session, so that another environment can be set up the same way.
 - **Credentials.** Every run that uses the GitHub API of the App makes its own installation token, which exists only in the memory of the process. It is not passed on in output, logs, files, the environment or child processes. The board is written by running `gh api graphql` with the
   login of the owner. `nhctl` never reads the owner's token itself.
 
+## Installation
+
+`install.sh` installs nhctl, `nhctl setup` does the rest: files, repository, labels, board, forms, App, skills, global instructions, automations and a final check. [install.md](manual/en/install.md) is the page for it.
+
+- **The state is read, not remembered.** Every step compares what is on GitHub, in Orca and in the files with what the settings ask for. So `status` is right after an interruption, after a change by hand, and for an installation that
+  was made by hand. Notes exist only for what cannot be read: that a request was sent, what setup made itself, and what a person confirmed.
+- **A plan before every change.** `plan` shows every target with its value now and afterwards. Its ID covers all of that and the repository, board, Keychain item and folders that are meant. `apply` makes the plan again and
+  stops when the ID is another one. So the owner agrees to what really happens, also when an agent runs the commands.
+- **Things are known by their IDs.** A name can be given to something else later. The repository, the board, the bot and the automations are noted with their IDs. When something with the wanted name exists that setup did not
+  make, the step stops, and a person decides with `adopt`.
+- **Nothing is made twice.** Before a request that makes something, setup notes that it begins. When the answer is lost and the thing cannot be found, the step stops until a person has looked.
+- **Secrets stay with the owner.** nhctl gets the key of the App directly from GitHub over a connection that ends on this computer, or from the file that the owner names. It goes into the Keychain and nowhere else. The commands for it
+  refuse to run without a terminal. The webhook URL is never read: the owner copies it from Orca to GitHub.
+- **Automations stay off until the final check.** One decision has to go the whole way first. Its delivery to the agent is confirmed by a person, because a message in a session cannot be proven from outside.
+- **Baselines are never moved silently.** The watches report what happens after their baseline. When a repository was used before, or a baseline was lost, setup lists what a new one would count as handled, and needs an explicit yes.
+
 ## Security and notifications
 
 **Permissions of the App.** It is installed on the issue repository only, with Issues read and write. It gets no permission for boards, because it could not use it on a board of a personal account.
@@ -668,12 +684,12 @@ In phase 1, give the instructions for `nhctl` only to the agents of the first pr
 
 ## Technical checks
 
-Check the following when you set up an instance. The steps and commands are in [setup.md](manual/en/setup.md).
+Check the following when you set up an instance. The final check of `nhctl setup` covers the way from end to end. The steps and commands are in [setup.md](manual/en/setup.md).
 
 | What | Passes when |
 | --- | --- |
 | **App and personal board** | The installation token has the permissions `issues:write` and `metadata:read` and reaches only the issue repository. The board answers `NOT_FOUND` to it, so the owner's token updates the board. |
-| **Board API** | Fields and options can be made with the owner's token. Sorting, grouping and the built-in workflows are set on the page. |
+| **Board API** | Fields, options and views can be made with the owner's token. The order of the tabs and the built-in workflows are set on the page. |
 | **Board events** | The webhook `projects_v2_item` supports boards of organizations only. The hourly check finds what was moved on the board. |
 | **Writing with the App** | `nhctl` gets an installation token, files an issue, comments and changes labels. An issue of another repository answers 404. That a token is renewed before it expires is covered by unit tests. |
 | **Labels and board** | Unit tests cover changes of only the labels, only the board and both, the state for each closing reason, items without a baseline, and the move to Decided. On the real board: an item that Auto-add put there empty is filled in, a moved card changes the labels, and closing as `not planned` gives Resolved. For the immediate update, unit tests and the real board show that the fields change with each command and the next `board sync` writes nothing, that it is postponed while a move of the owner is not in the labels yet, and that the command succeeds when `gh` fails. For archived items, the real board shows that neither the sync nor the immediate update adds or writes them, and that they come back when the issue is reopened. |

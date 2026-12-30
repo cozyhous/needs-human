@@ -27,7 +27,7 @@ SCRIPTS = ROOT / "skills" / "needs-human-operator" / "scripts"
 PRECHECK = SCRIPTS / "nh-hourly-precheck.sh"
 ATTENTION = SCRIPTS / "nh_hourly_attention.py"
 INSTALL = ROOT / "skills" / "install.sh"
-SKILLS = ("needs-human-agent", "needs-human-operator")
+SKILLS = ("needs-human-agent", "needs-human-operator", "needs-human-setup")
 
 CLEAN_SYNC = {"changed": False, "summary": {"conflicts": 0, "problems": 0, "errors": 0, "label_fields": 0, "issue_updates": 0}}
 
@@ -518,7 +518,7 @@ class InstallTest(unittest.TestCase):
     def test_dry_run_changes_nothing(self):
         result = self._run("--source", str(ROOT), "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.count("[dry-run] ln -s"), 4)
+        self.assertEqual(result.stdout.count("[dry-run] ln -s"), 2 * len(SKILLS))
         self.assertNotRegex(result.stdout, r"(?m)^(?:Created|Changed|Removed)")
         self.assertEqual(list(self.home.iterdir()), [])
 

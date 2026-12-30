@@ -1,6 +1,6 @@
 # nhctl commands
 
-What the commands of nhctl do, and why nhctl rejects some of them. To install nhctl, follow [setup.md](setup.md). `nhctl <group> <command> --help` lists all options.
+What the commands of nhctl do, and why nhctl rejects some of them. To install it, follow [install.md](install.md). `nhctl <group> <command> --help` lists all options.
 
 nhctl reads and writes issues, comments and labels as the GitHub App of your instance. When a command needs that, it makes an installation token from the App key in the
 macOS Keychain and keeps it in memory only. The board is written with the `gh` login of the owner.
@@ -340,6 +340,31 @@ Results:
   An item is `{"number", "title", "changes": [text], "problems": [text], "error": text or null}`.
 - The exit code is 1 when an issue could not be written, else 0. The baseline of a failed item stays as it was, so the next run handles it again.
 
+## Setting up
+
+`nhctl setup` makes an installation step by step and looks at one that is there. [install.md](install.md) goes through all steps and explains the states. These commands work with the `gh` login of the owner, not
+with the App.
+
+```bash
+nhctl setup status [<step>] [--json]                     # how far the installation is, or one step with its details
+nhctl setup plan <step> [<options>]                      # what the step would change
+nhctl setup apply <step> [<options>] --yes --plan <ID>   # carries out this plan
+nhctl setup adopt <what> --id <ID> --yes                 # uses something that exists already
+nhctl setup confirm <what> --yes                         # notes what a person has seen on a screen
+nhctl setup health [--since <time>]                      # has the last scheduled check read everything?
+nhctl setup app                                          # for a person: makes the GitHub App in the browser
+nhctl setup import-key <file>                            # for a person: puts the key of the App into the Keychain
+```
+
+- The steps, in their order: `install`, `system`, `settings`, `repository`, `project`, `labels`, `board`, `views`, `workflows`, `forms`, `app`, `installation`, `watches`, `skills`, `rules`, `bot`, `connectors`, `webhook`, `automations`, `trial`.
+  `nhctl setup plan <step> --help` shows the options of a step.
+- `status`, `plan` and `health` change nothing. `status` ends with 1 while something is left, `plan` when the step is blocked or could not be read, `health` when something was not read.
+- `apply` carries out only the plan with this ID. When GitHub, Orca, a file or an option is different from what `plan` saw, it stops and changes nothing. It also ends with 1 when it did everything and the
+  rest of the step is for a person.
+- When `apply` was interrupted, plan and apply the step again. What it has begun to make and cannot find, it does not make a second time.
+- `--instance <folder>` before `setup` works on another instance ([Settings and folders](#settings-and-folders)).
+- `app` and `import-key` need a terminal, and do not print the key.
+
 ## Settings and folders
 
 The values that differ between instances are in `config/instance.yaml` of the instance folder. The keys are explained in
@@ -350,14 +375,12 @@ path in `~/.config/needs-human/instance`. It never looks in the current folder, 
 is empty or not an absolute path, it stops and does not try the next one.
 
 ```bash
-nhctl setup status [--json]                # where the two folders are, and which files are missing
 nhctl config check                         # do the settings, the Registry and the issue forms fit together?
 nhctl config show [--json]                 # the settings file and all values
 nhctl config get operator.agent_id         # one value, for scripts
 nhctl config render <template> --set ITEM="item 7"   # fills in the {{NAME}} slots of a template of the skills and prints it
 ```
 
-- `setup status` ends with 1 while something is missing.
 - `config` and `setup` need no App token. `setup status` and `self-update` also run when the settings cannot be read.
 - `config check` lists all problems and ends with 1 if there are any. An unknown key is a problem here. The other commands only warn about it.
 - `render` fills in the slots that come from the settings and the Registry ([setup.md, "Filling in a template"](setup.md#filling-in-a-template)) and takes all others from `--set`. If a slot stays

@@ -1,0 +1,246 @@
+# Installing needs-human with the commands
+
+How to set up needs-human with `install.sh` and `nhctl setup`, from an empty account to a running operator bot. An agent can run nearly all of
+it while you agree to each change. A few steps are yours alone, because they need a login, a consent or a secret.
+
+[setup.md](setup.md) has the same steps by hand, with the reasons for each value. Read it when a step here stops, when you want to do one yourself, and for
+everything after the installation: how it works together, adding a project, troubleshooting, removing it.
+
+- Never write the webhook URL, the private key of the App or a token into a document, an issue, a chat or a file. No command here asks for one in a chat.
+- `<...>` in a command is a placeholder. Replace it with your value.
+
+## What you need
+
+- macOS with the Command Line Tools (`xcode-select --install`), and Python 3.11 or newer, for example from Homebrew.
+- `gh`, logged in as the owner, with the scopes `repo` and `project`: `gh auth login`, then `gh auth refresh -s project`.
+- `git` with your name and email address for commits.
+- Orca, when answers are to be delivered automatically. Without it, see [Without an operator bot](#without-an-operator-bot).
+- A folder in which the agent of your first project works, and that agent. With Orca: a terminal of that agent with a fixed title.
+
+Decide before you start:
+
+| Value | Example |
+| --- | --- |
+| name of the issue repository. It will be private | `alice/inbox` |
+| the folder for the tool and the folder for the instance (the checkout of the issue repository). Both outside of any other repository | `~/work/needs-human`, `~/work/inbox` |
+| language of the texts in the issues, `en` or `ko` | `en` |
+| time zone of the operator bot | `Europe/Berlin` |
+| name of the operator bot in Orca. It may be a bot that you have already | `Operator` |
+| the file in which your agents read their global instructions. Every agent of this user reads it, also in other projects | `~/.agents/AGENTS.md` |
+
+## With an agent
+
+Clone the tool and tell an agent to go on. It reads the skill `needs-human-setup`, which follows this page:
+
+```bash
+gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
+```
+
+```text
+Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+```
+
+The agent asks for the values above, shows you what each step would change, and waits for your answer. It tells you where to click when something is yours to
+do. It must never see the key of the App or the webhook URL.
+
+## How the commands work
+
+| Command | What it does |
+| --- | --- |
+| `nhctl setup status [<step>]` | how far the installation is. It changes nothing and ends with 1 while something is left |
+| `nhctl setup plan <step>` | what the step would change: every target, the value now and the value after. It changes nothing and prints the ID of this plan |
+| `nhctl setup apply <step> --yes --plan <ID>` | carries out exactly this plan. When something has changed since then, it stops, and you plan again |
+| `nhctl setup adopt <what> --id <ID> --yes` | uses something that exists already, after you have looked at it |
+| `nhctl setup confirm <what> --yes` | notes what you have seen on a screen and no command can read |
+
+- Options of `plan` belong to `apply` too. Give both the same ones.
+- The states are `done`, `to do`, `for a person`, `waiting` (something else has to happen first, such as the next hourly check), `blocked` (another step comes first, or something has to
+  be corrected), `left out` (not needed here) and `unknown` (it could not be read, for example without a network).
+- **You can stop at any time.** The state is always read from GitHub, Orca and the files, so `status` knows where you are, and the same step goes on where it stopped.
+- **Nothing of others is replaced.** A repository, board, automation, link, Keychain item or section with the same name that setup did not make stops the step. The text says what it found
+  and how to go on.
+- Changes of files in the instance folder are committed and pushed to the issue repository, one commit for each step. Changes that you have not committed stop the step.
+- What is no secret (App ID, board number and so on) is in `config/instance.yaml`. The IDs of the bot and the automations, and what you confirmed, are in `setup/record.json` of the state
+  folder.
+
+## 1. nhctl
+
+```bash
+<tool-dir>/install.sh
+~/.local/bin/nhctl setup status
+```
+
+`install.sh` makes a Python environment in `<tool-dir>/.venv`, downloads the packages `cryptography` and `PyYAML` into it, and links `~/.local/bin/nhctl`. `--dry-run` only says what it would do. When your
+shell already runs another program with the name `nhctl`, it changes nothing and says where that is ([setup.md, step 5](setup.md#5-installing-nhctl)). When it says that `~/.local/bin` is not in `PATH`, add it
+to your shell profile. Until then, write `~/.local/bin/nhctl` in the commands below.
+
+`status` lists all steps. The first two, `install` and `system`, have to be `done`. For everything that is missing, they say how to correct it.
+
+## 2. Files, repository, first project
+
+Here and in all later steps, read what a `plan` line prints. Then run the same line with `apply` instead of `plan` and `--yes --plan <ID>` at its end.
+
+```bash
+nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
+  --set language=en --set timezone=<Area/City> --set operator.bot=<bot>
+nhctl setup plan repository
+nhctl setup plan project --key <key> --name "<name of the project>" --folder <folder of its agent> \
+  --orca-repo <name in orca repo list> --terminal-title <title of its terminal>
+```
+
+- `settings` writes the settings, the Registry and `~/.config/needs-human/instance`, which names the instance folder for every nhctl of this user. All keys that you can set are in
+  [templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml).
+- With an item in Orca in which the operator bot shall keep its log, add `--set operator.log_item="<item>"`. Without it the bot keeps its log in its chat.
+- `repository` makes the private repository and the first commit.
+- `project` adds a project with one agent, `<key>:claude:main`. `--engine` and `--role` change the last two parts. The options for issues of the project's own repository are in
+  [setup.md, step 12](setup.md#12-adding-a-project).
+
+## 3. Labels, board, forms
+
+```bash
+nhctl setup plan labels
+nhctl setup plan board
+nhctl setup plan views
+nhctl setup confirm views --yes
+nhctl setup confirm workflows --yes
+nhctl setup plan forms
+```
+
+Two of them need your eyes on the page of the board. `nhctl setup status views` and `nhctl setup status workflows` have the addresses.
+
+- **Before `confirm views`:** the seven tabs are in the order that `status` names, Needs me first, and the tables show the five fields after the title. Drag what is not. GitHub does not say how
+  the tabs are ordered.
+- **Before `confirm workflows`:** Item closed and Pull request merged are off, and so is every other workflow except Auto-add to project and Auto-archive items. GitHub has the first two on for every new board, and
+  no command can see that. Left on, they would move closed issues to a status that needs-human does not know. How to set the two useful ones is in
+  [setup.md, "Built-in workflows"](setup.md#built-in-workflows).
+
+## 4. The GitHub App
+
+This part is yours, in your own terminal. An agent must not run it, and the command refuses to run without a terminal:
+
+```bash
+nhctl setup app
+```
+
+It opens your browser. Log in as the owner and click the button, then Create GitHub App. The App gets the permission to read and write issues and nothing else. Its private key goes straight into the Keychain. It is never
+shown and never in a file. Then go on, also through the agent:
+
+```bash
+nhctl setup plan app
+nhctl setup confirm app-private --yes
+```
+
+- **Before `confirm app-private`:** the page that `status` names, Advanced, has the button "Make public". So the App is private, and nobody else can install it.
+- If the browser does not come back to the command, or the Keychain refused the key: the App may be there already. Do not make a second one. `nhctl setup status app` says where to look. Open the App, click
+  Generate a private key, and give the downloaded file to `import-key`. Then delete the file, and on the page of the App the key that got lost.
+- To make the App in the browser yourself, run `nhctl setup app --manual`. It prints an address with the values filled in. The key comes with `import-key` then:
+
+  ```bash
+  nhctl setup import-key <downloaded file>.pem --app-id <App ID>
+  ```
+
+Now install the App. `nhctl setup status installation` has the address: Install, your account, **Only select repositories**, the issue repository, Install. Then:
+
+```bash
+nhctl setup plan installation
+```
+
+This finds the installation, writes its ID into the settings, and tries `nhctl whoami` in the folder of every agent and `nhctl issue list`. If GitHub answers 404 or the repository is missing, look at Repository access on the page of
+the installation first: a changed choice counts only after you clicked **Save**.
+
+From here on you can file, read and record.
+
+## 5. Watches, skills, rules
+
+```bash
+nhctl setup plan watches
+nhctl setup plan skills
+nhctl setup plan settings --set paths.rules_files=<file with your global instructions>
+nhctl setup plan rules
+```
+
+- `watches` sets the point from which the operator bot reports. In a new repository there is nothing to lose. In one that was used before, it lists every decision, late comment and work request that would
+  count as handled. Go through this list. Only when nothing on it is still needed, plan again with `--restart-from-now`.
+- `skills` links the skills for Claude Code and Codex.
+- `rules` puts a section into the global instructions of your agents, between two marks. Everything outside of them stays. Later changes of the settings show up as a difference, and
+  `plan rules` brings the section up to date. An agent reads it when its next session starts. Several files are separated with `:`.
+
+## 6. The operator bot and its automations
+
+Create the bot in the Orca app, with the name from the settings. Then:
+
+```bash
+nhctl setup plan bot
+nhctl setup plan webhook
+nhctl setup confirm webhook --yes
+nhctl setup plan automations --with agent-wait
+```
+
+- All automations are made **turned off**. The last step turns them on.
+- **Before `confirm webhook`:** open the automation in Orca, click **Copy URL**, and paste the address into the page of the App (General, Webhook URL). Check Active and click Save changes. Then, under
+  Permissions & events, check Issues and Issue comment under Subscribe to events, and click Save changes. The address is a secret: everybody who has it can start runs. Do not paste it anywhere else, also not into a
+  chat with an agent.
+- `--with agent-wait` is optional. It has a question filed that waits in a session for a long time.
+- The other optional automations (changes of project issues, new issues, upstream fixes) are made by hand, as in [setup.md, step 10](setup.md#10-the-hourly-check-and-the-watches). Only some of them need the
+  GitHub connection of Orca.
+
+## 7. The final check
+
+One decision goes the whole way: an agent files it, you answer, the operator bot records the answer and brings it back to the agent. Only then are the other automations turned on. Have a session of the agent of
+your project running.
+
+```bash
+nhctl setup plan trial
+```
+
+Run `plan` and `apply` again after each part, until `status` says `done`. In between, `status` says what it waits for:
+
+1. The webhook automation is turned on, and nothing else.
+2. You send the `ping` again: on the page of the App, Advanced, Recent Deliveries, Redeliver. When GitHub lists no `ping` any more (it keeps them for three days), go on with `--no-ping`.
+3. An issue with a small question is filed in the name of the agent, and you are mentioned.
+4. You answer with a comment, in plain words. Do not close the issue.
+5. The operator bot records the answer. Look into the session of the agent: the message has to be there, with this issue and this answer. In Orca, find the run that sent it, and confirm both:
+
+   ```bash
+   nhctl setup confirm delivery --run <ID of the run> --yes
+   ```
+
+6. The other automations are turned on, and the next hourly check runs by itself. When it has read everything, the trial has passed.
+
+If a part fails, `nhctl setup plan trial --cancel` puts every automation back to what it was before the trial. Closing the issue of the trial is up to you.
+
+Later, `nhctl setup health` tells whether the last hourly check has read everything. It ends with 1 when it has not, and names what.
+
+## Without an operator bot
+
+Without Orca you can file, read and record, and nothing is forwarded by itself. Leave the bot out in step 2:
+
+```bash
+nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
+  --set language=en --set timezone=<Area/City> --unset operator.bot
+nhctl setup plan project --key <key> --name "<name of the project>" --folder <folder of its agent>
+```
+
+The steps `watches`, `bot`, `connectors`, `webhook`, `automations` and `trial` are `left out` then, and the section for the global instructions says that you do by hand what the bot would do. What that is, is in
+[setup.md, "Without Orca"](setup.md#without-orca). To add a bot later, set `operator.bot`, and `status` names what is left.
+
+## When a step stops
+
+| What it says | What to do |
+| --- | --- |
+| something exists already that setup did not make | Look at it. When it is the right one, for example from an installation by hand: `nhctl setup adopt <what> --id <ID> --yes` with the ID that it shows. Otherwise choose another name in the settings |
+| setup started to make something and cannot find it | The request may still be on its way. Look at the place that it names, a few minutes later. Only when it is certainly not there: `apply` the step with `--not-made --yes` |
+| a change is not on GitHub yet, and the branch went on | Bring the instance folder and GitHub together with git. Then plan the step again. When the change is not needed any more: `apply` with `--drop-change --yes`. It only forgets the note. The files stay as they are |
+| a file has changes that are not committed | Commit them or take them back, then plan again |
+| there is a Keychain item with another key | Nobody can tell whose key it is, so it is left alone. Choose another name: `nhctl setup plan settings --set github_app.keychain.service=<name>` |
+| a baseline of the watches is missing or damaged, but there was one before | Put the state folder back from a backup, if you have one. What waited in it is lost otherwise. Without a backup go through the list of `plan watches` |
+
+Everything else is in [setup.md, step 13](setup.md#13-troubleshooting).
+
+## Changing something later
+
+- **Another project:** `nhctl setup plan project --key <key> ...`. It adds the label and the option of the board too. Then plan `forms` and `rules`.
+- **A setting:** `nhctl setup plan settings --set <key>=<value>`. Then `nhctl setup status`: it names every step whose result does not fit the settings any more.
+- **After an update of the tool:** `nhctl setup status` shows when a prompt, a form or the section has changed.
+- **A new key for the App**, because the old one is lost or somebody else may have it: when the Keychain still has the old one, first choose a new name for the item with
+  `nhctl setup plan settings --set github_app.keychain.service=<name>`. Generate a key on the page of the App, run `nhctl setup import-key <file>.pem`, and delete the downloaded file and the old key on that page.
