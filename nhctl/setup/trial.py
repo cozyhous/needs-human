@@ -32,7 +32,7 @@ from . import app, health
 from .base import BLOCKED, DONE, PERSON, TODO, WAITING, Action, Blocked, Changed, Report, cleaned
 from .context import Setup
 from .making import LOOKS, PAUSE, forget, in_making
-from .orca import AGENT_WAIT, BOT, HOURLY, WEBHOOK, Orca, check_only_one, found_fields, the_bot
+from .orca import AGENT_WAIT, BOT, HOURLY, WEBHOOK, Orca, check_as_wanted, check_only_one, found_fields, step_of, the_bot
 
 WHAT = "trial"
 DELIVERY = "delivery"
@@ -73,6 +73,11 @@ class Notes:
     def set_automation(self, what: str, **values: Any) -> None:
         self.data["automations"][what].update(values)
         self.set()
+
+    def set_turned_on(self, what: str, at: Optional[str]) -> None:
+        """Puts back what was noted before a call that was not made, or that was taken back. None: nothing was."""
+        self.data["automations"][what].pop("turned_on_at", None)
+        self.set_automation(what, **({"turned_on_at": at} if at else {}))
 
     def turned_on(self, what: str) -> bool:
         """Whether the trial has turned it on, or was stopped right before or while it did."""
@@ -154,13 +159,18 @@ def _look_new(setup: Setup, notes: Notes, options: argparse.Namespace, facts: li
     agent, session = _choose_agent(setup, options.agent)
     orca, bot = Orca(setup.tools), the_bot(setup)
     ours = _ours(setup, orca)
+    gone = [what for what in OURS if setup.record.id(what) is not None and what not in ours]
+    if gone:
+        raise Blocked(f"Orca has no automation with the noted ID any more: {', '.join(gone)}. First: nhctl setup status {step_of(gone[0])}")
+    for what, item in ours.items():
+        check_as_wanted(setup, what, item, bot)
     on = [f"\"{item['name']}\" ({item['id']})" for what, item in ours.items() if item.get("enabled") and what != WEBHOOK]
     if on:
         raise Blocked(f"The trial has to see what the webhook does alone, but these automations are on: {', '.join(on)}. Turn them off in Orca (orca automations edit <ID> --disabled), then plan again. The trial turns them on at its end.")
 
     def check() -> None:
         now = _ours(setup, orca)
-        if {what: (item["id"], item.get("enabled")) for what, item in now.items()} != {what: (item["id"], item.get("enabled")) for what, item in ours.items()} or Notes(setup).data != notes.data:
+        if {what: _state(item) for what, item in now.items()} != {what: _state(item) for what, item in ours.items()} or Notes(setup).data != notes.data:
             raise Changed("The automations are not as they were when the plan was made. Nothing was changed.")
 
     def run() -> None:
@@ -175,7 +185,7 @@ def _look_new(setup: Setup, notes: Notes, options: argparse.Namespace, facts: li
 
     webhook = ours[WEBHOOK]
     action = Action(f"automation {webhook['id']}", f"\"{webhook['name']}\" is {_on(webhook)}", "it is on. From now on, comments of the owner in the issue repository start the operator bot", run, check,
-                    effect=f"{notes.path} notes how every automation was before, so that --cancel can put that back")
+                    effect=f"{notes.path} notes how every automation was before, so that --cancel can put that back. Only with these settings is one turned on: {', '.join(what + ' ' + _hash(item)[:16] for what, item in ours.items())}")
     return Report(TODO, [*facts, f"{agent.id} files the decision. Its session: \"{session['title']}\"", "the others stay off for now: " + ", ".join(f"\"{item['name']}\"" for what, item in ours.items() if what != WEBHOOK)], [], [action])
 
 
@@ -460,7 +470,8 @@ def _look_cancel(setup: Setup, notes: Notes) -> Report:
     if notes.state != OPEN:
         return Report(DONE, ["there is no open trial, so there is nothing to put back"])
     orca = Orca(setup.tools)
-    facts, actions = [], []
+    # The mark makes the plan one for this trial only: the next one has the same automations.
+    facts, actions = [f"the trial {notes.data['mark']}, started at {notes.data['started_at']}"], []
     for what, now in _ours_now(notes, orca).items():
         entry = notes.data["automations"][what]
         if entry["before"] or not notes.turned_on(what):
@@ -521,8 +532,8 @@ def _off_action(notes: Notes, orca: Orca, what: str) -> Action:
 
     def check() -> None:
         now = _ours_now(notes, orca)[what]
-        if now is None or _hash(now) != entry["as"]:
-            raise Changed(f"The automation {entry['id']} was changed since the plan was made. Nothing was changed.")
+        if now is None or _hash(now) != entry["as"] or not now.get("enabled"):
+            raise Changed(f"The automation {entry['id']} was changed or turned off since the plan was made. Nothing was changed.")
 
     if notes.by_trial(what):
         return Action(f"automation {entry['id']}", f"\"{entry['name']}\" is on, turned on by the trial", "it is off, as before", lambda: orca.turn(entry["id"], False), check)
@@ -531,20 +542,40 @@ def _off_action(notes: Notes, orca: Orca, what: str) -> Action:
 
 
 def _turn_on(setup: Setup, notes: Notes, what: str) -> None:
-    """Notes it first. Only an automation that still is as it was when the trial began is turned on: that is what the owner has agreed to. One that was on then stays on, without a call and without that note."""
+    """Notes it first. Only an automation that still is as it was when the trial began is turned on: that is what the owner has agreed to. One that was on then stays on, without a call and without that note.
+    Orca cannot turn one on under a condition, so the last look is right before the call, and there is another one right after it."""
     orca, entry = Orca(setup.tools), notes.data["automations"][what]
-    now = _ours_now(notes, orca)[what]
-    if now is None or _hash(now) != entry["as"]:
+    _check_as_before(notes, orca, what)
+    if not entry["before"]:
+        earlier = entry.get("turned_on_at")
+        notes.set_automation(what, turned_on_at=_stamp(setup))
+        try:
+            _check_as_before(notes, orca, what)
+        except NhctlError:
+            notes.set_turned_on(what, earlier)
+            raise
+        orca.turn(entry["id"], True)
+        now = orca.automation(entry["id"])
+        if now is None or not now.get("enabled"):
+            raise Blocked(f"Orca has not turned on \"{entry['name']}\".")
+        if not _as_agreed(notes, what, now):
+            orca.turn(entry["id"], False)
+            notes.set_turned_on(what, earlier)
+            raise Changed(f"Somebody has changed \"{entry['name']}\" ({entry['id']}) while it was turned on. It was turned off again.")
+    _note_on(setup, notes, what, by_trial=not entry["before"])
+
+
+def _check_as_before(notes: Notes, orca: Orca, what: str) -> None:
+    entry, now = notes.data["automations"][what], _ours_now(notes, orca)[what]
+    if not _as_agreed(notes, what, now):
         raise Changed(f"The automation {entry['id']} is gone, runs as another bot, or has other settings than when the trial began. It was not turned on.")
     if bool(now.get("enabled")) != entry["before"]:
         raise Changed(f"Somebody has turned \"{entry['name']}\" ({entry['id']}) {_on(now)} since the plan was made. It stays like that, and nothing was noted about it.")
-    if not entry["before"]:
-        notes.set_automation(what, turned_on_at=_stamp(setup))
-        orca.turn(entry["id"], True)
-        now = _ours_now(notes, orca)[what]
-        if now is None or not now.get("enabled"):
-            raise Blocked(f"Orca has not turned on \"{entry['name']}\".")
-    _note_on(setup, notes, what, by_trial=not entry["before"])
+
+
+def _as_agreed(notes: Notes, what: str, item: Optional[Mapping[str, Any]]) -> bool:
+    """Whether it runs as the bot of the trial, with the settings that it had when the trial began."""
+    return item is not None and (item.get("bot") or {}).get("botId") == notes.data["bot"] and _hash(item) == notes.data["automations"][what]["as"]
 
 
 def _note_on(setup: Setup, notes: Notes, what: str, by_trial: bool = False) -> None:
@@ -697,6 +728,10 @@ def _same_answer(noted: Mapping[str, Any], answer: Mapping[str, Any]) -> bool:
 def _hash(item: Mapping[str, Any]) -> str:
     """All fields of an automation that setup compares, without whether it is on."""
     return hashlib.sha256(json.dumps(found_fields(item), sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _state(item: Mapping[str, Any]) -> tuple:
+    return item["id"], (item.get("bot") or {}).get("botId"), item.get("enabled"), _hash(item)
 
 
 def _on(item: Optional[Mapping[str, Any]]) -> str:

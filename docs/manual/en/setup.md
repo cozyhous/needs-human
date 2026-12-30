@@ -1084,7 +1084,7 @@ Check: `nhctl whoami` prints the right Agent ID in every workspace, and the issu
    - `nhctl setup status webhook` and `nhctl setup status automations` show the IDs of the automations. The optional ones that you made by hand in step 10 are not in this list. `orca automations list` shows all.
    - `nhctl config show` shows the folders `paths.state_dir`, `paths.hourly_dir` and `paths.watch_dir`, the service and the account of the Keychain item (`github_app.keychain`), and the files in `paths.rules_files`.
    - Two things belong to this installation only under a condition: the file `~/.config/needs-human/instance` when it names `<instance-dir>`, and the link `~/.local/bin/nhctl` when it leads into `<tool-dir>`. Look at both.
-   - `~/.config/needs-human/setup.lock` is an empty file that all installations of this user share. Delete it only when no other one is left.
+   - `~/.config/needs-human/setup.lock` belongs to all installations of this user together. Leave it: it takes no space, and setup may have found it there already, as a file of somebody else.
    - When this user has another installation, for example a trial, compare its settings with these. A folder, a Keychain item, a bot or a tool folder that both use stays.
 2. Delete these automations in Orca, by their IDs, and then the webhook settings of the App. Delete the bot only if you made it for this and nothing else.
 3. Remove the needs-human section of `<repo>` from the global instructions. When `nhctl setup plan rules` wrote it, it is everything from the line `<!-- needs-human rules: <repo> -->` to the line

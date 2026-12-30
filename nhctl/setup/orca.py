@@ -257,6 +257,17 @@ def check_only_one(setup: Setup, what: str) -> None:
         _check_name(setup, KINDS[what], found["name"], found["id"])
 
 
+def check_as_wanted(setup: Setup, what: str, found: Mapping[str, Any], bot: Mapping[str, Any]) -> None:
+    """Blocked unless this automation, as it was just read, is what its step would leave. The trial asks this about the very settings that it notes, because the look of the step before may be
+    older than somebody's change."""
+    now = found_fields(found)
+    different = [name for name, value in wanted_fields(setup, KINDS[what]).items() if now[name] != value]
+    if (found.get("bot") or {}).get("botId") != bot["id"]:
+        different.insert(0, "bot")
+    if different:
+        raise Blocked(f"The automation \"{found['name']}\" ({found['id']}) is not as its step leaves it: {', '.join(different)}. Nothing was turned on. First: nhctl setup status {step_of(what)}")
+
+
 def the_bot(setup: Setup) -> Mapping[str, Any]:
     """The noted bot, as Orca has it now."""
     known = setup.record.id(BOT)

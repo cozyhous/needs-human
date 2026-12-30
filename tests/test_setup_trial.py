@@ -485,7 +485,7 @@ class ChangedTest(TrialCase):
     def test_webhook_that_changes_right_before_it_is_turned_on(self):
         found = self.world.automation(WEBHOOK)
         self.world.meanwhile.append(("--enabled", lambda: self.fail("it was turned on")))
-        self.assert_stops("trial", says="has other settings than when the trial began.*It was not turned on", change=lambda: found.update(prompt="do something else"), late=True)
+        self.assert_stops("trial", says="The automations are not as they were when the plan was made. Nothing was changed", change=lambda: found.update(prompt="do something else"), late=True)
         self.assertFalse(found["enabled"])
 
     def test_other_one_that_somebody_turns_on_right_after_the_start(self):
@@ -504,6 +504,125 @@ class ChangedTest(TrialCase):
         self.assertEqual(self.on(), {WEBHOOK: False, HOURLY: True, AGENT_WAIT: False})
         self.assertEqual(self.go("--cancel")[0], 0)
         self.assertTrue(hourly["enabled"], "the trial has not turned it on")
+
+    def test_changed_after_the_step_before_was_looked_at(self):
+        """The trial notes and turns on what it has read itself, so it asks about that and not about an earlier look. Also when the same plan is carried out."""
+        for what, change, says in (
+            (WEBHOOK, lambda found: found.update(prompt="do something else"), "is not as its step leaves it: prompt. Nothing was turned on. First: nhctl setup status webhook"),
+            (WEBHOOK, lambda found: found["bot"].update(resultsTo="issue"), "is not as its step leaves it: results to. Nothing was turned on"),
+            (HOURLY, lambda found: found["bot"].update(botId="bot_other"), "is not as its step leaves it: bot. Nothing was turned on. First: nhctl setup status automations"),
+            (AGENT_WAIT, lambda found: self.world.automations.remove(found), "Orca has no automation with the noted ID any more: agent-wait. First: nhctl setup status automations"),
+        ):
+            for command in ("plan", "apply"):
+                with self.subTest(says=says, command=command):
+                    self.setUp()
+                    found, known, real = self.world.automation(what), self.plan("trial")[0], trial._look_new
+
+                    def looked(*args):
+                        change(found)
+                        return real(*args)
+
+                    with mock.patch.object(trial, "_look_new", looked):
+                        code, out, err = self.nhctl("setup", command, "trial", *(("--yes", "--plan", known) if command == "apply" else ()))
+                    self.assertEqual(code, 1)
+                    self.assertRegex(out + err, says)
+                    self.assertFalse(self.notes().exists())
+                    self.assertFalse(any(item["enabled"] for item in self.world.automations))
+
+    def test_settings_that_no_step_compares(self):
+        """They are part of what the owner agrees to as well: the plan has the hash of all of them."""
+        found = self.world.automation(WEBHOOK)
+        self.assert_stops("trial", says="plan", change=lambda: found.update(missedRunGraceMinutes=5))
+        self.assert_stops("trial", says="The automations are not as they were when the plan was made", change=lambda: found.update(missedRunGraceMinutes=6), late=True)
+        self.assertFalse(self.notes().exists())
+        self.assertFalse(found["enabled"])
+
+    def test_changed_right_after_the_note_before_the_call(self):
+        """The note that one is about to be turned on takes a moment, and Orca is asked once more after it. Without the call, the note is taken back."""
+        for what, change, says in (
+            (WEBHOOK, lambda found: found["bot"].update(resultsTo="issue"), "has other settings than when the trial began. It was not turned on"),
+            (WEBHOOK, lambda found: found.update(enabled=True), "Somebody has turned .* on since the plan was made"),
+            (AGENT_WAIT, lambda found: found.update(prompt="do something else"), "has other settings than when the trial began. It was not turned on"),
+            (HOURLY, lambda found: found.update(enabled=True), "Somebody has turned .* on since the plan was made"),
+        ):
+            with self.subTest(what=what, says=says):
+                self.setUp()
+                if what != WEBHOOK:
+                    self.delivered()
+                found, known, real = self.world.automation(what), self.plan("trial")[0], trial.Notes.set_automation
+                key = {WEBHOOK: "webhook", HOURLY: "hourly", AGENT_WAIT: "agent-wait"}[what]
+
+                def noted(notes, noted_what, **values):
+                    real(notes, noted_what, **values)
+                    if noted_what == key and "turned_on_at" in values:
+                        change(found)
+
+                self.world.journal.clear()
+                with mock.patch.object(trial.Notes, "set_automation", noted):
+                    code, _out, err = self.nhctl("setup", "apply", "trial", "--yes", "--plan", known)
+                self.assertEqual(code, 1)
+                self.assertRegex(err, says)
+                self.assertEqual([line for line in self.world.journal if "--enabled" in line and found["id"] in line], [])
+                self.assertNotIn("turned_on_at", json.loads(self.notes().read_text(encoding="utf-8"))["automations"][key])
+                on = found["enabled"]
+                self.assert_at("webhook", "blocked")
+                self.assertNotIn("nobody can tell", self.plan("trial", "--cancel")[1])
+                self.assertEqual(self.go("--cancel")[0], 0)
+                self.assertEqual(found["enabled"], on, "the trial has not turned it on")
+
+    def test_changed_while_it_is_turned_on(self):
+        """Nothing can keep Orca from that, so the trial looks at it afterwards and turns it off again."""
+        for what, key in ((WEBHOOK, "webhook"), (AGENT_WAIT, "agent-wait")):
+            with self.subTest(what=what):
+                self.setUp()
+                if what != WEBHOOK:
+                    self.delivered()
+                found = self.world.automation(what)
+                self.world.meanwhile.append((f"{found['id']} --enabled", lambda: found.update(prompt="do something else")))
+                code, out = self.go()
+                self.assertEqual(code, 1)
+                self.assertRegex(out, "Somebody has changed .* while it was turned on. It was turned off again")
+                self.assertFalse(found["enabled"])
+                self.assertNotIn("turned_on_at", json.loads(self.notes().read_text(encoding="utf-8"))["automations"][key])
+                self.assert_at("webhook", "blocked", "has other settings than when the trial began")
+
+    def test_note_of_an_earlier_command_stays(self):
+        """The command before was stopped at its call, so nobody can tell who turns it on from then on. A later command that makes no call does not take that note away."""
+        found, notes = self.world.automation(WEBHOOK), lambda: json.loads(self.notes().read_text(encoding="utf-8"))["automations"]["webhook"]
+        self.world.meanwhile.append(("--enabled", lambda: setattr(self.world, "stop", (self.world.writes + 1, "before"))))
+        with self.assertRaises(Killed):
+            self.go()
+        self.world.stop = None
+        earlier, real = notes()["turned_on_at"], trial.Notes.set_automation
+        self.world.later(minutes=5)
+
+        def noted(kept, what, **values):
+            real(kept, what, **values)
+            if values.get("turned_on_at") not in (None, earlier):
+                found.update(enabled=True)
+
+        known, _out = self.plan("trial")
+        with mock.patch.object(trial.Notes, "set_automation", noted):
+            code, _out, err = self.nhctl("setup", "apply", "trial", "--yes", "--plan", known)
+        self.assertEqual((code, notes()["turned_on_at"]), (1, earlier), err)
+        self.assertIn("nobody can tell", self.plan("trial", "--cancel")[1])
+
+    def test_cancel_of_the_trial_before(self):
+        """Its plan was for that trial only, although the next one has the same automations."""
+        self.go()
+        known, out = self.plan("trial", "--cancel")
+        self.assertRegex(out, r"the trial \S+, started at 20")
+        self.assertEqual(self.nhctl("setup", "apply", "trial", "--cancel", "--yes", "--plan", known)[0], 0)
+        self.go()
+        code, _out, _err = self.nhctl("setup", "apply", "trial", "--cancel", "--yes", "--plan", known)
+        self.assertEqual((code, json.loads(self.notes().read_text(encoding="utf-8"))["state"], self.on()[WEBHOOK]), (1, "open", True))
+
+    def test_turned_off_right_before_the_cancel(self):
+        self.go()
+        found = self.world.automation(WEBHOOK)
+        self.assert_stops("trial", "--cancel", says="was changed or turned off since the plan was made. Nothing was changed", change=lambda: found.update(enabled=False), late=True)
+        self.assertEqual(self.go("--cancel")[0], 0)
+        self.assertFalse(found["enabled"])
 
     def test_webhook_that_somebody_turns_on_or_off_at_the_start(self):
         """At each look between the first note of the trial and its call, both ways. It stays as somebody left it, and the notes do not say that the trial did that."""
