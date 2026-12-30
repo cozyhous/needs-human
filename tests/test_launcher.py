@@ -24,6 +24,7 @@ import tests  # noqa: F401 - prepares the test environment before nhctl is impor
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCHER = ROOT / "bin" / "nhctl"
 HOMEBREW = "/opt/homebrew/bin"
+INTEL = "/usr/local/bin"
 
 # A fake Python. Every time it runs, it writes down its path, pretends to have the given version and packages, and then becomes the
 # real Python (the PID stays the same).
@@ -77,11 +78,14 @@ class LauncherCase(unittest.TestCase):
         self.root = self.base / "checkout"
         text = LAUNCHER.read_text(encoding="utf-8")
         self.assertIn(f"homebrew={HOMEBREW}\n", text)
-        write(self.root / "bin" / "nhctl", text.replace(HOMEBREW, str(self.brew)), 0o755)
+        self.assertIn(f"intel={INTEL} ", text)
+        self.intel = self.base / "intel"
+        write(self.root / "bin" / "nhctl", text.replace(HOMEBREW, str(self.brew)).replace(INTEL, str(self.intel)), 0o755)
+        self.repair = f"How to repair it: run {self.root / 'install.sh'}"
         write(self.root / "nhctl" / "__init__.py", "")
         write(self.root / "nhctl" / "cli.py", FAKE_CLI)
         self.nhctl = self.base / "home" / "nhctl"
-        for folder in (self.brew, self.local, self.nhctl.parent, self.base / "tools", self.base / "stdlib"):
+        for folder in (self.brew, self.intel, self.local, self.nhctl.parent, self.base / "tools", self.base / "stdlib"):
             folder.mkdir()
         self.nhctl.symlink_to(self.root / "bin" / "nhctl")
         write(self.base / "managed" / "EXTERNALLY-MANAGED", "")
@@ -206,23 +210,32 @@ class FallbackTest(LauncherCase):
             with self.subTest(packages=packages):
                 default = self.python(self.brew / "python3", packages=packages)
                 result = self.launch(*ARGS)
-                self.assert_fallback(result, "brew/python3.14", 14, f"{default}: ", reason,
-                                     f"How to repair it: {default} -m pip install cryptography PyYAML")
+                self.assert_fallback(result, "brew/python3.14", 14, f"{default}: ", reason, self.repair)
                 self.assertEqual(len(result.stderr.splitlines()), 1)
                 self.assertEqual(result.ran, ["brew/python3", "brew/python3", "brew/python3.14", "brew/python3.14"])
 
-    def test_externally_managed_python_needs_pip_option(self):
-        default = self.python(self.brew / "python3", packages="none", managed=True)
+    def test_notice_never_asks_to_change_the_python_of_homebrew(self):
+        self.python(self.brew / "python3", packages="none", managed=True)
         self.python(self.brew / "python3.14", minor=14)
-        self.assert_fallback(self.launch(*ARGS), "brew/python3.14", 14,
-                             f"{default} -m pip install --break-system-packages cryptography PyYAML")
+        result = self.launch(*ARGS)
+        self.assert_fallback(result, "brew/python3.14", 14, self.repair)
+        self.assertNotIn("pip", result.stderr)
+
+    def test_homebrew_of_an_intel_mac(self):
+        self.python(self.brew / "python3", packages="none")
+        self.python(self.intel / "python3.14", minor=14)
+        self.python(self.local / "python3", minor=13)
+        self.python(self.local / "python3.13", minor=13)
+        self.assert_fallback(self.launch(*ARGS), "intel/python3.14", 14)
+        result = self.launch(*ARGS, PATH=f"{self.intel}:{self.base / 'tools'}")
+        self.assert_fallback(result, "intel/python3.14", 14)
 
     def test_old_default(self):
         """An earlier version is not used, even when it has the packages. Nobody is told to install packages for it."""
         default = self.python(self.brew / "python3", minor=10)
         self.python(self.brew / "python3.11", minor=11)
         result = self.launch(*ARGS)
-        self.assert_fallback(result, "brew/python3.11", 11, f"{default}: Python 3.10", "install Python 3.11 or later again")
+        self.assert_fallback(result, "brew/python3.11", 11, f"{default}: Python 3.10", self.repair)
         self.assertNotIn("pip install", result.stderr)
 
     @unittest.skipUnless(HAS_EXECFAIL, "/bin/sh has no execfail")
@@ -326,6 +339,50 @@ class FallbackTest(LauncherCase):
         self.assertEqual(result.ran[2:], ["brew/python3.14"] * 2)
 
 
+class EnvironmentTest(LauncherCase):
+    """The environment that install.sh made in the tool folder (.venv), which has a file with its mark."""
+
+    def setUp(self):
+        super().setUp()
+        self.venv = self.root / ".venv"
+        self.python(self.brew / "python3", minor=14)
+        self.python(self.venv / "bin" / "python3", minor=13)
+        self.mark = write(self.venv / "needs-human.txt", "made by install.sh\n")
+
+    def test_marked_environment_comes_first(self):
+        result = self.launch(*ARGS)
+        self.assert_command_ran(result, 13)
+        self.assertEqual((result.stderr, result.ran), ("", ["checkout/.venv/bin/python3"]))
+        chosen = self.python(self.local / "chosen", minor=12)
+        self.assert_command_ran(self.launch(*ARGS, NHCTL_PYTHON=str(chosen)), 12)
+
+    def test_environment_of_somebody_else_is_not_used(self):
+        self.mark.unlink()
+        result = self.launch(*ARGS)
+        self.assert_command_ran(result, 14)
+        self.assertEqual((result.stderr, result.ran), ("", ["brew/python3"]))
+        self.mark.write_text("made by install.sh\n", encoding="utf-8")
+        self.venv.rename(self.base / "moved")
+        self.venv.symlink_to(self.base / "moved")
+        self.assertEqual(self.launch(*ARGS).ran, ["brew/python3"])
+
+    def test_python_of_the_environment_is_gone(self):
+        """This happens when Homebrew removes the version with which the environment was made."""
+        python = self.venv / "bin" / "python3"
+        python.unlink()
+        python.symlink_to(self.base / "gone")
+        self.assert_command_ran(self.launch(*ARGS), 14)
+
+    def test_packages_of_the_environment_are_broken(self):
+        self.python(self.venv / "bin" / "python3", minor=13, packages="none")
+        result = self.launch(*ARGS)
+        self.assert_command_ran(result, 14)
+        self.assertIn(f"ran with {self.brew / 'python3'}. The default Python does not work ({self.venv / 'bin' / 'python3'}: No module named 'yaml'). {self.repair}", result.stderr)
+        (self.brew / "python3").unlink()
+        self.python(self.local / "python3", minor=12)
+        self.assert_command_ran(self.launch(*ARGS), 12)
+
+
 class NothingWorksTest(LauncherCase):
     def test_lists_tried_pythons_and_install_command(self):
         default = self.python(self.brew / "python3", packages="none", managed=True)
@@ -335,7 +392,7 @@ class NothingWorksTest(LauncherCase):
         self.assert_nothing_works(result)
         self.assertEqual(result.stderr.splitlines(), [
             "nhctl: No usable Python interpreter found. It must be 3.11 or later and have cryptography and PyYAML.",
-            f"Install: {default} -m pip install --break-system-packages cryptography PyYAML",
+            f"Install: Python 3.11 or later, if none is listed below. Then run {self.root / 'install.sh'}",
             "Checked:",
             f"  {default}: No module named 'yaml'",
             f"  {older}: No module named 'cryptography'",
@@ -348,6 +405,14 @@ class NothingWorksTest(LauncherCase):
         self.assertIn("Install: Python 3.11 or later", result.stderr)
         self.assertIn("python3: does not run", result.stderr)
 
+
+    def test_path_of_installer_can_be_pasted_into_a_shell(self):
+        moved = self.base / "it's a $HOME" / "checkout"
+        shutil.copytree(self.root, moved)
+        self.nhctl.unlink()
+        self.nhctl.symlink_to(moved / "bin" / "nhctl")
+        command = self.launch("whoami").stderr.splitlines()[1].partition("Then run ")[2]
+        self.assertEqual(shlex.split(command), [str(moved / "install.sh")])
 
     def test_install_command_can_be_pasted_into_a_shell(self):
         chosen = self.python(self.base / "my venv's $HOME" / "python3", packages="none")
@@ -408,7 +473,7 @@ class RealLauncherTest(unittest.TestCase):
         """All external modules that nhctl imports are checked. If one were left out, nhctl would not look for another Python when it is missing."""
         checked = re.search(r"^check='\n(.*?)^'$", LAUNCHER.read_text(encoding="utf-8"), re.M | re.S).group(1)
         used = set()
-        for path in (ROOT / "nhctl").glob("*.py"):
+        for path in (ROOT / "nhctl").rglob("*.py"):
             used |= self.imported(path.read_text(encoding="utf-8"))
         self.assertTrue(used)
         self.assertEqual(used, self.imported(checked))

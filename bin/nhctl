@@ -2,10 +2,10 @@
 # The launcher of nhctl.
 # It can be called through a symbolic link such as ~/.local/bin/nhctl, and follows the link to find the repository.
 #
-# The Python is chosen in this order: NHCTL_PYTHON, /opt/homebrew/bin/python3, python3 on PATH. It must be 3.11 or later and have
-# cryptography and PyYAML. When that one does not work, nhctl looks for another python3.N in /opt/homebrew/bin and then in the
-# folder of the python3 on PATH, and prints a notice to stderr after the command has finished. When NHCTL_PYTHON is set, nhctl
-# does not try another one.
+# The Python is chosen in this order: NHCTL_PYTHON, the environment that install.sh made (.venv), /opt/homebrew/bin/python3,
+# python3 on PATH. It must be 3.11 or later and have cryptography and PyYAML. When that one does not work, nhctl looks for
+# another python3.N in /opt/homebrew/bin, in /usr/local/bin and then in the folder of the python3 on PATH, and prints a notice
+# to stderr after the command has finished. When NHCTL_PYTHON is set, nhctl does not try another one.
 #
 # Normally a single exec does everything. If a shell stayed around as the parent of Python, a caller that stops nhctl after a
 # time limit would only stop the shell, and Python would go on running. The price: when the default Python ends after the exec (a
@@ -23,8 +23,13 @@ done
 root=$(cd "$(dirname "$script")/.." && pwd -P)
 
 homebrew=/opt/homebrew/bin
+intel=/usr/local/bin  # the folder of Homebrew on a Mac with an Intel processor
+venv=$root/.venv
 if [ -n "${NHCTL_PYTHON:-}" ]; then
   python=$NHCTL_PYTHON
+elif [ -f "$venv/needs-human.txt" ] && [ ! -L "$venv" ] && [ -x "$venv/bin/python3" ]; then
+  # Only with the mark of install.sh. Somebody may keep an environment of their own there.
+  python=$venv/bin/python3
 elif [ -x "$homebrew/python3" ]; then
   python=$homebrew/python3
 else
@@ -135,6 +140,24 @@ is_shim() {
   done
 }
 
+# quote <text>: the text as one word of the shell, with nothing but the shell.
+quote() {
+  case $1 in
+    '' | *[!A-Za-z0-9_@%+=:,./-]*) ;;
+    *) printf '%s' "$1"; return ;;
+  esac
+  rest=$1
+  quoted=
+  while :; do
+    case $rest in
+      *\'*) quoted="$quoted${rest%%\'*}'\\''"; rest=${rest#*\'} ;;
+      *) break ;;
+    esac
+  done
+  printf "'%s'" "$quoted$rest"
+}
+
+installer=$(quote "$root/install.sh")
 python=$(command -v "$python" || printf '%s\n' "$python")
 if usable "$python"; then
   exec "$python" -c "$check$start" "$root" 1 "" "$@"
@@ -144,24 +167,34 @@ if [ -n "${NHCTL_PYTHON:-}" ]; then
   summary="The interpreter specified by NHCTL_PYTHON does not work, and nhctl will not try another one."
 else
   summary="No usable Python interpreter found."
-  why="The default Python does not work ($python: $reason)."
-  repair=${fix:-"install Python 3.11 or later again, with cryptography and PyYAML."}
+  notice="The default Python does not work ($python: $reason). How to repair it: run $installer"
   other=$(command -v python3 || :)
   other=${other%/*}
-  [ "$other" != "$homebrew" ] || other=
-  for dir in "$homebrew" "$other"; do
+  if [ "$python" = "$venv/bin/python3" ]; then
+    for candidate in "$homebrew/python3" ${other:+"$other/python3"}; do
+      if [ -x "$candidate" ] && usable "$candidate"; then
+        exec "$candidate" -c "$check$start" "$root" 1 "nhctl: ran with $candidate. $notice" "$@"
+      fi
+    done
+  fi
+  case $other in "$homebrew" | "$intel") other= ;; esac
+  for dir in "$homebrew" "$intel" "$other"; do
     [ -n "$dir" ] || continue
     minor=99
     while [ "$minor" -ge 11 ]; do
       candidate=$dir/python3.$minor
       minor=$((minor - 1))
       if [ -x "$candidate" ] && ! is_shim "$candidate" && usable "$candidate"; then
-        exec "$candidate" -c "$check$start" "$root" 1 "nhctl: ran with $candidate. $why How to repair it: $repair" "$@"
+        exec "$candidate" -c "$check$start" "$root" 1 "nhctl: ran with $candidate. $notice" "$@"
       fi
     done
   done
 fi
 
-[ -n "$install" ] || install="Python 3.11 or later. Then run it with -m pip install cryptography PyYAML."
+if [ -n "${NHCTL_PYTHON:-}" ]; then
+  [ -n "$install" ] || install="Python 3.11 or later. Then run it with -m pip install cryptography PyYAML."
+else
+  install="Python 3.11 or later, if none is listed below. Then run $installer"
+fi
 printf '%s\n' "nhctl: $summary It must be 3.11 or later and have cryptography and PyYAML." "Install: $install" "Checked:$tried" >&2
 exit 1

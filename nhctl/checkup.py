@@ -81,11 +81,37 @@ def instance_problems(folder: config.InstanceFolder) -> list:
             problems.append(str(exc))
     problems += _form_settings_problems(folder.forms_dir / FORM_SETTINGS)
     if registry is not None:
-        problems += _registry_problems(registry)
+        problems += registry_duplicates(folder.registry_dir) + _registry_problems(registry)
         if settings is not None:
             problems += _operator_problems(registry, settings.operator_agent)
     for kind in TYPES:
         problems += _form_problems(folder.forms_dir / f"{kind}.yml", kind, settings, registry)
+    return problems
+
+
+def registry_duplicates(directory: Path) -> list:
+    """What is in the Registry twice although it may be there only once. When the Registry is loaded, the later entry replaces the
+    earlier one without a word, or a folder has the agents of two projects. The files are readable, because they were loaded."""
+    projects = yaml.safe_load((directory / "projects.yaml").read_text(encoding="utf-8"))["projects"]
+    agents = yaml.safe_load((directory / "agents.yaml").read_text(encoding="utf-8"))["agents"]
+    folders = [
+        os.path.realpath(os.path.expanduser(str(path)))
+        for project in projects
+        for path in ((project.get("orca") or {}).get("workspaces") or {}).values()
+    ]
+    problems = []
+    for name, what, values in (
+        ("projects.yaml", "key", [str(project["key"]) for project in projects]),
+        ("projects.yaml", "label", [str(project["label"]) for project in projects]),
+        ("projects.yaml", "board_option", [str(project["board_option"]) for project in projects]),
+        ("projects.yaml", "workspace folder", folders),
+        ("agents.yaml", "id", [str(agent["id"]) for agent in agents]),
+    ):
+        # GitHub takes labels and options that differ only in the case of their letters for the same.
+        plain = [value if what == "workspace folder" else value.lower() for value in values]
+        twice = dict.fromkeys(value for value, key in zip(values, plain) if plain.count(key) > 1)
+        if twice:
+            problems.append(f"registry/{name}: the same {what} is there more than once ({', '.join(twice)})")
     return problems
 
 

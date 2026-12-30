@@ -47,7 +47,7 @@ class FakeRunner:
         index = 0 if variables.get("cursor") is None else int(variables["cursor"])
         has_next = index + 1 < len(self.pages)
         return {
-            "user": {
+            "repositoryOwner": {
                 "projectV2": {
                     "id": "PVT_1",
                     "title": "Board",

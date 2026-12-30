@@ -293,7 +293,7 @@ class BoardQueryTest(unittest.TestCase):
             item["isArchived"] = True
             item["project"] = {"id": "PVT_1"}
             return {
-                "user": {"projectV2": {"id": "PVT_1", "fields": {"nodes": FIELDS}}},
+                "repositoryOwner": {"projectV2": {"id": "PVT_1", "fields": {"nodes": FIELDS}}},
                 "repository": {"issue": {"projectItems": {"nodes": [item]}}},
             }
 

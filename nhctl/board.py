@@ -1,9 +1,10 @@
-"""Reads and writes the board of a personal account.
+"""Reads and writes the board, of a personal account or of an organization.
 
 The installation token of an App cannot reach the board of a personal account (docs/design.md "Syncing labels and the
-board"). So the board is used through `gh api graphql` with the owner's own gh login, which needs the scope project. nhctl
-never reads the owner's token itself. The IDs of fields and options are looked up by name on every run. A full board sync
-reads every item with load(); after a command that wrote, load_item() reads only the item of that issue.
+board"), and nobody has tried it with the board of an organization. So every board is used through `gh api graphql` with the
+owner's own gh login, which needs the scope project. nhctl never reads the owner's token itself. The IDs of fields and options
+are looked up by name on every run. A full board sync reads every item with load(); after a command that wrote, load_item()
+reads only the item of that issue.
 
 Archived items are read too (BoardItem.archived). The Auto-archive workflow of the board archives old closed items, and such
 an item must not be mistaken for a missing one and added again: addProjectV2ItemById returns an archived item with the same ID
@@ -55,8 +56,8 @@ _ITEM_SELECTION = """
 _BOARD_QUERY = (
     """
 query($login: String!, $number: Int!, $cursor: String) {
-  user(login: $login) {
-    projectV2(number: $number) {
+  repositoryOwner(login: $login) {
+    ... on ProjectV2Owner { projectV2(number: $number) {
       id
       title
 """
@@ -70,7 +71,7 @@ query($login: String!, $number: Int!, $cursor: String) {
     + """
         }
       }
-    }
+    } }
   }
 }
 """
@@ -80,13 +81,13 @@ query($login: String!, $number: Int!, $cursor: String) {
 _ITEM_QUERY = (
     """
 query($login: String!, $number: Int!, $owner: String!, $name: String!, $issue: Int!) {
-  user(login: $login) {
-    projectV2(number: $number) {
+  repositoryOwner(login: $login) {
+    ... on ProjectV2Owner { projectV2(number: $number) {
       id
 """
     + _FIELDS_SELECTION
     + """
-    }
+    } }
   }
   repository(owner: $owner, name: $name) {
     issue(number: $issue) {
@@ -205,9 +206,9 @@ class Board:
         items: dict[int, BoardItem] = {}
         while True:
             data = self._runner(_BOARD_QUERY, {"login": self._owner, "number": self._number, "cursor": cursor})
-            project = ((data.get("user") or {}).get("projectV2")) if isinstance(data, dict) else None
+            project = ((data.get("repositoryOwner") or {}).get("projectV2")) if isinstance(data, dict) else None
             if not project:
-                raise NhctlError(f"Board not found: users/{self._owner}/projects/{self._number}")
+                raise NhctlError(f"Board not found: number {self._number} of {self._owner}")
             if not self.project_id:
                 self.project_id = project["id"]
                 self.fields = _parse_fields(project.get("fields", {}).get("nodes") or [])
@@ -230,9 +231,9 @@ class Board:
             _ITEM_QUERY,
             {"login": self._owner, "number": self._number, "owner": owner, "name": name, "issue": number},
         )
-        project = ((data.get("user") or {}).get("projectV2")) if isinstance(data, dict) else None
+        project = ((data.get("repositoryOwner") or {}).get("projectV2")) if isinstance(data, dict) else None
         if not project:
-            raise NhctlError(f"Board not found: users/{self._owner}/projects/{self._number}")
+            raise NhctlError(f"Board not found: number {self._number} of {self._owner}")
         self.project_id = project["id"]
         self.fields = _parse_fields(project.get("fields", {}).get("nodes") or [])
         issue = (data.get("repository") or {}).get("issue")

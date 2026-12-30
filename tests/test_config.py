@@ -212,6 +212,7 @@ class InstanceTest(unittest.TestCase):
         self.assertEqual(
             {key: values[key] for key in values if key.startswith("watch.")},
             {
+                "watch.started": "",
                 "watch.request.unaccepted_minutes": "120",
                 "watch.request.stale_days": "3",
                 "watch.decision.grace_minutes": "20",
@@ -237,6 +238,56 @@ class InstanceTest(unittest.TestCase):
         self.assertEqual((values["watch.decision.grace_minutes"], values["watch.agent_wait.idle_minutes"]), ("1", "45"))
         self.assertEqual(values["watch.agent_wait.question_pattern"], r"(?P<ask>please|\?)")
 
+    def test_everything_that_is_missing_is_named_at_once(self):
+        example = (tests.TEMPLATES / config.SETTINGS_PATH).read_text(encoding="utf-8")
+        with self.assertRaises(NhctlError) as raised:
+            config.load_instance(self.write(example))
+        text = str(raised.exception)
+        required = ("owner", "repository", "board.owner", "board.number", "github_app.slug", "github_app.app_id", "github_app.installation_id",
+                    "github_app.keychain.account", "operator.bot")
+        self.assertEqual([key for key in required if f"fill in {key} (now <" not in text], [])
+        self.assertEqual(text.count("Instance settings"), 1)
+        partial = config.read_partial(self.directory)
+        self.assertEqual(set(partial.problems), set(required))
+        self.assertEqual((partial.fields["owner"], partial.fields["operator_agent"]), (None, "global:claude:operator"))
+        # A value that is not there at all is told apart from one that is not filled in.
+        partial = config.read_partial(self.write(example.replace("owner: <GitHub login of the owner>  ", "# owner")))
+        self.assertIn("owner is missing", partial.problems["owner"])
+
+    def test_one_wrong_group_is_one_problem(self):
+        with self.assertRaises(NhctlError) as raised:
+            config.load_instance(self.write(SETTINGS.read_text(encoding="utf-8").replace("board:\n", "board: none\nboard_before:\n")))
+        self.assertEqual(str(raised.exception).count("board must hold keys and values"), 1)
+
+    def test_optional_settings_for_setup(self):
+        """nhctl setup fills in the IDs, and other commands show them."""
+        base = SETTINGS.read_text(encoding="utf-8")
+        added = """\
+            repository_id: 4711
+            timezone: Europe/Berlin
+            paths: {rules_files: [~/one.md, /two.md]}
+            watch: {started: 2030-01-31}
+            """
+        text = base.replace("  number: 7\n", "  number: 7\n  id: PVT_x\n").replace("  bot: Operator\n", "  bot: Operator\n  log_item: item 7\n  automation_prefix: '[trial]'\n")
+        value = config.load_instance(self.write(text + textwrap.dedent(added)))
+        shown = value.values()
+        self.assertEqual(
+            [shown[key] for key in ("repository_id", "timezone", "board.id", "operator.log_item", "operator.automation_prefix", "watch.started", "paths.rules_files")],
+            ["4711", "Europe/Berlin", "PVT_x", "item 7", "[trial]", "2030-01-31", f"{Path.home()}/one.md:/two.md"],
+        )
+        self.assertEqual(value.unknown_keys, ())
+        for wrong, reason in (
+            ("repository_id: inbox", "repository_id must be a number"),
+            ("timezone: Berlin", "must be an IANA time zone"),
+            ("timezone: Europe", "must be an IANA time zone"),
+            ("paths: {rules_files: ~/one.md}", "must be a list of paths"),
+            ("paths: {rules_files: [one.md]}", "must be absolute"),
+            ("watch: {started: soon}", "must be a date"),
+        ):
+            with self.subTest(wrong=wrong), self.assertRaises(NhctlError) as raised:
+                config.load_instance(self.write(f"{base}{wrong}\n"))
+            self.assertIn(reason, str(raised.exception))
+
     def test_default_pattern_is_ascii(self):
         """It holds the words of every language, and `config show` prints it."""
         self.assertTrue(config.DEFAULT_QUESTION_PATTERN.isascii())
@@ -248,7 +299,7 @@ class InstanceTest(unittest.TestCase):
         watch = text[text.index("\nwatch:\n"):]
         base = SETTINGS.read_text(encoding="utf-8")
         shown = lambda text: {key: value for key, value in config.load_instance(self.write(base + text)).values().items() if key.startswith("watch.")}
-        self.assertEqual(shown(watch), config.WatchSettings().values())
+        self.assertEqual(shown(watch), {**config.WatchSettings().values(), "watch.started": ""})
         self.assertIn("por favor", shown(watch.replace("# question_pattern:", "question_pattern:"))["watch.agent_wait.question_pattern"])
 
     def test_invalid_watch_values(self):
@@ -480,6 +531,10 @@ class ConfigCheckTest(unittest.TestCase):
             (projects, 'coordinator: "global:claude:operator"', "name: Tooling", "as its coordinator (now: none)"),
             (projects, 'coordinator: "app:claude:main"', 'coordinator: "global:claude:operator"', "as its coordinator (now: app, tooling)"),
             (projects, "board_option: app", "board_option: App", "the project options (app, 2000, tooling)"),
+            (projects, "  - key: app\n", "  - {key: app, label: \"project:app\", board_option: other}\n  - key: app\n", "the same key is there more than once (app)"),
+            (projects, "  - key: app\n", "  - {key: other, label: \"project:App\", board_option: other}\n  - key: app\n", "the same label is there more than once (project:App, project:app)"),
+            (projects, "  - key: app\n", "  - {key: other, label: \"project:other\", board_option: APP}\n  - key: app\n", "the same board_option is there more than once (APP, app)"),
+            (agents, "agents:\n", "agents:\n  - {id: \"app:claude:main\", project: app}\n", "the same id is there more than once (app:claude:main)"),
             (agents, operator, operator.replace("resolve, ", ""), "lacks these permissions: resolve"),
             (agents, operator, "control_plane: [sync]", "is now called permissions"),
             (agents, "  - id: \"app:claude:api\"\n    project: app", "  - id: \"tooling:claude:api\"\n    project: tooling", "no agents of its own"),

@@ -21,6 +21,12 @@ owner: <GitHub login of the owner>                          # for example alice
 # The repository with the issues (owner/name). Keep it private. Issues are written <repository name>#<number>.
 repository: <GitHub login of the owner>/<issue repository>  # for example alice/inbox
 
+# The ID of that repository, which never changes (optional). nhctl setup fills it in, and stops when it finds another repository there.
+# repository_id: 123456789
+
+# The time zone of the operator bot's automations (optional), as an IANA name.
+# timezone: Europe/Berlin
+
 # Whether a bare #number in a body or comment means an issue of this repository (optional). Set it to false when issues were transferred
 # from another repository, so that their old numbers are not read as the new issues.
 link_bare_numbers: true
@@ -29,6 +35,7 @@ link_bare_numbers: true
 board:
   owner: <GitHub login of the owner>              # for example alice
   number: <board number>                          # for example 1
+  # id: PVT_...                                   # the ID of the board, which never changes (optional). nhctl setup fills it in
 
 # The GitHub App that is installed on the issue repository only (Issues: read and write). App ID and Installation ID are no secrets.
 github_app:
@@ -45,6 +52,8 @@ operator:
   bot: <Orca bot name>                            # the name for orca automations create --bot
   language: English                               # the language in which the operator bot writes (optional), by its English name. The
                                                   # default follows language above
+  # log_item: item 7                              # the item in Orca where the operator bot keeps its log (optional). Without it: its chat
+  # automation_prefix: "[trial]"                  # stands before the names of the automations (optional), for a second instance in one Orca
 
 # Paths on this machine (optional), as absolute paths. ~ is replaced by the home folder. nhctl knows the tool folder and the instance folder.
 # A folder serves one issue repository only. With two or more instances, give each its own state_dir and keep the other two inside it.
@@ -54,6 +63,9 @@ paths:
   hourly_dir: ~/.local/state/needs-human/operator-hourly  # results of the precheck of the hourly check. Default: <state_dir>/operator-hourly
   watch_dir: ~/.local/state/needs-human/watch     # state and results of the operator bot's watches. Default: <state_dir>/watch
 
+  # The global instructions in which nhctl setup keeps the needs-human section (optional), a list of absolute paths
+  # rules_files: [~/.claude/CLAUDE.md, ~/.codex/AGENTS.md]
+
 # The branch of the tool repository that nhctl self-update follows (optional). The instance repository always follows main.
 update:
   tool_branch: release
@@ -61,6 +73,7 @@ update:
 # The operator bot's watches (optional). The numbers are the defaults, so only the ones that you change have to be here. How to turn the
 # watches on: docs/manual/en/setup.md step 10.
 watch:
+  # started: 2030-01-31                           # the day of the first baseline. nhctl setup fills it in, so that a lost state folder is noticed
   request:
     unaccepted_minutes: 120                       # report a work request that was sent but not accepted for this many minutes
     stale_days: 3                                 # report a work request in progress that did not change for this many days

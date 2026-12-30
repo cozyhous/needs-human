@@ -444,7 +444,7 @@ class LoadItemTest(unittest.TestCase):
         def runner(query, variables):
             calls.append(dict(variables))
             return {
-                "user": {"projectV2": {"id": "PVT_main", "fields": self.FIELDS}},
+                "repositoryOwner": {"projectV2": {"id": "PVT_main", "fields": self.FIELDS}},
                 "repository": {"issue": {"projectItems": {"nodes": item_nodes}} if issue else None},
             }
 

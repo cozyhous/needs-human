@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import os
 import re
+import zoneinfo
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Optional, Union
 
@@ -149,6 +151,18 @@ class Instance:
     # Whether a bare #number in a body or comment means an issue of this repository. Turn it off when issues were transferred
     # from another repository.
     link_bare_numbers: bool = True
+    # What `nhctl setup` works on is known by IDs that never change. A name can be given to something else.
+    repository_id: Optional[str] = None
+    board_id: Optional[str] = None
+    # Where the operator bot keeps its log, such as "item 7", and what stands before the names of its automations.
+    log_item: Optional[str] = None
+    automation_prefix: Optional[str] = None
+    # The time zone of the automations, as an IANA name.
+    timezone: Optional[str] = None
+    # The global instructions of the agents that `nhctl setup` keeps up to date.
+    rules_files: tuple = ()
+    # The day on which the watches got their first baseline. It tells a state folder that was lost from a new one.
+    watch_started: Optional[str] = None
     # Keys that this version of nhctl does not know. They may belong to another version, so they do not stop it here.
     unknown_keys: tuple = ()
 
@@ -175,8 +189,11 @@ class Instance:
             "language": self.language,
             "owner": self.owner,
             "repository": self.repository,
+            "repository_id": self.repository_id or "",
+            "timezone": self.timezone or "",
             "board.owner": self.board_owner,
             "board.number": str(self.board_number),
+            "board.id": self.board_id or "",
             "github_app.slug": self.app_slug,
             "github_app.bot_login": self.app_bot_login,
             "github_app.app_id": self.app_id,
@@ -186,12 +203,17 @@ class Instance:
             "operator.agent_id": self.operator_agent,
             "operator.bot": self.operator_bot or "",
             "operator.language": self.operator_language or LANGUAGES[self.language].name,
+            "operator.log_item": self.log_item or "",
+            "operator.automation_prefix": self.automation_prefix or "",
             "paths.tool_dir": str(TOOL_DIR),
             "paths.instance_dir": str(self.folder),
             "paths.state_dir": str(state_dir),
             "paths.hourly_dir": str(hourly_dir),
             "paths.watch_dir": str(watch_dir),
+            # One value for each key, so the files are separated like the folders of PATH.
+            "paths.rules_files": os.pathsep.join(map(str, self.rules_files)),
             **self.watch.values(),
+            "watch.started": self.watch_started or "",
             "update.tool_branch": self.tool_branch,
             "link_bare_numbers": "true" if self.link_bare_numbers else "false",
         }
@@ -220,8 +242,11 @@ SETTING_KEYS = (
     "language",
     "owner",
     "repository",
+    "repository_id",
+    "timezone",
     "board.owner",
     "board.number",
+    "board.id",
     "github_app.slug",
     "github_app.app_id",
     "github_app.installation_id",
@@ -230,10 +255,14 @@ SETTING_KEYS = (
     "operator.agent_id",
     "operator.bot",
     "operator.language",
+    "operator.log_item",
+    "operator.automation_prefix",
     "paths.state_dir",
     "paths.hourly_dir",
     "paths.watch_dir",
+    "paths.rules_files",
     *WatchSettings().values(),
+    "watch.started",
     "update.tool_branch",
     "link_bare_numbers",
 )
@@ -299,9 +328,34 @@ def _find_instance_folder() -> InstanceFolder:
     return InstanceFolder(absolute_folder(text, str(pointer)), str(pointer))
 
 
+@dataclass(frozen=True)
+class Partial:
+    """Instance settings that may not be complete yet. Only `nhctl setup` works with them."""
+
+    folder: Path
+    # The fields of Instance. A value that is missing or wrong is None.
+    fields: Mapping[str, Any]
+    # Key -> what is wrong with it: a required value that is missing or still a placeholder, or any wrong value.
+    problems: Mapping[str, str]
+
+    def text(self) -> str:
+        """All problems in one message."""
+        return f"Instance settings {self.folder / SETTINGS_PATH}: {'; '.join(dict.fromkeys(self.problems.values()))}."
+
+    def instance(self) -> Instance:
+        if self.problems:
+            raise NhctlError(self.text())
+        return Instance(**self.fields)
+
+
 def load_instance(folder: Optional[Path] = None) -> Instance:
-    """Reads and checks the instance settings. NhctlError when the file is missing, has the wrong format or still has placeholders."""
-    root = folder or instance_folder().path
+    """Reads and checks the instance settings. NhctlError when the file is missing or has the wrong format, and one that names every
+    value that is missing, wrong or still a placeholder."""
+    return read_partial(folder or instance_folder().path).instance()
+
+
+def read_partial(root: Path) -> Partial:
+    """Reads the instance settings as far as they are filled in. NhctlError when there is no file that could be read."""
     target = root / SETTINGS_PATH
     try:
         with target.open(encoding="utf-8") as handle:
@@ -319,22 +373,17 @@ def load_instance(folder: Optional[Path] = None) -> Instance:
     if not isinstance(data, dict) or data.get("version") != 1:
         raise NhctlError(f"The version of the instance settings is not 1: {target}")
     reader = _Reader(target, data)
-    repository = reader.text("repository")
-    if repository.count("/") != 1 or not all(repository.split("/")):
-        raise NhctlError(f"Instance settings {target}: repository must look like owner/name ({repository}).")
-    language = reader.optional("language") or DEFAULT_LANGUAGE
-    if language not in LANGUAGES:
-        raise NhctlError(f"Instance settings {target}: language must be one of {', '.join(LANGUAGES)} ({language}).")
-    board_number = reader.text("board.number")
-    if not board_number.isdigit():
-        raise NhctlError(f"Instance settings {target}: board.number must be a number ({board_number}).")
-    return Instance(
+    board_number = reader.whole("board.number", required=True)
+    fields = dict(
         folder=root,
-        language=language,
+        language=reader.choice("language", LANGUAGES, DEFAULT_LANGUAGE),
         owner=reader.text("owner"),
-        repository=repository,
+        repository=reader.repository("repository"),
+        repository_id=reader.whole("repository_id"),
+        timezone=reader.timezone("timezone"),
         board_owner=reader.text("board.owner"),
-        board_number=int(board_number),
+        board_number=int(board_number) if board_number else None,
+        board_id=reader.optional("board.id"),
         app_slug=reader.text("github_app.slug"),
         app_id=reader.text("github_app.app_id"),
         installation_id=reader.text("github_app.installation_id"),
@@ -343,9 +392,12 @@ def load_instance(folder: Optional[Path] = None) -> Instance:
         operator_agent=reader.text("operator.agent_id"),
         operator_bot=reader.optional("operator.bot"),
         operator_language=reader.optional("operator.language"),
+        log_item=reader.optional("operator.log_item"),
+        automation_prefix=reader.optional("operator.automation_prefix"),
         state_dir=reader.path("paths.state_dir"),
         hourly_dir=reader.path("paths.hourly_dir"),
         watch_dir=reader.path("paths.watch_dir"),
+        rules_files=reader.files("paths.rules_files"),
         watch=WatchSettings(
             unaccepted_minutes=reader.positive("watch.request.unaccepted_minutes", WatchSettings.unaccepted_minutes),
             stale_days=reader.positive("watch.request.stale_days", WatchSettings.stale_days),
@@ -355,10 +407,12 @@ def load_instance(folder: Optional[Path] = None) -> Instance:
             idle_minutes=reader.positive("watch.agent_wait.idle_minutes", WatchSettings.idle_minutes),
             question_pattern=reader.pattern("watch.agent_wait.question_pattern", WatchSettings.question_pattern),
         ),
+        watch_started=reader.day("watch.started"),
         tool_branch=reader.optional("update.tool_branch") or DEFAULT_TOOL_BRANCH,
         link_bare_numbers=reader.flag("link_bare_numbers", True),
         unknown_keys=reader.unknown(SETTING_KEYS),
     )
+    return Partial(root, fields, reader.problems)
 
 
 def instance() -> Instance:
@@ -513,27 +567,66 @@ def _default_state_dir() -> Path:
 
 
 class _Reader:
-    """Reads values by their dotted key. When one is missing or still a placeholder, the error names the key."""
+    """Reads values by their dotted key. A value that is missing, wrong or still a placeholder is noted in problems under its key,
+    and None or the default is returned for it."""
 
     def __init__(self, path: Path, data: Mapping[str, Any]):
+        self.problems: dict = {}
         self._path = path
         self._data = data
 
     def optional(self, key: str) -> Optional[str]:
         text = self._scalar(key)
         if text is not None and _PLACEHOLDER_RE.search(text):
-            raise NhctlError(f"Instance settings {self._path}: fill in {key} (now {text}).")
+            return self._wrong(key, f"fill in {key} (now {text})")
         return text
 
-    def text(self, key: str) -> str:
+    def text(self, key: str) -> Optional[str]:
         value = self.optional(key)
-        if value is None:
-            raise NhctlError(f"Instance settings {self._path}: {key} is missing (docs/manual/en/setup.md).")
+        if value is None and key not in self.problems:
+            return self._wrong(key, f"{key} is missing (docs/manual/en/setup.md)")
+        return value
+
+    def repository(self, key: str) -> Optional[str]:
+        value = self.text(key)
+        if value is not None and (value.count("/") != 1 or not all(value.split("/"))):
+            return self._wrong(key, f"{key} must look like owner/name ({value})")
+        return value
+
+    def choice(self, key: str, known: Mapping[str, Any], default: str) -> str:
+        value = self.optional(key) or default
+        if value not in known:
+            self._wrong(key, f"{key} must be one of {', '.join(known)} ({value})")
+            return default
         return value
 
     def path(self, key: str) -> Optional[Path]:
         value = self.optional(key)
-        return absolute_folder(value, f"{key} in {self._path}", "state folder") if value else None
+        try:
+            return absolute_folder(value, f"{key} in {self._path}", "state folder") if value else None
+        except NhctlError as exc:
+            return self._wrong(key, str(exc).rstrip("."))
+
+    def files(self, key: str) -> tuple:
+        """A list of absolute paths."""
+        listed = self._raw(key)
+        if listed is None:
+            return ()
+        if not isinstance(listed, list) or not all(isinstance(item, str) and item.strip() for item in listed):
+            self._wrong(key, f"{key} must be a list of paths")
+            return ()
+        try:
+            return tuple(absolute_folder(item.strip(), f"{key} in {self._path}", "file") for item in listed)
+        except NhctlError as exc:
+            self._wrong(key, str(exc).rstrip("."))
+            return ()
+
+    def whole(self, key: str, required: bool = False) -> Optional[str]:
+        """The digits of a number, such as an ID of GitHub."""
+        value = self.text(key) if required else self.optional(key)
+        if value is not None and not (value.isascii() and value.isdigit()):
+            return self._wrong(key, f"{key} must be a number ({value})")
+        return value
 
     def positive(self, key: str, default: int) -> int:
         """A whole number of 1 or more. The default when it is not set."""
@@ -541,7 +634,8 @@ class _Reader:
         if value is None:
             return default
         if not (value.isascii() and value.isdigit()) or int(value) < 1:
-            raise NhctlError(f"Instance settings {self._path}: {key} must be a whole number of 1 or more ({value}).")
+            self._wrong(key, f"{key} must be a whole number of 1 or more ({value})")
+            return default
         return int(value)
 
     def pattern(self, key: str, default: str) -> str:
@@ -551,11 +645,13 @@ class _Reader:
         if value is None:
             return default
         if _PLACEHOLDER_RE.fullmatch(value):
-            raise NhctlError(f"Instance settings {self._path}: fill in {key} (now {value}).")
+            self._wrong(key, f"fill in {key} (now {value})")
+            return default
         try:
             re.compile(value)
         except re.error as exc:
-            raise NhctlError(f"Instance settings {self._path}: {key} must be a valid regular expression ({exc}).") from None
+            self._wrong(key, f"{key} must be a valid regular expression ({exc})")
+            return default
         return value
 
     def flag(self, key: str, default: bool) -> bool:
@@ -564,8 +660,28 @@ class _Reader:
         if value is None:
             return default
         if value.lower() not in ("true", "false"):
-            raise NhctlError(f"Instance settings {self._path}: {key} must be true or false ({value}).")
+            self._wrong(key, f"{key} must be true or false ({value})")
+            return default
         return value.lower() == "true"
+
+    def timezone(self, key: str) -> Optional[str]:
+        value = self.optional(key)
+        if value is None:
+            return None
+        try:
+            zoneinfo.ZoneInfo(value)
+        except (OSError, ValueError, zoneinfo.ZoneInfoNotFoundError):
+            return self._wrong(key, f"{key} must be an IANA time zone such as Europe/Berlin ({value})")
+        return value
+
+    def day(self, key: str) -> Optional[str]:
+        value = self.optional(key)
+        if value is None:
+            return None
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            return self._wrong(key, f"{key} must be a date such as 2030-01-31 ({value})")
 
     def unknown(self, known: tuple) -> tuple:
         """The keys that are not in known, in dotted form. Of an unknown group, only its name. A key with a dot in its name is never
@@ -588,19 +704,29 @@ class _Reader:
         return tuple(found)
 
     def _scalar(self, key: str) -> Optional[str]:
+        value = self._raw(key)
+        if value is None:
+            return None
+        if isinstance(value, (dict, list)):
+            return self._wrong(key, f"{key} must be a single value")
+        return str(value).strip() or None
+
+    def _raw(self, key: str) -> Any:
         value: Any = self._data
         parts = key.split(".")
         for depth, part in enumerate(parts):
             if value is None:
                 return None
             if not isinstance(value, Mapping):
-                raise NhctlError(f"Instance settings {self._path}: {'.'.join(parts[:depth])} must hold keys and values (now {value}).")
+                group = ".".join(parts[:depth])
+                return self._wrong(group, f"{group} must hold keys and values (now {value})", also=key)
             value = value.get(part)
-        if value is None:
-            return None
-        if isinstance(value, (dict, list)):
-            raise NhctlError(f"Instance settings {self._path}: {key} must be a single value.")
-        return str(value).strip() or None
+        return value
+
+    def _wrong(self, key: str, text: str, also: str = "") -> None:
+        self.problems[key] = text
+        if also:
+            self.problems[also] = text
 
 
 _instance: Optional[Instance] = None
