@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
 from .. import config
 from ..errors import NhctlError
-from .base import Blocked, Tools
+from .base import Blocked, Tools, cleaned
 from .files import Git, unfinished
 from .github import GitHub
 from .record import Record
@@ -42,6 +44,10 @@ class Setup:
         self._partial: Optional[config.Partial] = None
         self._record: Optional[Record] = None
         self._unfinished: Any = _NOT_READ
+        # Step -> its report, as status shows it.
+        self.examined: dict = {}
+        # Why the operator bot would work with something else than this command. Empty when it would not.
+        self._elsewhere: Any = _NOT_READ
         if folder is not None:
             tools.instance_dir = folder.path
 
@@ -76,7 +82,8 @@ class Setup:
     def forget(self) -> None:
         """Reads everything again from now on, after something was written."""
         self._partial = self._record = None
-        self._unfinished = _NOT_READ
+        self._unfinished = self._elsewhere = _NOT_READ
+        self.examined = {}
         self.github = GitHub(self.tools)
 
     def unfinished(self) -> Optional[tuple]:
@@ -149,6 +156,42 @@ class Setup:
         owner, login = self.value("owner"), self.github.login()
         if login.lower() != owner.lower():
             raise Blocked(f"gh is logged in as {login}, but the owner in the settings is {owner}. Switch with: gh auth switch")
+
+    def check_installed(self) -> None:
+        """Whether a program that knows nothing of this command, such as the operator bot, works with this checkout, this instance and the same
+        folders. Blocked when it does not: rules, watches and automations would then belong to something else."""
+        if self._elsewhere is _NOT_READ:
+            self._elsewhere = self._what_is_elsewhere()
+        if self._elsewhere:
+            raise Blocked(self._elsewhere)
+
+    def _what_is_elsewhere(self) -> str:
+        link, tool = Path.home() / ".local" / "bin" / "nhctl", config.TOOL_DIR / "bin" / "nhctl"
+        if os.path.realpath(link) != os.path.realpath(tool):
+            return f"{link} does not lead to this checkout ({config.TOOL_DIR}). First: nhctl setup status install"
+        pointer = config.pointer_file()
+        try:
+            named = pointer.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeDecodeError):
+            named = ""
+        if os.path.realpath(named or "/") != os.path.realpath(self.path):
+            return (f"{pointer} {f'names {named}' if named else 'does not name an instance'}, not {self.path}. What the operator bot and the agents of this user use is not this instance, "
+                    "so this step cannot be done here.")
+        mine, plain = (self._settings_of(link, plain) for plain in (False, True))
+        different = [key for key in ("repository", "paths.state_dir", "paths.hourly_dir", "paths.watch_dir") if mine.get(key) != plain.get(key)]
+        if different:
+            return (f"This command works with other values than the operator bot would: {', '.join(f'{key} is {mine.get(key)}, there {plain.get(key)}' for key in different)}. "
+                    f"Start it again without {config.STATE_DIR_ENV} and with the folders in the settings.")
+        return ""
+
+    def _settings_of(self, link: Path, plain: bool) -> dict:
+        result = self.tools.run([str(link), "config", "show", "--json"], plain=plain)
+        try:
+            if result.code != 0:
+                raise ValueError
+            return json.loads(result.out)["values"]
+        except (ValueError, KeyError):
+            raise Blocked(f"nhctl config show does not work: {cleaned(result.err or result.out)}") from None
 
     def header(self) -> dict:
         """What a plan is for. It is part of the ID of the plan."""

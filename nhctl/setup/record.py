@@ -44,6 +44,10 @@ class Record:
         """The mark of a thing that setup has started to make, and when."""
         return self._data["making"].get(what)
 
+    def started_by(self, step: str) -> list:
+        """What this step has started to make."""
+        return [what for what, noted in self._data["making"].items() if noted.get("step", what) == step]
+
     def confirmed(self, what: str) -> Optional[Mapping[str, str]]:
         return self._data["confirmed"].get(what)
 

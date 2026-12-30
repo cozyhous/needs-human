@@ -28,7 +28,7 @@ from tests import file_github
 from nhctl import body as nhctl_body
 from nhctl import config, former, registry
 from nhctl.text import LANGUAGES
-from tests.helpers import OWNER, ago, labels_for, make_comment, make_issue
+from tests.helpers import BOT, OWNER, ago, labels_for, make_comment, make_issue
 from tests.helpers import language as tests_language
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -165,6 +165,16 @@ class WatchCase(unittest.TestCase):
     def calls(self) -> list:
         log = self.base / "calls.log"
         return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+    def fake_nhctl(self, out: Path) -> None:
+        """The settings come from the fake response. Everything else comes from the real nhctl, with one file as the server."""
+        config = self._command_file("responses", "nhctl config show --json")
+        (self.bin / "nhctl").write_text(
+            f"""#!/bin/sh
+if [ "$1" = config ]; then exec cat "{config}"; fi
+export NHCTL_NO_UPDATE_CHECK=1
+cd "{ROOT}" && exec "{sys.executable}" -m tests.file_github "{out}/store.json" "{out}/state" "$@"
+""", encoding="utf-8")
 
     def _command_file(self, folder: str, command: str) -> Path:
         # The `tr` of the fake command works on bytes, so names have only ASCII.
@@ -1056,15 +1066,179 @@ impact forwarded 1 "$key" sent >/dev/null
                 self.assertEqual((len(store["comments"]["1"]), store["issues"][0]["state"]), (2, "closed"))
                 self.assertEqual(len((out / "sent").read_text(encoding="utf-8").splitlines()), 1, errors)
 
-    def fake_nhctl(self, out: Path) -> None:
-        """The settings come from the fake response. Everything else comes from the real nhctl, with one file as the server."""
-        config = self._command_file("responses", "nhctl config show --json")
-        (self.bin / "nhctl").write_text(
-            f"""#!/bin/sh
-if [ "$1" = config ]; then exec cat "{config}"; fi
-export NHCTL_NO_UPDATE_CHECK=1
-cd "{ROOT}" && exec "{sys.executable}" -m tests.file_github "{out}/store.json" "{out}/state" "$@"
-""", encoding="utf-8")
+
+class BaselineTest(WatchCase):
+    """`init --list` and `init --expect`, with the real nhctl. Only the answers of GitHub are faked."""
+
+    IMPACT, REQUEST = "nh_decision_impact.py", "nh_request_watch.py"
+    ASKED = "<!-- needs-human:v1 -->\nAgent    app:claude:main\n\n---\n\nQuestion"
+
+    def setUp(self):
+        super().setUp()
+        self.config.update({"operator.agent_id": "global:claude:operator", "owner": OWNER})
+        self.write_config()
+        self.fake_nhctl(self.base)
+        (self.base / "state").mkdir()
+        self.issues, self.comments = [], {}
+
+    def issue(self, number, kind, status, state="open", minutes=600, comments=()):
+        self.issues.append(dataclasses.replace(make_issue(number, labels_for(kind=kind, status=status), state=state, body=self.ASKED), updated_at=ago(minutes=minutes)))
+        self.comments[number] = list(comments)
+        self.save()
+
+    def save(self):
+        file_github.save(self.base / "store.json", self.issues, self.comments)
+
+    def comes_in(self, number, comment):
+        """A new comment, or another version of one. Both change the update time of the issue."""
+        others = [other for other in self.comments[number] if other.id != comment.id]
+        self.comments[number] = sorted([*others, comment], key=lambda other: other.id)
+        self.issues = [dataclasses.replace(issue, updated_at=comment.updated_at or comment.created_at) if issue.number == number else issue for issue in self.issues]
+        self.save()
+
+    def list(self, script):
+        """What the list has. Making it writes nothing."""
+        before = self.files()
+        result = self.run_script(script, "init", "--list")
+        self.assert_code(0, result)
+        self.assertEqual(self.files(), before)
+        return json.loads(result.stdout)
+
+    def files(self):
+        return {str(path.relative_to(self.base)): path.read_bytes() if path.is_file() else None for folder in ("watch", "state") for path in (self.base / folder).rglob("*")}
+
+    def keys(self, found):
+        return {entry["number"]: [comment["key"].split("@")[0] for comment in entry["comments"]] for entry in found["issues"]}
+
+    def expect(self, script, listed, code=0):
+        result = self.run_script(script, "init", "--expect", listed["hash"])
+        self.assert_code(code, result)
+        return result.stderr
+
+    def decisions(self):
+        """Closed: a Decision with two later comments, a Review and a Discussion without a record. Open: one with a decision and one without."""
+        record = "Decision: Option A"
+        self.issue(1, "decision", "decided", "closed", comments=[
+            make_comment(11, OWNER, record, created_at=ago(minutes=900)), make_comment(12, OWNER, "Not in the north", created_at=ago(minutes=700)),
+            make_comment(13, OWNER, "And not in winter", created_at=ago(minutes=600))])
+        answer = "<!-- needs-human:v1 comment -->\nAgent    app:claude:main\nRef      #2 / reply_to: comment {}\n\n---\n\nYes"
+        self.issue(2, "review", "resolved", "closed", comments=[
+            make_comment(21, OWNER, "What about the tests?", created_at=ago(minutes=800)), make_comment(22, OWNER, "And the logs?", created_at=ago(minutes=790)),
+            make_comment(23, BOT, answer.format(22), created_at=ago(minutes=780))])
+        self.issue(3, "discussion", "resolved", "closed")
+        self.issue(4, "decision", "needs-human", comments=[make_comment(41, OWNER, "Hm", created_at=ago(minutes=500))])
+        self.issue(5, "approval", "decided", comments=[make_comment(51, OWNER, record, created_at=ago(minutes=500))])
+        self.issue(6, "review", "open", comments=[make_comment(61, OWNER, "Wait", created_at=ago(minutes=500))])
+
+    def test_decisions_that_would_count_as_handled(self):
+        self.decisions()
+        first = self.list(self.IMPACT)
+        self.assertEqual((first["baseline"], self.keys(first)), ("none", {1: ["12", "13"], 2: ["21"], 3: [], 5: []}))
+        self.assertEqual([entry["record"]["decision"] for entry in first["issues"]], ["Option A", "", "", "Option A"])
+        # Every one of these comments counts, not only the newest one, and also on an issue without a record.
+        for number, comment in ((1, 12), (2, 21)):
+            before = self.list(self.IMPACT)
+            old = next(other for other in self.comments[number] if other.id == comment)
+            self.comes_in(number, dataclasses.replace(old, body="Something else", updated_at=ago(minutes=400 - number)))
+            self.assertNotEqual(self.list(self.IMPACT)["hash"], before["hash"])
+        self.assertIn("The list is another one now", self.expect(self.IMPACT, first, 1))
+        self.assertFalse((self.watch_dir / "decision" / "state.json").exists())
+        self.expect(self.IMPACT, self.list(self.IMPACT))
+        self.assert_code(10, self.run_script(self.IMPACT, "check"))
+        self.assertEqual(self.read("decision/pending.json")["pending"], [])
+        self.assertEqual(self.list(self.IMPACT)["baseline"], "fine")
+        self.assertIn("There is a baseline already", self.expect(self.IMPACT, first, 1))
+        # What is new since the list comes out, and nothing else.
+        self.comes_in(1, make_comment(14, OWNER, "Stop", created_at=ago(minutes=60)))
+        self.comes_in(4, make_comment(42, OWNER, "Decision: Option B", created_at=ago(minutes=50)))
+        self.issues = [dataclasses.replace(issue, state="closed", labels=labels_for(kind="decision", status="decided")) if issue.number == 4 else issue for issue in self.issues]
+        self.save()
+        self.assert_code(0, self.run_script(self.IMPACT, "check"))
+        found = {item["number"]: item for item in self.read("decision/pending.json")["pending"]}
+        self.assertEqual(sorted(found), [1, 4])
+        self.assertEqual([comment["comment_id"] for comment in found[1]["later_comments"]], [14])
+        self.assertEqual((found[1]["forward_to"], found[4]["forward_to"]), ("", "app:claude:main"))
+
+    def test_decision_that_is_recorded_while_the_list_is_made(self):
+        """Its time is before the baseline. It is not on the list, so it does not count as handled."""
+        self.issue(1, "decision", "decided", "closed", comments=[make_comment(11, OWNER, "Decision: Option A", created_at=ago(minutes=900))])
+        self.issue(2, "decision", "needs-human")
+        self.expect(self.IMPACT, self.list(self.IMPACT))
+        self.comes_in(2, make_comment(21, OWNER, "Decision: Option B", created_at=ago(minutes=30)))
+        self.issues = [dataclasses.replace(issue, state="closed", labels=labels_for(kind="decision", status="decided")) if issue.number == 2 else issue for issue in self.issues]
+        self.save()
+        self.assert_code(0, self.run_script(self.IMPACT, "check"))
+        self.assertEqual([(item["number"], item["forward_to"]) for item in self.read("decision/pending.json")["pending"]], [(2, "app:claude:main")])
+
+    def requests(self):
+        route = "<!-- needs-human:v1 request-route -->\nAgent    global:claude:operator\nTo       app:claude:main"
+        self.issue(1, "request", "draft")
+        self.issue(2, "request", "ready", comments=[make_comment(21, BOT, route, created_at=ago(minutes=300))])
+        self.issue(3, "request", "in-progress", minutes=60 * 24 * 9)
+        self.issue(4, "request", "resolved", "closed", comments=[make_comment(41, OWNER, "Not yet done", created_at=ago(minutes=300))])
+        self.issue(5, "request", "resolved", "closed")
+        self.issue(6, "decision", "needs-human")
+
+    def test_requests_that_would_count_as_handled(self):
+        self.requests()
+        first = self.list(self.REQUEST)
+        self.assertEqual((first["baseline"], self.keys(first)), ("none", {1: [], 2: [], 3: [], 4: ["41"]}))
+        # Results that nobody took stay. The baseline makes none of its own.
+        self.write("request/changes.json", {"changes": [{"number": 77}], "errors": []})
+        self.expect(self.REQUEST, first)
+        self.assert_code(10, self.run_script(self.REQUEST, "check"))
+        self.assertEqual([[change["number"] for change in found["changes"]] for found in self.take(self.REQUEST)], [[77]])
+        self.issues = [dataclasses.replace(issue, labels=labels_for(kind="request", status="in-progress"), updated_at=ago(minutes=5)) if issue.number == 2 else issue for issue in self.issues]
+        self.save()
+        self.assert_code(0, self.run_script(self.REQUEST, "check"))
+        self.assertEqual([[(change["number"], change["kind"]) for change in found["changes"]] for found in self.take(self.REQUEST)], [[(2, "changed")]])
+        self.assertIn("There is a baseline already", self.expect(self.REQUEST, first, 1))
+
+    def test_attached_numbers_stay(self):
+        self.requests()
+        self.assert_code(0, self.run_script(self.REQUEST, "link", "2", "31"))
+        self.expect(self.REQUEST, self.list(self.REQUEST))
+        self.assertEqual(self.run_script(self.REQUEST, "item", "2").stdout, "31\n")
+
+    def test_damaged_state(self):
+        self.decisions()
+        self.requests()
+        for script, name in ((self.IMPACT, "decision"), (self.REQUEST, "request")):
+            for content in ("{", "[]", '{"acked": 1, "snapshot": 2}'):
+                with self.subTest(name=name, content=content):
+                    path = self.watch_dir / name / "state.json"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.unlink(missing_ok=True)
+                    missing = self.list(script)
+                    path.write_text(content, encoding="utf-8")
+                    found = self.list(script)
+                    self.assertEqual((missing["baseline"], found["baseline"]), ("none", "damaged"))
+                    self.assertIn("The list is another one now", self.expect(script, missing, 1))
+                    self.assertEqual(path.read_text(encoding="utf-8"), content)
+                    self.expect(script, found)
+                    self.assertEqual(self.list(script)["baseline"], "fine")
+                    copies = list(path.parent.glob("state.json.damaged-*"))
+                    self.assertEqual([copy.read_text(encoding="utf-8") for copy in copies], [content])
+                    copies[0].unlink()
+
+    def test_folder_of_another_repository(self):
+        self.write("repository.txt", "")
+        (self.watch_dir / "repository.txt").write_text("alice/other\n", encoding="utf-8")
+        for script in (self.IMPACT, self.REQUEST):
+            for args in (("--list",), ("--expect", "x")):
+                result = self.run_script(script, "init", *args)
+                self.assert_code(1, result)
+                self.assertIn("is the watch folder of alice/other", result.stderr)
+
+    def test_no_list_when_something_cannot_be_read(self):
+        self.decisions()
+        store = json.loads((self.base / "store.json").read_text(encoding="utf-8"))
+        store["comments"]["2"][0].pop("author")
+        (self.base / "store.json").write_text(json.dumps(store), encoding="utf-8")
+        result = self.run_script(self.IMPACT, "init", "--list")
+        self.assert_code(1, result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("there is no list", result.stderr)
 
 
 class QuestionWatchTest(WatchCase):

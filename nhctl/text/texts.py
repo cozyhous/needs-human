@@ -68,6 +68,9 @@ class Texts:
     decision_requested_mention: str
     decision_requested: str
     review_requested: str
+    # {mark}. The issue of the final check of an installation.
+    trial_title: str
+    trial_body: str
 
     # -- Comments of board sync
     # The form of a decision record in the two requests below: one line for each item, with examples in "<>"

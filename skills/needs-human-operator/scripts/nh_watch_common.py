@@ -27,9 +27,11 @@ Exit codes of a check: 0 wakes the operator bot, 10 means nothing to do. With an
 It runs with the Python of macOS, `/usr/bin/python3 -I` (3.9): standard library only, no syntax from 3.10 or later.
 """
 
+import concurrent.futures
 import contextlib
 import datetime as dt
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -52,6 +54,8 @@ TAKEN = "taken"
 TAKEN_KEEP = 50
 # After this many failed reads in a row the operator bot is woken. One or two network errors do not wake it.
 ERROR_WAKE_RUNS = 3
+# How many issues `init --list` reads at the same time.
+READERS = 6
 # How long to wait (seconds) while another run writes the state.
 LOCK_WAIT_SECONDS = 60
 NHCTL_TIMEOUT_SECONDS = 60
@@ -143,13 +147,14 @@ class Watch:
     def nhctl(self, *args: str, timeout: float = NHCTL_TIMEOUT_SECONDS) -> str:
         """Calls nhctl with the ID of the operator bot. OSError when it fails, subprocess.TimeoutExpired after timeout seconds.
 
-        The working folder is outside the workspaces of the Registry, so that nhctl goes by --agent only.
+        The working folder is outside the workspaces of the Registry, so that nhctl goes by --agent only. It is one that is always there, so
+        that a command that only looks makes no state folder.
         """
         result = subprocess.run(
             [nhctl_path(), "--agent", self.setting("operator.agent_id"), *args],
             capture_output=True, text=True, timeout=timeout,
             # Even if the pointer file changes meanwhile, only the repository that owns the state folder is read.
-            env=dict(os.environ, NHCTL_NO_UPDATE_CHECK="1", NHCTL_INSTANCE_DIR=self.setting("paths.instance_dir")), cwd=str(self.folder),
+            env=dict(os.environ, NHCTL_NO_UPDATE_CHECK="1", NHCTL_INSTANCE_DIR=self.setting("paths.instance_dir")), cwd="/",
         )
         if result.returncode != 0:
             raise OSError((result.stderr or result.stdout).strip()[:300])
@@ -164,6 +169,24 @@ class Watch:
             return default
         except (OSError, ValueError) as exc:
             raise WatchError(f"Could not read the state file. It was left as it is, and the run stopped. Check its permissions and content: {path} ({exc})") from None
+
+    def peek(self, name: str) -> tuple:
+        """(content of a state file, whether it could be parsed), without making a folder. The content is None when there is no such file."""
+        folder, repository = absolute_folder(self.setting("paths.watch_dir")), self.setting("repository")
+        path = folder / self.name / name
+        try:
+            owner = folder_owner(folder)
+            if owner is not None:
+                _check_owner(folder, owner, repository)
+            text = path.read_bytes()
+        except FileNotFoundError:
+            return None, True
+        except (OSError, UnicodeDecodeError) as exc:
+            raise WatchError(f"Could not read the state file: {path} ({exc})") from None
+        try:
+            return json.loads(text.decode("utf-8")), True
+        except ValueError:
+            return None, False
 
     def save(self, name: str, data: Any) -> None:
         save_json(self.folder / name, data)
@@ -230,6 +253,60 @@ class Watch:
         (self.folder / name).replace(untaken / f"{_file_stamp()}.json")
 
 
+class Baseline:
+    """`init --list` and `init --expect <hash>` of a watch, for an installation that must not lose what is waiting.
+
+    A baseline counts everything before it as handled. --list shows all of that and writes nothing, not even a folder. --expect makes the
+    baseline only while the list still is the one with this hash, and counts nothing as handled that is not on it. It writes the state in one
+    go, and leaves results alone that nobody took yet.
+    """
+
+    def __init__(self, watch: Watch, file: str, fields: tuple, collect: Callable[[], list], make: Callable[[dict, list, dt.datetime], dict]):
+        self._watch = watch
+        self._file = file
+        # The fields that hold an object. The first one is there as soon as there is a baseline.
+        self._fields = fields
+        # Everything that would count as handled. Any read that fails has to raise.
+        self._collect = collect
+        # The new state from the old one, the list and the time before it was read.
+        self._make = make
+
+    def show(self) -> None:
+        found, _state = self._look()
+        issues = [] if found == "fine" else self._read()
+        print(json.dumps({"baseline": found, "hash": _hash(found, issues), "issues": issues}, ensure_ascii=False, indent=1))
+
+    def make(self, expected: str) -> None:
+        with self._watch.locked():
+            found, state = self._look()
+            if found == "fine":
+                raise WatchError("There is a baseline already. Nothing was changed.")
+            now = utc_now()
+            issues = self._read()
+            if _hash(found, issues) != expected:
+                raise WatchError("The list is another one now. Nothing was changed. Look at it again with init --list.")
+            if found == "damaged":
+                path = self._watch.folder / self._file
+                shutil.copy2(path, path.with_name(f"{path.name}.damaged-{_file_stamp()}"))
+            self._watch.save(self._file, self._make(state, issues, now))
+        print(f"Baseline: {len(issues)} issue(s)")
+
+    def _look(self) -> tuple:
+        """("fine", "none" or "damaged", the state that is there)."""
+        state, parsed = self._watch.peek(self._file)
+        if parsed and state is None:
+            return "none", {}
+        if not isinstance(state, dict) or not all(isinstance(state.get(name, {}), dict) for name in self._fields):
+            return "damaged", {}
+        return ("fine" if self._fields[0] in state else "none"), state
+
+    def _read(self) -> list:
+        try:
+            return self._collect()
+        except READ_ERRORS as exc:
+            raise WatchError(f"Could not read everything, so there is no list. Nothing was changed: {exc}") from None
+
+
 def former_variable() -> Optional[str]:
     """Why the run has to stop because of an environment variable by a former name, or None."""
     return _FORMER["problem"](scripts=True)
@@ -289,8 +366,7 @@ def claim_folder(folder: Path, repository: str) -> Path:
         owner = folder_owner(folder)
     except (OSError, UnicodeDecodeError) as exc:
         raise WatchError(f"Could not write to the watch folder: {folder} ({exc})") from None
-    if (owner or "").lower() != repository.lower():
-        raise WatchError(f"{folder} is the watch folder of {owner or 'an unknown repository'}, so it is not used for {repository}. Set paths.watch_dir to another folder.")
+    _check_owner(folder, owner or "", repository)
     return folder
 
 
@@ -320,6 +396,21 @@ def comment_id(value: Any) -> Optional[int]:
     return int(text) if text.isascii() and text.isdigit() else None
 
 
+def unanswered(comments: list, owner: str) -> list:
+    """The comments of the owner that no later comment of nhctl answers (the same rule as in nhctl/relay.py). For comments of `issue show --json`."""
+    replies = {}
+    for comment in comments:
+        if comment.get("reply_to"):
+            replies.setdefault(str(comment["reply_to"]), []).append(comment["created_at"])
+    return [comment for comment in comments if comment["author"] == owner
+            and not any(at > comment["updated_at"] for at in replies.get(str(comment["id"]), []))]
+
+
+def in_parallel(read: Callable[[Any], Any], items: list) -> list:
+    with concurrent.futures.ThreadPoolExecutor(READERS) as pool:
+        return list(pool.map(read, items))
+
+
 def run_main(main: Callable[[list], int]) -> None:
     """Runs the command and ends with its exit code. A known failure leaves one line with the reason."""
     try:
@@ -327,6 +418,15 @@ def run_main(main: Callable[[list], int]) -> None:
     except WatchError as exc:
         sys.stderr.write(f"{exc}\n")
         sys.exit(FAILED)
+
+
+def _hash(found: str, issues: list) -> str:
+    return hashlib.sha256(json.dumps([found, issues], sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _check_owner(folder: Path, owner: str, repository: str) -> None:
+    if owner.lower() != repository.lower():
+        raise WatchError(f"{folder} is the watch folder of {owner or 'an unknown repository'}, so it is not used for {repository}. Set paths.watch_dir to another folder.")
 
 
 def _file_stamp() -> str:

@@ -7,6 +7,7 @@ agent are its former IDs: --agent and --to accept them and use the agent with it
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass
@@ -28,6 +29,9 @@ NEW_ISSUES = ("report", "pr")
 # What counts as a fix in an upstream repository. pin_changed: the pinned revision on the default branch has changed.
 FIXED_WHEN = ("pr_merged", "issue_completed", "release", "pin_changed")
 DEFAULT_FIXED_WHEN = ("pr_merged", "issue_completed")
+
+# The slots of the templates that are filled from the Registry.
+REGISTRY_SLOTS = ("PROJECT_OPTIONS", "TOOL_PROJECT")
 
 _REPOSITORY_RE = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 # The login of a person. Bots are not accepted: gh shows a bot as app/<name>, which never matches <name>[bot].
@@ -153,6 +157,15 @@ class Registry:
             names = ", ".join(project.key for project in found) or "none"
             raise NhctlError(f"registry/projects.yaml: exactly one project must have the operator bot ({operator}) as its coordinator (now: {names})")
         return found[0]
+
+    def template_values(self, slots: Iterable[str], operator_id: str) -> dict:
+        """The values for those {{NAME}} slots of a template that come from the Registry."""
+        slots, values = set(slots), {}
+        if "PROJECT_OPTIONS" in slots:
+            values["PROJECT_OPTIONS"] = json.dumps([project.board_option for project in self.projects], ensure_ascii=False)
+        if "TOOL_PROJECT" in slots:
+            values["TOOL_PROJECT"] = self.tool_project(operator_id).key
+        return values
 
     def project_by_option(self, option: Optional[str]) -> Optional[Project]:
         for project in self._projects.values():

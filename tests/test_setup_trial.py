@@ -1,0 +1,622 @@
+"""`nhctl setup`: the final check, and whether the last scheduled check has read everything."""
+
+import json
+import re
+import unittest
+from unittest import mock
+
+import tests  # noqa: F401 - prepares the test environment before nhctl is imported
+from nhctl.setup.base import Result
+
+from tests.helpers import labels_for, make_issue
+from tests.setup_world import Killed, SetupCase
+from tests.test_setup import Interruption
+
+HOURLY, AGENT_WAIT, WEBHOOK = "hourly", "waiting", "webhook"
+STAGES = ("webhook", "decision", "question", "answer", "record", "call", "delivery", "others", "schedule")
+
+
+class TrialCase(SetupCase):
+    """An installation that only lacks its final check, with the session of the agent."""
+
+    def setUp(self):
+        super().setUp()
+        self.install_until("automations")
+        self.terminal = self.world.add_terminal(self.project_folder)
+        self.world.journal.clear()
+
+    # The way, one part after the other.
+
+    def go(self, *options):
+        """Plans and applies what the agent can do now. (exit code, output)"""
+        return self.apply("trial", *options)
+
+    def asked(self):
+        """The owner has the question."""
+        self.go()
+        self.world.redeliver()
+        self.go()
+
+    def recorded(self):
+        self.asked()
+        self.answer = self.world.owner_says()
+        self.world.bot_records(self.answer)
+
+    def delivered(self):
+        self.recorded()
+        self.confirm(self.world.runs[0]["id"])
+
+    def others_on(self):
+        self.delivered()
+        self.go()
+
+    def confirm(self, run, says=None):
+        code, out, err = self.nhctl("setup", "confirm", "delivery", *(("--run", run) if run else ()), "--yes")
+        self.assertEqual(code, 0 if says is None else 1, out + err)
+        self.assertRegex(err, says or "^$")
+
+    # What it says.
+
+    def assert_at(self, stage, state, says="^"):
+        """The trial stands at this stage, and all before are done."""
+        report = self.report("trial")
+        facts = [fact for fact in report["facts"] if re.match(r"\d ", fact)]
+        self.assertEqual((report["state"], len(facts), facts[-1].split()[1].rstrip(":")), (state, STAGES.index(stage) + 1, stage), report)
+        self.assertRegex(" ".join([facts[-1], *report["person"]]), says)
+        return report
+
+    def refused(self, *options, says):
+        self.assert_refused("trial", *options, says=says)
+
+    def on(self):
+        return {name: self.world.automation(name)["enabled"] for name in (WEBHOOK, HOURLY, AGENT_WAIT)}
+
+    def notes(self):
+        return self.world.settings_of("folders")()[0] / "setup" / "trial.json"
+
+
+class StartTest(TrialCase):
+    def test_steps_that_are_not_done(self):
+        self.world.connected = None
+        self.world.automation(WEBHOOK)["prompt"] = "x"
+        self.refused(says="not done yet: webhook. First: nhctl setup status webhook")
+
+    def test_session_of_the_agent(self):
+        self.world.terminals.clear()
+        self.refused(says=r'No terminal in Orca has the title "app-main" in \S+/work/app \(app:claude:main\)')
+        self.world.add_terminal(self.world.home)
+        self.refused(says="No terminal in Orca")
+        for title in ("app-main", "* app-main"):
+            self.world.add_terminal(self.project_folder, title)
+        self.refused(says="More than one terminal")
+        self.world.terminals.pop()
+        self.assertEqual(self.go()[0], 1)
+        self.assert_at("webhook", "for a person")
+
+    def test_two_agents(self):
+        other = self.world.home / "work" / "shop"
+        other.mkdir()
+        self.done("project", "--key", "shop", "--name", "Shop", "--folder", other, "--orca-repo", "shop", "--terminal-title", "shop-main")
+        for step in ("labels", "board", "forms", "rules", "webhook", "automations"):
+            if self.plan(step)[0]:
+                self.done(step)
+        self.refused("--agent", "shop:claude:main", says='No terminal in Orca has the title "shop-main"')
+        self.world.add_terminal(other, "shop-main")
+        self.refused(says="More than one agent has a session: app:claude:main, shop:claude:main. Choose the one for the trial")
+        self.refused("--agent", "global:claude:operator", says="has no such agent in a project other than needs-human")
+        self.go("--agent", "shop:claude:main")
+        self.world.redeliver()
+        self.go()
+        self.assertIn("project:shop", self.world.issues[1].labels)
+
+    def test_other_automation_that_is_on(self):
+        hourly = self.world.automation(HOURLY)
+        hourly["enabled"] = True
+        self.refused(says=f'the webhook does alone, but these automations are on: "{hourly["name"]}" \\({hourly["id"]}\\)')
+        hourly["enabled"] = False
+        self.assert_stops("trial", says="these automations are on", change=lambda: hourly.update(enabled=True))
+        self.assertFalse(self.notes().exists())
+
+    def test_webhook_that_is_on_already(self):
+        self.world.automation(WEBHOOK)["enabled"] = True
+        self.go()
+        self.assert_at("webhook", "for a person", "click Redeliver")
+        self.assertEqual(self.go("--cancel")[0], 0)
+        self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: False, AGENT_WAIT: False}, "it was on before")
+
+    def test_nothing_to_confirm_or_cancel(self):
+        self.confirm("run_1", says="There is no open trial")
+        known, out = self.plan("trial", "--cancel")
+        self.assertIsNone(known)
+        self.assertIn("nothing to put back", out)
+
+
+class PingTest(TrialCase):
+    """Stage 1: only a ping that was sent again after the start, and that was taken, counts."""
+
+    def test_pings_that_do_not_count(self):
+        self.world.redeliver()
+        self.go()
+        self.assert_at("webhook", "for a person", "No ping was sent again yet.*https://github.com/settings/apps/alice-needs-human/advanced, Recent Deliveries.*click Redeliver.*--no-ping")
+        self.world.call("issues")
+        self.world.call("ping")
+        self.assert_at("webhook", "for a person", "No ping was sent again yet")
+        self.world.call("ping", redelivery=True, status_code=500)
+        self.assert_at("webhook", "for a person", "got the answer 500 Compare the address.*Only you look at it: it is a secret")
+        self.world.redeliver()
+        self.assert_at("decision", "to do")
+
+    def test_without_a_ping(self):
+        self.go()
+        self.world.calls.clear()
+        self.go("--no-ping")
+        self.go()
+        self.assert_at("answer", "for a person")
+        self.world.bot_records(self.world.owner_says())
+        self.assert_at("delivery", "for a person")
+
+    def test_address_that_is_wrong(self):
+        self.world.connected = "hook_other"
+        self.go()
+        self.go("--no-ping")
+        self.go()
+        answer = self.world.owner_says()
+        self.assert_at("record", "waiting", r"waiting for the operator bot since .* Its runs: orca automations runs --id auto_")
+        # Somebody has the bot record it by hand.
+        self.world.bot_records(answer)
+        self.assert_at("call", "for a person", "the call for the answer got 404. The record then came by another way than the webhook.*paste it again, save, and edit the answer")
+        self.confirm("run_1", says="has not come to the delivery yet. 6 call")
+        self.world.connected = self.world.automation(WEBHOOK)["on"][0]["id"]
+        # A call for something else does not prove it.
+        self.world.call("issue_comment")
+        self.assert_at("call", "for a person")
+        self.world.owner_edits(answer, "B instead")
+        self.assert_at("record", "waiting", "not about the last words of the owner")
+        self.world.bot_records(answer, decision="B")
+        self.assert_at("delivery", "for a person")
+
+    def test_call_that_is_sent_again(self):
+        self.asked()
+        good, self.world.connected = self.world.connected, "hook_other"
+        answer = self.world.owner_says()
+        self.world.bot_records(answer)
+        self.assert_at("call", "for a person")
+        self.world.connected = good
+        self.world.redeliver("issue_comment")
+        self.world.run_of(WEBHOOK, "event")
+        self.assert_at("delivery", "for a person")
+
+    def test_calls_of_another_repository(self):
+        self.asked()
+        self.world.connected = None
+        answer = self.world.owner_says()
+        self.world.calls.clear()
+        self.world.connected = self.world.automation(WEBHOOK)["on"][0]["id"]
+        self.world.call("issue_comment", repository_id=77)
+        self.world.bot_records(answer)
+        self.assert_at("call", "for a person", "GitHub lists no call for the answer")
+
+
+class DecisionTest(TrialCase):
+    """Stages 2 to 5."""
+
+    def test_the_issue(self):
+        self.asked()
+        self.assert_at("answer", "for a person", r"The owner \(alice\) answers with a comment on https://github.com/alice/inbox/issues/1, in plain words")
+        issue, = self.world.issues.values()
+        self.assertEqual({label for label in issue.labels}, {"type:decision", "status:needs-human", "project:app", "priority:P3"})
+        self.assertEqual([re.findall(r"decision-request|owner-mention", comment.body) for comment in self.world.comments[1]], [["decision-request", "owner-mention"]])
+        self.assertIn(json.loads(self.notes().read_text(encoding="utf-8"))["mark"], issue.title)
+
+    def test_issue_with_the_mark_by_somebody_else(self):
+        self.go()
+        self.world.redeliver()
+        mark = json.loads(self.notes().read_text(encoding="utf-8"))["mark"]
+        real = self.world.count
+
+        def count(what, do, lost, in_doubt=True):
+            if what == "issue create":
+                self.world.issues[7] = make_issue(7, labels_for(), title=mark, author="mallory")
+                raise Killed(what)
+            return real(what, do, lost, in_doubt)
+
+        self.world.count = count
+        with self.assertRaises(Killed):
+            self.go()
+        self.world.count = real
+        self.refused(says="#7 has the mark of the trial, but it is not the Decision that the App has filed for app:claude:main. To stop here")
+
+    def test_two_issues_with_the_mark(self):
+        self.go()
+        self.world.redeliver()
+        self.world.stop = (self.world.writes + 4, "before")
+        with self.assertRaises(Killed):
+            self.go()
+        self.world.stop = None
+        self.assertEqual(len(self.world.issues), 1, "the issue is there, and its number is not noted")
+        second = json.loads(json.dumps({"title": self.world.issues[1].title}))
+        self.world.issues[2] = make_issue(2, self.world.issues[1].labels, title=second["title"], author=self.world.issues[1].author, body=self.world.issues[1].body)
+        self.refused(says="more than one issue with the mark needs-human-setup-.*: #2, #1. To stop here")
+        self.world.issues.pop(2)
+        self.go()
+        self.assert_at("answer", "for a person")
+        self.assertEqual(len(self.world.issues), 1)
+
+    def test_answer_before_the_question(self):
+        self.go()
+        self.world.redeliver()
+        known, _out = self.plan("trial")
+        real = self.world.run_nhctl
+
+        def run(args, *more, **others):
+            if args[2:4] == ["decision", "request"]:
+                self.answer = self.world.owner_says("A")
+                return Result(1, "", "nhctl: no answer")
+            return real(args, *more, **others)
+
+        self.world.run_nhctl = run
+        code, _out, err = self.nhctl("setup", "apply", "trial", "--yes", "--plan", known)
+        self.assertEqual(code, 1)
+        self.assertIn("nhctl decision request failed", err)
+        self.world.run_nhctl = real
+        self.assert_at("record", "waiting")
+        self.assertEqual(len(self.world.comments[1]), 1, "nothing is asked again")
+
+    def test_closed_before_the_question(self):
+        self.go()
+        self.world.redeliver()
+        real = self.world.run_nhctl
+        self.world.run_nhctl = lambda args, *more, **others: Result(1, "", "no") if args[2:4] == ["decision", "request"] else real(args, *more, **others)
+        self.go()
+        self.world.run_nhctl = real
+        self.assert_at("question", "to do")
+        self.world.issues[1].state = "closed"
+        self.assert_at("question", "blocked", "closed before the owner was asked")
+
+    def test_answer_in_the_form_of_a_record(self):
+        self.asked()
+        self.world.owner_says("Decision: A")
+        self.assert_at("record", "for a person", 'one more comment on https://github.com/alice/inbox/issues/1 in plain words, for example "B instead"')
+        again = self.world.owner_says("B instead")
+        self.world.bot_records(again, decision="B")
+        self.assert_at("delivery", "for a person")
+
+    def test_answer_that_another_agent_records(self):
+        self.asked()
+        answer = self.world.owner_says()
+        done = self.world.run_nhctl(["--agent", "app:claude:main", "decision", "relay", "1", "--comment", str(answer.id), "--at", answer.updated_at, "--decision", "A", "--action", "go on"])
+        self.assertEqual(done.code, 0, done.err)
+        self.assert_at("record", "blocked", "app:claude:main has recorded the answer, not the operator bot global:claude:operator")
+
+    def test_later_words_of_the_owner(self):
+        self.recorded()
+        self.world.owner_says("Wait, B")
+        self.assert_at("record", "waiting", "is not about the last words of the owner")
+
+    def test_run_that_failed(self):
+        self.asked()
+        self.world.comment(1, "alice", "A, please")
+        failed = self.world.run_of(WEBHOOK, "event", "dispatch_failed")
+        self.assert_at("record", "waiting", f"The run {failed['id']} of the webhook automation ended with dispatch_failed: look at it in Orca")
+
+
+class DeliveryTest(TrialCase):
+    """Stage 7: a person has seen the answer, and says which run has sent it."""
+
+    def test_runs_that_come_into_question(self):
+        before = self.world.run_of(WEBHOOK, "event")
+        self.world.later(minutes=10)
+        self.recorded()
+        good = self.world.runs[0]
+        going, by_hand = self.world.run_of(WEBHOOK, "event", "running"), self.world.run_of(WEBHOOK, "manual")
+        self.assert_at("delivery", "for a person", f"Runs that come into question: {good['id']} \\(began .*open the session \"✳ app-main\" \\(app:claude:main\\).*inbox#1")
+        self.confirm(None, says=f"--run <ID>. These come into question: {good['id']}$")
+        for run in (before, going, by_hand):
+            self.confirm(run["id"], says=f"The run {run['id']} does not come into question.*These are: {good['id']}$")
+        self.confirm(good["id"])
+        self.assert_at("others", "to do")
+
+    def test_run_that_is_still_going_on(self):
+        self.recorded()
+        self.world.runs[0]["status"] = "running"
+        self.assert_at("delivery", "waiting", "one is still going on")
+
+    def test_answer_that_is_edited_afterwards(self):
+        self.delivered()
+        self.assert_at("others", "to do")
+        self.world.owner_edits(self.answer, "No, B")
+        self.assert_at("record", "waiting")
+        self.world.bot_records(self.answer, decision="B")
+        self.assert_at("delivery", "for a person", "the answer is another one since it was confirmed")
+        self.confirm(self.world.runs[0]["id"])
+        self.assert_at("others", "to do")
+
+    def test_calls_that_github_has_forgotten(self):
+        self.delivered()
+        self.world.calls.clear()
+        self.assert_at("others", "to do")
+
+
+class ScheduleTest(TrialCase):
+    """Stages 8 and 9."""
+
+    def setUp(self):
+        super().setUp()
+        self.others_on()
+
+    def end(self):
+        self.done("trial")
+        self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: True, AGENT_WAIT: True})
+
+    def test_somebody_turns_one_off(self):
+        self.world.automation(HOURLY)["enabled"] = False
+        self.assert_at("others", "blocked", "was turned off again")
+        self.world.automation(HOURLY)["enabled"] = True
+        self.world.automation(WEBHOOK)["enabled"] = False
+        self.assert_at("webhook", "blocked", "is not as the trial left it")
+        self.world.automation(WEBHOOK)["enabled"] = True
+        self.world.automations.remove(self.world.automation(AGENT_WAIT))
+        self.assert_at("others", "blocked", "agent-wait is not in Orca any more")
+
+    def test_runs_that_do_not_count(self):
+        self.assert_at("schedule", "waiting", "waiting for the first scheduled run")
+        for name in (HOURLY, AGENT_WAIT):
+            self.world.scheduled_run(name)
+            self.world.runs[0]["trigger"] = "manual"
+        self.assert_at("schedule", "waiting")
+        self.world.run_of(AGENT_WAIT, "scheduled", "dispatch_failed")
+        self.assert_at("schedule", "blocked", "ended with dispatch_failed. Look at it in Orca")
+        self.world.scheduled_run(AGENT_WAIT, status="skipped_precheck")
+        self.assert_at("schedule", "waiting", "needs-human hourly sync")
+        self.world.scheduled_run(HOURLY, status="skipped_precheck")
+        self.end()
+
+    def test_part_that_fails_beside_good_files(self):
+        self.world.scheduled_run(HOURLY)
+        self.world.scheduled_run(AGENT_WAIT)
+        _state, hourly, watch = self.world.settings_of("folders")()
+        old = {path: path.read_bytes() for path in (watch / "last-run-question.json", watch / "decision" / "pending.json")}
+        self.world.later(minutes=60)
+        self.world.scheduled_run(HOURLY)
+        for path, content in old.items():
+            good = path.read_bytes()
+            path.write_bytes(content)
+            self.assert_at("schedule", "blocked", f"the last run has not read everything: {path} is from .*, before the run that counts")
+            path.write_bytes(good)
+        for path in (watch / "decision" / "error.txt", watch / "precheck" / "hourly" / "error.txt", hourly / "config.err"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x", encoding="utf-8")
+            self.assert_at("schedule", "blocked", f"{path} is there")
+            path.unlink()
+        self.end()
+
+
+class PassedTest(TrialCase):
+    def test_passed_stays_passed(self):
+        self.pass_rest()
+        for name in (None, HOURLY, WEBHOOK):
+            if name:
+                self.world.automation(name)["enabled"] = False
+            before = self.snapshot()
+            for _ in range(2):
+                report = self.report("trial")
+                self.assertEqual(report["state"], "done")
+                self.assertIn(f"\"{self.world.automation(HOURLY)['name']}\" is {'off' if name else 'on'}", report["facts"])
+            for step in ("trial", "automations", "webhook"):
+                self.assertIsNone(self.plan(step)[0])
+            self.assertEqual(self.snapshot(), before)
+        self.world.automations.remove(self.world.automation(AGENT_WAIT))
+        self.assertIn('"needs-human waiting sessions" is gone', self.report("trial")["facts"])
+
+    def pass_rest(self):
+        self.others_on()
+        for name in (HOURLY, AGENT_WAIT):
+            self.world.scheduled_run(name)
+        self.done("trial")
+
+    def test_another_one(self):
+        self.pass_rest()
+        self.refused("--new", says="but these automations are on: ")
+        for name in (HOURLY, AGENT_WAIT):
+            self.world.automation(name)["enabled"] = False
+        self.go("--new")
+        self.assert_at("webhook", "for a person")
+        self.refused("--new", says="is not over. Go on with it")
+        self.world.redeliver()
+        self.go()
+        self.assertEqual(len(self.world.issues), 2)
+        self.assertEqual(self.go("--cancel")[0], 0)
+        self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: False, AGENT_WAIT: False}, "as before the second trial")
+
+
+class CancelTest(TrialCase):
+    def cancel(self, says="^"):
+        code, out = self.go("--cancel")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, says)
+        self.assertEqual(json.loads(self.notes().read_text(encoding="utf-8"))["state"], "cancelled")
+
+    def test_at_every_stage(self):
+        """Also without a login of gh and without GitHub."""
+        for way in (self.go, self.asked, self.recorded, self.delivered, self.others_on):
+            with self.subTest(way=way.__name__):
+                self.setUp()
+                # One of another instance, with the same name and other IDs.
+                other = json.loads(json.dumps(self.world.automation(WEBHOOK)))
+                other.update(id="auto_other", enabled=True, bot={**other["bot"], "botId": "bot_other"})
+                getattr(self, way.__name__)()
+                self.world.automations.append(other)
+                self.world.reachable, self.world.login = False, "example-org"
+                self.cancel()
+                self.assertEqual([item["enabled"] for item in self.world.automations], [False, False, False, True])
+                self.world.automations.remove(other)
+                self.world.reachable, self.world.login = True, "alice"
+                self.assertIn("the last one was cancelled at", self.report("trial")["facts"][0])
+                self.assertIsNone(self.plan("trial", "--cancel")[0])
+
+    def test_automation_that_somebody_changed(self):
+        self.others_on()
+        changed, gone = self.world.automation(HOURLY), self.world.automation(AGENT_WAIT)
+        changed["prompt"] = "mine"
+        self.world.automations.remove(gone)
+        self.cancel(says=f"was changed since the trial has turned it on, so it is left alone, and it is ON. The owner decides: orca automations edit {changed['id']} --disabled")
+        self.assertEqual((changed["enabled"], self.world.automation(WEBHOOK)["enabled"]), (True, False))
+
+    def test_change_after_the_plan(self):
+        self.go()
+        found = self.world.automation(WEBHOOK)
+        known, _out = self.plan("trial", "--cancel")
+        self.world.meanwhile.append(("--disabled", lambda: None))
+        found["name"] = "mine"
+        code, _out, err = self.nhctl("setup", "apply", "trial", "--cancel", "--yes", "--plan", known)
+        self.assertEqual((code, found["enabled"]), (1, True), err)
+
+    def test_orca_that_does_not_run(self):
+        self.go()
+        self.world.running = False
+        known, out = self.plan("trial", "--cancel")
+        self.assertIsNone(known)
+        self.assertRegex(out, r"(?m)^trial\tunknown")
+        self.world.running = True
+        self.cancel()
+
+    def test_notes_that_are_damaged(self):
+        self.go()
+        self.notes().write_text("{", encoding="utf-8")
+        for options in ((), ("--cancel",), ("--new",)):
+            self.refused(*options, says=r"The notes of the trial cannot be read: \S+/setup/trial.json. They say which automations it has turned on")
+
+    def test_new_one_right_after_the_start(self):
+        """What --cancel puts back is the state before the first trial."""
+        self.go()
+        self.refused("--new", says="is not over. Go on with it .*, or cancel it first")
+        self.cancel()
+        self.assertEqual(self.on(), {WEBHOOK: False, HOURLY: False, AGENT_WAIT: False})
+        self.go()
+        self.assert_at("webhook", "for a person")
+
+
+class HealthTest(TrialCase):
+    """`nhctl setup health`"""
+
+    def health(self, *args):
+        code, out, err = self.nhctl("setup", "health", *args)
+        self.assertEqual(err, "")
+        return code, out
+
+    def test_every_part(self):
+        self.assertRegex(self.health()[1], r"(?s)operator-hourly/last-run is missing.*last-run-request.json is missing, or cannot be read")
+        self.world.scheduled_run(HOURLY)
+        self.assertRegex(self.health()[1], "agent-wait")
+        self.world.scheduled_run(AGENT_WAIT)
+        self.assertEqual(self.health(), (0, f"Everything was read since {self.before(75)} (hourly, agent-wait).\n"))
+        up, behind = {"status": "up_to_date"}, {"status": "behind"}
+        for name, automation, data, says in (
+            ("self-update.json", HOURLY, {"checkouts": [up, behind]}, "has to say up_to_date for the tool and for the instance, not up_to_date, behind"),
+            ("self-update.json", HOURLY, {"checkouts": [up]}, "not up_to_date$"),
+            ("self-update.json", HOURLY, "{", "not nothing"),
+            ("board-sync.json", HOURLY, {"summary": {"conflicts": 0, "problems": 2, "errors": 0}}, "problems 2$"),
+            ("board-sync.json", HOURLY, {"error": "x"}, "summary missing"),
+            ("state.json", HOURLY, {"failures": 1}, "1 failed reads in a row"),
+            ("pending.json", HOURLY, {"checked_at": "2030-01-31T09:00:00Z", "errors": []}, "before the run that counts"),
+            ("pending.json", HOURLY, {"errors": []}, "has no time"),
+            ("pending.json", HOURLY, {"checked_at": "2031-01-31T09:00:00Z", "errors": ["x"]}, "has errors"),
+            ("last-run-question.json", HOURLY, {"finished_at": "2030-01-31T09:00:00Z"}, "before the run that counts"),
+            ("last-run", HOURLY, "yesterday", "has no time"),
+            ("candidates.json", AGENT_WAIT, {"errors": ["x"]}, "has errors, or cannot be read"),
+        ):
+            with self.subTest(name=name, data=data):
+                self.world.later(minutes=60)
+                begin = self.world.stamp()
+                for each in (HOURLY, AGENT_WAIT):
+                    self.world.scheduled_run(each, **({name: data} if each == automation else {}))
+                code, out = self.health("--since", begin)
+                self.assertEqual(code, 1, out)
+                self.assertRegex(out.strip(), says)
+                self.world.scheduled_run(automation)
+                self.assertEqual(self.health("--since", begin)[0], 0)
+
+    def before(self, minutes):
+        self.world.later(minutes=-minutes)
+        found = self.world.stamp()
+        self.world.later(minutes=minutes)
+        return found
+
+    def test_result_that_the_bot_has_taken(self):
+        self.world.scheduled_run(HOURLY)
+        self.world.scheduled_run(AGENT_WAIT, **{"candidates.json": {"errors": ["x"]}})
+        folder = self.world.settings_of("folders")()[2] / "agent-wait"
+        for place in ("untaken/1.json", "taken/20300131/candidates.json"):
+            (folder / place).parent.mkdir(parents=True)
+            next(folder.rglob("*.json")).rename(folder / place)
+            self.assertRegex(self.health()[1], f"{place} has errors")
+
+    def test_time(self):
+        code, out, err = self.nhctl("setup", "health", "--since", "2030-01-31T09:00:00")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("--since needs a time with its zone", err)
+
+
+class TrialInterruption(Interruption):
+    """A part of the trial that ends the same way, whatever write it was stopped at."""
+
+    step, after = "trial", "automations"
+    options: tuple = ()
+
+    def go(self, step):
+        out = ""
+        for _ in range(8):
+            try:
+                known, out = self.plan(step, *self.options)
+                if known is None and "--not-made" in out:
+                    self.assertNotIn(re.search(r"\(mark (\S+)\)", out).group(1), repr(self.world.issues))
+                    self.assertEqual(self.nhctl("setup", "apply", step, "--not-made", "--yes")[0], 0)
+                    continue
+                if known is None:
+                    self.assertNotRegex(out, r"(?m)^\w+\t(blocked|unknown)\t", out)
+                    return
+                self.nhctl("setup", "apply", step, *self.options, "--yes", "--plan", known)
+            except Killed:
+                pass
+            finally:
+                if self.world.stop and self.world.writes >= self.world.stop[0]:
+                    self.world.stop = None
+        self.fail(f"{step} did not end: {out}")
+
+    def end(self):
+        notes = json.loads(self.notes().read_text(encoding="utf-8"))
+        issues = [(issue.state, sorted(issue.labels), [re.sub(r"rq-\w+", "rq-N", comment.body) for comment in self.world.comments.get(number, ())]) for number, issue in self.world.issues.items()]
+        return {**super().end(), "issues": issues, "notes": (notes["state"], notes.get("issue"), notes.get("ping") is not None, {what: sorted(entry) for what, entry in notes["automations"].items()})}
+
+    @staticmethod
+    def made(journal):
+        return sorted(what for what in journal if what.startswith(("gh", "git push", "orca", "issue create", "issue #1 comment")))
+
+
+class StartInterruptionTest(TrialInterruption, TrialCase):
+    def prepare(self):
+        self.world.journal.clear()
+
+
+class AskInterruptionTest(TrialInterruption, TrialCase):
+    def prepare(self):
+        TrialCase.go(self)
+        self.world.redeliver()
+
+
+class OthersInterruptionTest(TrialInterruption, TrialCase):
+    def prepare(self):
+        with mock.patch.object(type(self), "go", TrialCase.go):
+            self.delivered()
+
+
+class CancelInterruptionTest(TrialInterruption, TrialCase):
+    options = ("--cancel",)
+
+    def prepare(self):
+        with mock.patch.object(type(self), "go", TrialCase.go):
+            self.others_on()
+
+
+if __name__ == "__main__":
+    unittest.main()

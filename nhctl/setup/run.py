@@ -11,7 +11,7 @@ from typing import Any, Callable, Optional, TextIO
 
 from .. import checkup, config
 from ..errors import NhctlError
-from . import app, board, files, labels, local, repository
+from . import agents, app, board, files, health, labels, local, orca, repository, trial, watches
 from .base import BLOCKED, DONE, LEFT_OUT, TODO, UNKNOWN, Blocked, Report, Tools, plan_id
 from .context import Setup
 
@@ -41,11 +41,20 @@ STEPS = (
     Step("forms", "the issue forms", local.look_forms),
     Step(app.WHAT, "the GitHub App and its key in the Keychain", app.look),
     Step(app.INSTALLATION, "the App on the account of the issue repository", app.look_installation),
+    Step(watches.WHAT, "the point from which the watches of the operator bot report", watches.look, bot=True),
+    Step(agents.SKILLS, "the skills of the agents of this user", agents.look_skills),
+    Step(agents.RULES, "the section in the global instructions of the agents", agents.look_rules),
+    Step(orca.BOT, "the operator bot in Orca", orca.look_bot, bot=True),
+    Step(orca.CONNECTORS, "connections of the bot, for the optional automations", orca.look_connectors, bot=True),
+    Step(orca.WEBHOOK, "the automation that the App calls", orca.look_webhook, bot=True),
+    Step(orca.AUTOMATIONS, "the scheduled automations", orca.look_automations, bot=True),
+    Step(trial.WHAT, "the final check: one decision goes the whole way", lambda setup, options: trial.look(setup, options, lambda: _not_done(setup, trial.WHAT)), bot=True),
 )
 
 # What exists already and can be taken over -> the function. What a person confirms -> the function.
-ADOPT = {"repository": repository.adopt, "board": board.adopt}
-CONFIRM = {"views": board.confirm, "workflows": board.confirm, app.PRIVATE: app.confirm}
+ADOPT = {"repository": repository.adopt, "board": board.adopt, orca.BOT: orca.adopt_bot,
+         **{what: (lambda setup, known_id, what=what: orca.adopt_automation(setup, what, known_id)) for what in orca.KINDS}}
+CONFIRM = {"views": board.confirm, "workflows": board.confirm, app.PRIVATE: app.confirm, orca.WEBHOOK: orca.confirm_webhook}
 
 
 def step_named(name: str) -> Step:
@@ -81,9 +90,13 @@ def add_parsers(setup: argparse._SubParsersAction, run: Callable[..., None]) -> 
     adopt.add_argument("--yes", action="store_true", required=True, help="the owner has looked at it, and it is the right one")
     run(adopt, take_over)
     confirm = setup.add_parser("confirm", help="note what a person has seen on a screen and no command can read")
-    confirm.add_argument("what", choices=list(CONFIRM))
+    confirm.add_argument("what", choices=[*CONFIRM, trial.DELIVERY])
+    confirm.add_argument("--run", metavar="ID", help=f"with {trial.DELIVERY}: the run of the webhook automation that sent the answer to the session")
     confirm.add_argument("--yes", action="store_true", required=True, help="a person has seen it")
     run(confirm, note_confirmation)
+    healthy = setup.add_parser("health", help="whether the last scheduled check has read everything; exits with 1 when it has not")
+    healthy.add_argument("--since", metavar="TIME", help="the check has to be later than this, with a time zone (default: 75 minutes ago)")
+    run(healthy, show_health)
     make = setup.add_parser("app", help="for a person in their own terminal: make the GitHub App in the browser and keep its key in the Keychain")
     make.add_argument("--name", help="name of the App, which has to be unique on GitHub (default <owner>-needs-human); you can still change it in the browser")
     make.add_argument("--again", action="store_true", help="a person has looked: the App of the last try is not there, or another one is wanted")
@@ -125,10 +138,13 @@ def show_status(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optio
         out.write(json.dumps({**folder, "steps": steps, "next": left[0].name if left else None}, ensure_ascii=False) + "\n")
         return 1 if left else 0
     out.write(f"version\t{folder['version']}\ntool\t{folder['tool_dir']}\ninstance\t{folder['instance_dir'] or '-'}\t{folder['source'] or '-'}\n")
+    said: Optional[Report] = None
     for step, report in reports.items():
         out.write(f"{step.name}\t{report.state}\t{step.text}\n")
-        if args.step or report.state not in (DONE, LEFT_OUT):
+        # The same reason for many steps in a row is said once.
+        if args.step or (report.state not in (DONE, LEFT_OUT) and report != said):
             _write_report(out, report)
+        said = report
     if left:
         out.write(f"next\tnhctl setup plan {left[0].name}\n")
     return 1 if left else 0
@@ -177,6 +193,10 @@ def apply_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Option
             err.write(f"nhctl: not done: {left}. Look again, then make a new plan: nhctl setup plan {step.name}\n")
             return 1
         out.write(f"{number}. done: {action.target}\n")
+    if getattr(args, "cancel", False):
+        # How the step stands for another trial is a question of its own. What was left alone matters now.
+        _write_report(out, Report(DONE, report.facts))
+        return 0
     setup.forget()
     setup.github.kept = {}
     after = examine(setup, step, None)
@@ -191,13 +211,47 @@ def take_over(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optiona
 
 
 def note_confirmation(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
-    out.write(CONFIRM[args.what](_setup(args, tools), args.what) + "\n")
+    setup = _setup(args, tools)
+    if args.what == trial.DELIVERY:
+        out.write(trial.confirm(setup, args.run) + "\n")
+        return 0
+    if args.run:
+        raise NhctlError(f"--run is only for {trial.DELIVERY}.")
+    out.write(CONFIRM[args.what](setup, args.what) + "\n")
     return 0
+
+
+def show_health(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
+    """Whether the scheduled automations have read everything since a time."""
+    setup = _setup(args, tools)
+    since = health.since(setup, args.since)
+    wanted = [what for what in health.WATCHES if what == orca.HOURLY or setup.record.id(what)]
+    found = health.problems(setup, since, wanted)
+    out.write("".join(f"{problem}\n" for problem in found) or f"Everything was read since {since:%Y-%m-%dT%H:%M:%SZ} ({', '.join(wanted)}).\n")
+    return 1 if found else 0
 
 
 def examine(setup: Setup, step: Step, options: Optional[argparse.Namespace]) -> Report:
     """The report of one step. A change of files that did not get to GitHub comes first, and only its own step can finish it."""
+    if options is not None or step.name not in setup.examined:
+        report = _examine(setup, step, options)
+        if options is not None:
+            return report
+        setup.examined[step.name] = report
+    return setup.examined[step.name]
+
+
+def _not_done(setup: Setup, before: str) -> list:
+    """The steps before this one that are neither done nor left out."""
+    names = [step.name for step in STEPS]
+    return [step.name for step in STEPS[: names.index(before)] if examine(setup, step, None).state not in (DONE, LEFT_OUT)]
+
+
+def _examine(setup: Setup, step: Step, options: Optional[argparse.Namespace]) -> Report:
     try:
+        if getattr(options, "cancel", False):
+            # This has to work when nothing else does.
+            return step.look(setup, options)
         if step.bot and not setup.has_bot:
             return Report(LEFT_OUT, ["this instance has no operator bot"])
         problem, waiting = "", None
@@ -233,6 +287,16 @@ def _add_options(parser: argparse.ArgumentParser, step: str) -> None:
         parser.add_argument("--terminal-title", metavar="TITLE", help="title of the terminal of its first agent in Orca")
     elif step == "board":
         parser.add_argument("--title", help=f"title of a new board (default {board.TITLE})")
+    elif step == watches.WHAT:
+        parser.add_argument("--restart-from-now", action="store_true", help="the owner has gone through the list: nothing on it is needed any more")
+    elif step == orca.AUTOMATIONS:
+        parser.add_argument("--with", action="append", dest="with_", choices=[orca.AGENT_WAIT], help="also make this one: it has questions filed that wait in a session")
+    elif step == trial.WHAT:
+        parser.add_argument("--agent", metavar="ID", help="the agent that files the decision; needed when more than one has a session")
+        parser.add_argument("--no-ping", action="store_true", help="GitHub lists no ping any more that could be sent again: the answer of the owner has to show that calls arrive")
+        what = parser.add_mutually_exclusive_group()
+        what.add_argument("--new", action="store_true", help="another trial, although one has passed")
+        what.add_argument("--cancel", action="store_true", help="end the open trial, and turn off what it has turned on")
 
 
 def _number(text: str) -> str:
@@ -263,10 +327,12 @@ def _forget(setup: Setup, step: Step, args: argparse.Namespace, out: TextIO) -> 
         files.drop_change(setup)
         out.write(f"Forgotten: the change of {', '.join(noted['files'])}. Next: nhctl setup plan {step.name}\n")
         return 0
-    if setup.record.making(step.name) is None:
+    started = setup.record.started_by(step.name)
+    if not started:
         raise NhctlError(f"Setup has not started to make anything in the step {step.name}.")
-    setup.record.forget_making(step.name)
-    out.write(f"Noted that nothing was made. Next: nhctl setup plan {step.name}\n")
+    for what in started:
+        setup.record.forget_making(what)
+    out.write(f"Noted that nothing was made ({', '.join(started)}). Next: nhctl setup plan {step.name}\n")
     return 0
 
 

@@ -81,9 +81,7 @@ def look_installation(setup: Setup, options: Optional[argparse.Namespace]) -> Re
     """Whether the App is installed on the account of the repository, for this repository only and with the right permissions."""
     app_id, slug = setup.value(APP_ID), setup.value(SLUG)
     number, name = setup.value("repository_id"), setup.value("repository")
-    key = keychain.read(setup)
-    if key is None:
-        raise Blocked("The key of the App is not in the Keychain. First: nhctl setup status app")
+    key = _stored(setup)
     install = f"{_page(setup, slug)}/installations"
     data = _call(setup, "GET", "/app/installations?per_page=100", github.app_jwt(app_id, key, setup.tools.now().timestamp()))
     account = _account(setup)
@@ -365,6 +363,29 @@ def _apps(setup: Setup, account: Optional[str] = None) -> str:
     account = account or _account(setup)
     organization = setup.github.account(account)["type"] == "Organization"
     return f"https://github.com/organizations/{account}/settings/apps" if organization else "https://github.com/settings/apps"
+
+
+def page(setup: Setup) -> str:
+    """The page of the App of the settings."""
+    return _page(setup, setup.value(SLUG))
+
+
+def about(setup: Setup) -> Mapping[str, Any]:
+    """What GitHub says about the App of the settings now."""
+    return _ask(setup, setup.value(APP_ID), _stored(setup))
+
+
+def deliveries(setup: Setup) -> list:
+    """The newest calls of the webhook, at most 100. GitHub keeps them for three days. The list has no address in it."""
+    found = _call(setup, "GET", "/app/hook/deliveries?per_page=100", github.app_jwt(setup.value(APP_ID), _stored(setup), setup.tools.now().timestamp()))
+    return found if isinstance(found, list) else []
+
+
+def _stored(setup: Setup) -> Any:
+    key = keychain.read(setup)
+    if key is None:
+        raise Blocked(f"The key of the App is not in the Keychain. First: nhctl setup status {WHAT}")
+    return key
 
 
 def _page(setup: Setup, slug: str) -> str:

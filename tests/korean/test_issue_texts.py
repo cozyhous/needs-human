@@ -46,12 +46,21 @@ class IssueTextsTest(unittest.TestCase):
                      "other_object", "number_joint", "number_list", "undecided_words", "question_words"}
         # They go into the prompts of the operator bot (`config render`), not into an issue. tests/test_config.py checks them.
         for_prompts = {"conclusion_line", "request_fields", "form_requested_by", "form_requested_by_owner", "merge_title", "waiting_line"}
+        # `nhctl setup` writes them, and the Korean-only version had no such command.
+        for_setup = {"trial_title", "trial_body"}
         for setting, cases in (("ko", json.loads(RECORDED.read_text(encoding="utf-8"))), ("en", english)):
             written = [str(part) for case in cases for write in case["writes"] for part in write]
             for name, value in vars(LANGUAGES[setting]).items():
-                if name in read_only | for_prompts:
+                if name in read_only | for_prompts | for_setup:
                     continue
                 for text in value.values() if isinstance(value, dict) else [value]:
                     pattern = re.compile(".+?".join(re.escape(part) for part in re.split(r"\{\w+\}", text)))
                     with self.subTest(setting=setting, name=name):
                         self.assertTrue(any(map(pattern.search, written)), text)
+
+    def test_issue_of_the_trial(self):
+        for setting, texts in LANGUAGES.items():
+            title, body = (text.format(mark="nh-trial-1") for text in (texts.trial_title, texts.trial_body))
+            with self.subTest(setting=setting):
+                self.assertEqual((title.count("nh-trial-1"), body.count("nh-trial-1"), body.count("\n- ")), (1, 1, 2))
+                self.assertEqual([bool(re.search(scenario.HANGUL, text)) for text in (title, body)], [setting == "ko"] * 2)

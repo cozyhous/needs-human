@@ -3,7 +3,6 @@
 import json
 import os
 import re
-import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -11,10 +10,10 @@ from pathlib import Path
 import tests  # noqa: F401 - prepares the test environment before nhctl is imported
 from nhctl import cli, config
 from nhctl.errors import NhctlError
-from nhctl.setup import base, board, labels, run, yamltext
+from nhctl.setup import base, board, labels, orca, run, yamltext
 from nhctl.setup.base import Tools, cleaned
 
-from tests.setup_world import BEFORE, LATE, LOST, REPOSITORY, Killed, SetupCase
+from tests.setup_world import BEFORE, LATE, LOST, Killed, SetupCase
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = "config/instance.yaml"
@@ -110,16 +109,17 @@ class ManualTest(unittest.TestCase):
 
 
 class WayTest(SetupCase):
-    """An installation from an empty home folder to the installed App."""
+    """An installation from an empty home folder to the end of the final check."""
 
     def test_with_a_bot(self):
-        self.install_until("installation")
+        self.install_until("trial")
         code, out, err = self.nhctl("setup", "status", "--json")
         self.assertEqual({step["step"]: step["state"] for step in json.loads(out)["steps"]}, dict.fromkeys((step.name for step in run.STEPS), "done"), err)
         self.assertEqual(code, 0)
         self.assertEqual(self.git("log", "--format=%s", "--reverse").splitlines(), [
             "Start the instance of needs-human (nhctl setup repository)", "Add the project app (nhctl setup project)", "Set the board (nhctl setup board)", "Make the issue forms (nhctl setup forms)",
             "Set the GitHub App (nhctl setup app)", "Set the installation of the GitHub App (nhctl setup installation)",
+            "Note the start of the watches (nhctl setup watches)", "Set paths.rules_files (nhctl setup settings)",
         ])
         self.assertEqual((self.git("status", "--porcelain"), self.git("rev-parse", "HEAD")), ("", self.world.main()))
         found, made = self.world.repository(), self.world.the_board()
@@ -136,7 +136,10 @@ class WayTest(SetupCase):
         self.assertEqual((code, err), (0, ""), out)
 
     def test_without_a_bot(self):
-        self.install_until("installation", bot=False)
+        self.install_until("trial", bot=False)
+        code, out, _err = self.nhctl("setup", "status")
+        self.assertEqual((code, set(re.findall(r"(?m)^\w+\t(done|to do|for a person|waiting|blocked|left out|unknown)\t", out))), (0, {"done", "left out"}))
+        self.assertEqual((self.world.automations, self.world.issues), ([], {}))
         self.assertNotIn("bot", self.settings()["operator"])
         self.assertNotIn("orca", (self.world.folder / "registry" / "agents.yaml").read_text(encoding="utf-8").replace("orca:", ""))
 
@@ -155,8 +158,17 @@ class WayTest(SetupCase):
         options = {"project": ("--key", "app", "--name", "App", "--folder", self.project_folder, "--orca-repo", "app", "--terminal-title", "app-main")}.get(step, ())
         self.apply(step, *options)
 
+    def test_nothing_is_written_later(self):
+        for last in ("installation", "watches", "skills", "rules", "bot", "webhook", "automations", "trial"):
+            self.install_until(last)
+            before = self.snapshot()
+            self.nhctl("setup", "status")
+            for step in run.STEPS:
+                self.nhctl("setup", "plan", step.name)
+            self.assertEqual(self.snapshot(), before, last)
+
     def test_second_run_changes_nothing(self):
-        self.install_until("installation")
+        self.install_until("trial")
         self.world.journal.clear()
         for step in run.STEPS:
             known, out = self.plan(step.name)
@@ -175,24 +187,6 @@ class WayTest(SetupCase):
 
 class RefusalTest(SetupCase):
     """What is somebody else's, or is not as it was, stays as it is."""
-
-    def assert_refused(self, step, *options, says, unchanged=True):
-        before = self.snapshot()
-        known, out = self.plan(step, *options)
-        self.assertIsNone(known, out)
-        self.assertRegex(out, says)
-        if unchanged:
-            self.assertEqual(self.snapshot(), before)
-
-    def assert_stops(self, step, *options, says, change):
-        """The plan was made, then something changes, then the plan is carried out."""
-        known, _out = self.plan(step, *options)
-        change()
-        self.world.journal.clear()
-        code, _out, err = self.nhctl("setup", "apply", step, *options, "--yes", "--plan", known)
-        self.assertEqual(code, 1)
-        self.assertRegex(err, says)
-        self.assertEqual([what for what in self.world.journal if what.startswith(("gh", "git push", "git commit"))], [])
 
     def test_answers_that_are_wrong(self):
         folder = ("--folder", self.world.folder)
@@ -594,11 +588,19 @@ class Interruption:
     step = ""
     # The step before it.
     after = None
+    # Requests that may still take effect after a stop, or whose answer may get lost.
+    SENT = ("gh", "git push", "orca create", "issue create")
+    # Commands that may have done their work although they say that they failed.
+    RUN = ("orca", "issue", "skills", "watch")
+
+    def prepare(self):
+        """What has to happen between the step before and this one."""
 
     def test_every_write(self):
         if self.after:
             self.install_until(self.after)
-        kept = self.base.with_name("start")
+        self.prepare()
+        kept = self.base.with_name(f"start-{type(self).__name__}")
         state = self.keep(kept)
         self.restore(kept, state)
         self.go(self.step)
@@ -607,7 +609,7 @@ class Interruption:
             if self.step == "labels" and 2 < number < len(journal) - 1:
                 continue
             # A stop right after a write is the same as one right before the next.
-            for how in (BEFORE, LOST, LATE) if what.startswith(("gh", "git push")) else (BEFORE,):
+            for how in (BEFORE, LOST, LATE) if what.startswith(self.SENT) else (BEFORE, LOST) if what.startswith(self.RUN) else (BEFORE,):
                 with self.subTest(write=f"{number} {what}", how=how):
                     self.restore(kept, state)
                     self.world.stop = (number, how)
@@ -630,7 +632,8 @@ class Interruption:
                     options = ()
                 if known is None and "--not-made" in out:
                     # The stop was before the request. Only a person can see that, and says so.
-                    self.assertFalse(self.world.repositories if step == "repository" else self.world.boards)
+                    mark = re.search(r"\(mark (\S+)\)", out).group(1)
+                    self.assertNotIn(mark, repr([self.world.repositories, self.world.boards, self.world.automations, self.world.issues]))
                     self.assertEqual(self.nhctl("setup", "apply", step, "--not-made", "--yes")[0], 0)
                     continue
                 if known is None:
@@ -654,12 +657,16 @@ class Interruption:
         boards = [(item["title"], [(field["name"], [option["name"] for option in field.get("options", ())]) for field in item["fields"]["nodes"]],
                    [view["name"] for view in item["views"]["nodes"]]) for item in self.world.boards.values()]
         repositories = [(item["full_name"], item["description"], sorted(label["name"] for label in item["labels"])) for item in self.world.repositories.values()]
-        return {"files": files, "history": history, "clean": clean, "boards": boards, "repositories": repositories}
+        automations = [(item["name"], item["enabled"], orca.found_fields(item)) for item in self.world.automations]
+        links = {str(path.relative_to(self.world.home)): os.readlink(path) for name in (".agents", ".claude") for path in (self.world.home / name).glob("skills/*")}
+        rules = self.world.home / ".agents" / "AGENTS.md"
+        return {"files": files, "history": history, "clean": clean, "boards": boards, "repositories": repositories, "automations": automations, "links": links,
+                "rules": rules.read_text(encoding="utf-8") if rules.exists() else None}
 
     @staticmethod
     def made(journal) -> list:
-        """The writes on GitHub. Each may happen once, and none may be there that the run without a stop does not have."""
-        return sorted(what for what in journal if what.startswith(("gh", "git push")))
+        """The writes on GitHub and in Orca. Each may happen once, and none may be there that the run without a stop does not have."""
+        return sorted(what for what in journal if what.startswith(("gh", "git push", "orca", "issue create")))
 
 
 class SettingsInterruptionTest(Interruption, SetupCase):
@@ -688,6 +695,31 @@ class ViewsInterruptionTest(Interruption, SetupCase):
 
 class FormsInterruptionTest(Interruption, SetupCase):
     step, after = "forms", "workflows"
+
+
+class WatchesInterruptionTest(Interruption, SetupCase):
+    step, after = "watches", "installation"
+
+
+class SkillsInterruptionTest(Interruption, SetupCase):
+    step, after = "skills", "watches"
+
+
+class RulesInterruptionTest(Interruption, SetupCase):
+    step, after = "rules", "skills"
+
+    def prepare(self):
+        path = self.world.home / ".agents" / "AGENTS.md"
+        path.write_text("# Mine\n", encoding="utf-8")
+        self.done("settings", "--set", f"paths.rules_files={path}")
+
+
+class WebhookInterruptionTest(Interruption, SetupCase):
+    step, after = "webhook", "bot"
+
+
+class AutomationsInterruptionTest(Interruption, SetupCase):
+    step, after = "automations", "webhook"
 
 
 class LostRequestTest(SetupCase):

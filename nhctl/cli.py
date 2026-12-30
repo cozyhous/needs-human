@@ -18,7 +18,7 @@ from .board import Board
 from .errors import NhctlError, PolicyError
 from .github import GitHubRest
 from .labels import AGENT_STATUSES, CLOSE_REASONS, PRIORITIES, RELAY_OUTCOMES, TYPES
-from .registry import Registry
+from .registry import REGISTRY_SLOTS, Registry
 from .setup import run as setup_run
 from .setup.base import Tools
 
@@ -553,14 +553,10 @@ def _config_render(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
         # Otherwise an automation could be registered without a rule that was meant to be in its prompt.
         err.write(f"nhctl: the template has no such slots: {', '.join(unused)}\n")
         return 1
-    needed = [name for name in config.template_slots(template) if name in ("PROJECT_OPTIONS", "TOOL_PROJECT") and name not in extra]
+    needed = [name for name in config.template_slots(template) if name in REGISTRY_SLOTS and name not in extra]
     if needed:
         # Read only when a slot is filled from the Registry.
-        registry = Registry.load(config.instance_folder().registry_dir)
-        if "PROJECT_OPTIONS" in needed:
-            extra["PROJECT_OPTIONS"] = json.dumps([project.board_option for project in registry.projects], ensure_ascii=False)
-        if "TOOL_PROJECT" in needed:
-            extra["TOOL_PROJECT"] = registry.tool_project(value.operator_agent).key
+        extra.update(Registry.load(config.instance_folder().registry_dir).template_values(needed, value.operator_agent))
     rendered, missing = config.render_template(template, config.template_values(value, extra))
     if missing:
         err.write(f"nhctl: there are slots without a value: {', '.join(missing)}. Give them with --set NAME=VALUE.\n")

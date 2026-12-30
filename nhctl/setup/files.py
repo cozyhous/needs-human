@@ -333,8 +333,10 @@ def _push(setup: Any) -> None:
 def difference(old: Optional[str], new: str) -> list:
     """The lines that change. Of a new file, its size and its hash."""
     if old is None:
-        return [f"{len(new.splitlines())} lines, SHA-256 {hashlib.sha256(new.encode()).hexdigest()[:16]}"]
-    return [line for line in difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0) if not line.startswith(("---", "+++", "@@"))]
+        count = len(new.splitlines())
+        return [f"{count} {'line' if count == 1 else 'lines'}, SHA-256 {hashlib.sha256(new.encode()).hexdigest()[:16]}"]
+    # The first two lines name the files. Every other line starts with a sign of its own.
+    return [line for line in list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))[2:] if not line.startswith("@@")]
 
 
 def drop_change(setup: Any) -> None:

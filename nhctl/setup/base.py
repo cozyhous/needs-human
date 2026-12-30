@@ -27,6 +27,8 @@ from ..update import DISABLE_ENV
 DONE = "done"
 TODO = "to do"
 PERSON = "for a person"
+# Something else has to happen first, and nobody has to do anything for it.
+WAITING = "waiting"
 BLOCKED = "blocked"
 LEFT_OUT = "left out"
 UNKNOWN = "unknown"
@@ -110,10 +112,12 @@ class Tools:
         """The checkout of the tool. No instance may lie in it."""
         return config.TOOL_DIR
 
-    def environment(self) -> dict:
+    def environment(self, plain: bool = False) -> dict:
         """The environment for other programs. NHCTL_STATE_DIR stays when this command itself was started with it: a trial has it for
-        everything or for nothing."""
+        everything or for nothing. With plain, it is the one of a program that knows nothing of this command, such as the operator bot."""
         env = {name: value for name, value in os.environ.items() if not name.startswith(_REMOVED) and name not in _REMOVED_NAMES}
+        if plain:
+            return env
         if self.instance_dir is not None:
             env[config.INSTANCE_DIR_ENV] = str(self.instance_dir)
         if config.STATE_DIR_ENV in os.environ:
@@ -122,13 +126,13 @@ class Tools:
         env[DISABLE_ENV] = "1"
         return env
 
-    def run(self, command: Sequence[str], text: Optional[str] = None, folder: Optional[Path] = None, timeout: float = TIMEOUT) -> Result:
+    def run(self, command: Sequence[str], text: Optional[str] = None, folder: Optional[Path] = None, timeout: float = TIMEOUT, plain: bool = False) -> Result:
         """Starts a program and waits for it. Uncertain when it did not end in time, NhctlError when it could not be started."""
         # Programs in a folder that is gone fail with texts that nobody understands.
         cwd = str(folder) if folder is not None else str(Path.home())
         try:
             done = subprocess.run(list(command), input=text if text is not None else "", capture_output=True, text=True, check=False,
-                                  timeout=timeout, cwd=cwd, env=self.environment())
+                                  timeout=timeout, cwd=cwd, env=self.environment(plain))
         except OSError:
             raise NhctlError(f"Could not run {os.path.basename(command[0])}.") from None
         except subprocess.TimeoutExpired:

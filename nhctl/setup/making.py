@@ -18,10 +18,11 @@ PAUSE = 5.0
 
 
 @contextmanager
-def in_making(setup: Any, what: str) -> Iterator[str]:
-    """Notes a new mark and gives it to the call that makes the thing. The note goes away only when GitHub refused the call."""
-    mark = setup.tools.mark()
-    setup.record.start_making(what, mark)
+def in_making(setup: Any, what: str, step: str = "", mark: str = "") -> Iterator[str]:
+    """Notes a mark, a new one unless it is given, and gives it to the call that makes the thing. The note goes away only when GitHub refused
+    the call. step is the one that makes it, when it has another name."""
+    mark = mark or setup.tools.mark()
+    setup.record.start_making(what, mark, step=step or what)
     try:
         yield mark
     except GitHubError as exc:

@@ -36,9 +36,10 @@ import tests  # noqa: F401 - prepares the test environment before nhctl is impor
 from nhctl import cli, config
 from nhctl.errors import NhctlError
 from nhctl.github import HttpResponse
-from nhctl.registry import Registry
 from nhctl.setup import board
 from nhctl.setup.base import Result, Tools
+
+from tests.setup_orca import HOOK_EVENTS, OrcaWorld
 
 OWNER = "alice"
 REPOSITORY = "alice/inbox"
@@ -50,7 +51,7 @@ class Killed(BaseException):
     """The computer was turned off at this point."""
 
 
-class World:
+class World(OrcaWorld):
     def __init__(self, base: Path):
         self.base = base
         self.home = base / "home"
@@ -87,6 +88,11 @@ class World:
         self.secrets: set = set()
         # The last number that was given out.
         self.last = {"id": 5000, "mark": 0, "key": 0}
+        # Orca: whether it answers, what can start an automation, and what `automations show` says about --results-to chat.
+        self.running = True
+        self.event_options = copy.deepcopy(HOOK_EVENTS)
+        self.results_line = "the bot's Chat"
+        self.start()
         (self.home / ".local" / "bin").mkdir(parents=True)
         (self.home / ".local" / "bin" / "nhctl").symlink_to(config.TOOL_DIR / "bin" / "nhctl")
         (self.home / ".gitconfig").write_text("[user]\n\tname = Alice\n\temail = alice@example.com\n", encoding="utf-8")
@@ -234,6 +240,8 @@ class World:
         mine = [item for item in self.installations if item["app_id"] == app["id"]]
         if path == "/app/installations":
             return 200, mine
+        if path == "/app/hook/deliveries":
+            return 200, self.calls[:100]
         found = next((item for item in mine if parts[:2] == ["app", "installations"] and str(item["id"]) == parts[2]), None)
         if found and parts[3:] == ["access_tokens"] and method == "POST":
             token = self.secret()
@@ -431,10 +439,10 @@ class FakeTools(Tools):
         """Not the real one: tools/check runs the tests in a copy of the tool, and the home folder of the tests lies in it."""
         return self.world.home / "tool"
 
-    def environment(self) -> dict:
-        return {**super().environment(), "GIT_ALLOW_PROTOCOL": "file", "GIT_CONFIG_NOSYSTEM": "1"}
+    def environment(self, plain=False) -> dict:
+        return {**super().environment(plain), "GIT_ALLOW_PROTOCOL": "file", "GIT_CONFIG_NOSYSTEM": "1"}
 
-    def run(self, command, text=None, folder=None, timeout=60.0) -> Result:
+    def run(self, command, text=None, folder=None, timeout=60.0, plain=False) -> Result:
         name = os.path.basename(command[0])
         for item in [item for item in self.world.meanwhile if item[0] in " ".join(command)]:
             self.world.meanwhile.remove(item)
@@ -455,11 +463,21 @@ class FakeTools(Tools):
             assert text.endswith("\n") and text.count("\n") == 1 and len(text) <= 4094
             return self.world.count("security add", lambda: self.world.in_keychain(text.split()), lambda: Result(1, "", text))
         if name == "nhctl":
-            return self._nhctl(command[1:], folder)
+            assert command[0] in (str(self.world.home / ".local" / "bin" / "nhctl"), str(config.TOOL_DIR / "bin" / "nhctl")), command
+            return self.world.run_nhctl(command[1:], folder, plain)
+        if name == "orca":
+            return self.world.orca(list(command[1:]))
+        if name == "install.sh":
+            do = lambda: Tools.run(self, command, text, folder, timeout, plain)  # noqa: E731
+            return do() if "--dry-run" in command else self.world.count("skills/install.sh", do, lambda: Result(1, "", "stopped"), in_doubt=False)
         if name == "xcode-select":
             return Result(0, "/Library/Developer/CommandLineTools\n", "")
-        if name == "python3":
+        if name == "python3" and command[2] == "-c":
             return Result(0, "1\n", "")
+        if name == "python3":
+            assert command[:2] == ["/usr/bin/python3", "-I"], command
+            scripts = {"nh_decision_impact.py": "decision", "nh_request_watch.py": "request"}
+            return self.world.watch(scripts[os.path.basename(command[2])], list(command[3:]))
         raise AssertionError(f"not allowed in tests: {command}")
 
     def _git(self, command: list, text, folder, timeout) -> Result:
@@ -476,15 +494,6 @@ class FakeTools(Tools):
         if what in _GIT_WRITES or (what == "remote" and "add" in command):
             return self.world.count(f"git {what}", do, lambda: Result(128, "", "fatal: the connection was closed"), in_doubt=what == "push")
         return do()
-
-    def _nhctl(self, args: list, folder) -> Result:
-        """The commands that need the complete settings and nothing else of the instance."""
-        config.load_instance(self.world.folder)
-        if args == ["whoami"]:
-            found = Registry.load(self.world.folder / "registry").agents_for_path(folder)
-            return Result(0, f"{found[0].id}\tproject=x\n", "") if found else Result(1, "", "nhctl: this folder has no agent")
-        assert args == ["issue", "list"], args
-        return Result(0, "", "")
 
     def request(self, method, url, headers, data) -> HttpResponse:
         assert url.startswith(config.API_URL), url
@@ -538,8 +547,8 @@ _FOLDERS: list = []
 # Private keys in PEM files.
 _KEYS: list = []
 # What `keep` copies of the world.
-_STATE = ("repositories", "boards", "last", "time", "apps", "codes", "installations", "tokens", "keychain", "secrets")
-# (last step, whether with a bot) -> what the world had then.
+_STATE = ("repositories", "boards", "last", "time", "apps", "codes", "installations", "tokens", "keychain", "secrets", *OrcaWorld.PARTS)
+# (last step, whether with a bot, answers) -> (folder, what the world had then).
 _KEPT: dict = {}
 
 
@@ -568,6 +577,9 @@ class SetupCase(unittest.TestCase):
         self.project_folder.mkdir(parents=True)
         # Everything that a command has written.
         self.said: list = []
+        # The one file in the home folder that may have a key in it.
+        self.file = self.world.home / "key.pem"
+        self.addCleanup(self.look_for_secrets)
 
     def nhctl(self, *args: str) -> tuple:
         """(exit code, output, errors)"""
@@ -609,13 +621,48 @@ class SetupCase(unittest.TestCase):
     def git(self, *args: str) -> str:
         return subprocess.run(["git", "-C", str(self.world.folder), *args], capture_output=True, text=True, check=True).stdout.strip()
 
+    def look_for_secrets(self):
+        """In everything that was printed, shown in the browser, given to a program or written, also inside the objects of git."""
+        thread = getattr(self.world, "thread", None)
+        if thread:
+            thread.join(20)
+        if not self.world.secrets:
+            return
+        files = {str(path): path.read_bytes() for path in self.world.home.rglob("*") if path.is_file() and not path.is_symlink() and path != self.file}
+        objects = subprocess.run(["git", "-C", str(self.world.folder), "cat-file", "--batch-all-objects", "--batch"], capture_output=True, check=True).stdout
+        # The address that the browser starts with is random, and so is the state in its form. Only the first page may have that.
+        shown = [page for page in self.world.pages if "<form" not in page]
+        places = {"output": "\n".join(self.said).encode(), "pages": "\n".join(shown).encode(), "commands": "\n".join(self.world.commands).encode(), "git": objects, **files}
+        for secret in self.world.secrets:
+            for part in parts_of(secret):
+                for place, content in places.items():
+                    self.assertNotIn(part, content, f"a part of a secret is in: {place}")
+
+    def assert_refused(self, step, *options, says, unchanged=True):
+        before = self.snapshot()
+        known, out = self.plan(step, *options)
+        self.assertIsNone(known, out)
+        self.assertRegex(out, says)
+        if unchanged:
+            self.assertEqual(self.snapshot(), before)
+
+    def assert_stops(self, step, *options, says, change):
+        """The plan was made, then something changes, then the plan is carried out."""
+        known, _out = self.plan(step, *options)
+        change()
+        self.world.journal.clear()
+        code, out, err = self.nhctl("setup", "apply", step, *options, "--yes", "--plan", known)
+        self.assertEqual(code, 1)
+        self.assertRegex(out + err, says)
+        self.assertEqual([what for what in self.world.journal if what.startswith(("gh", "git push", "git commit", "orca", "issue", "skills", "watch"))], [])
+
     def snapshot(self) -> dict:
         """Every file of the home folder with its content, and the world on GitHub."""
         files = {}
         for path in sorted(self.world.home.rglob("*")):
             name = str(path.relative_to(self.world.home))
             files[name] = os.readlink(path) if path.is_symlink() else path.read_bytes() if path.is_file() else None
-        return {"files": files, "repositories": copy.deepcopy(self.world.repositories), "boards": copy.deepcopy(self.world.boards)}
+        return {"files": files, **{name: copy.deepcopy(getattr(self.world, name)) for name in ("repositories", "boards", "automations", "issues", "comments")}}
 
     def settings(self) -> dict:
         import yaml
@@ -624,13 +671,14 @@ class SetupCase(unittest.TestCase):
 
     def install_until(self, last: str, bot: bool = True) -> None:
         """Every step up to this one, as the owner and the agent do them."""
-        steps = ("settings", "repository", "project", "labels", "board", "views", "workflows", "forms", "app", "installation")
+        steps = ("settings", "repository", "project", "labels", "board", "views", "workflows", "forms", "app", "installation", "watches", "skills",
+                 "rules", "bot", "connectors", "webhook", "automations", "trial")
         fresh = not self.world.journal and self.world.last["id"] == 5000
         done = self.installed
         if fresh:
-            done = next((step for step in reversed(steps[: steps.index(last) + 1]) if (step, bot) in _KEPT), None)
+            done = next((step for step in reversed(steps[: steps.index(last) + 1]) if (step, bot, self.ANSWERS) in _KEPT), None)
             if done:
-                self.restore(self.base.with_name(f"{done}-{bot}"), _KEPT[done, bot])
+                self.restore(*_KEPT[done, bot, self.ANSWERS])
         self.installed = last
         if done == last:
             return
@@ -647,6 +695,13 @@ class SetupCase(unittest.TestCase):
             ("forms", ()),
             ("app", ()),
             ("installation", ()),
+            ("watches", ()),
+            ("skills", ()),
+            ("rules", ()),
+            ("bot", ()),
+            ("webhook", ()),
+            ("automations", ("--with", "agent-wait")),
+            ("trial", ()),
         ):
             if done and steps.index(step) <= steps.index(done):
                 continue
@@ -664,13 +719,44 @@ class SetupCase(unittest.TestCase):
                 app, = self.world.apps.values()
                 self.world.install(app, repositories=(self.world.repository(),))
                 self.done(step)
+            elif step in ("watches", "bot", "webhook", "automations", "trial") and not bot:
+                self.assertEqual(self.state(step), "left out")
+                continue
+            elif step == "rules":
+                self.done("settings", "--set", f"paths.rules_files={self.world.home / '.agents' / 'AGENTS.md'}")
+                self.done(step)
+            elif step == "bot":
+                self.world.add_bot()
+                self.done(step)
+            elif step == "webhook":
+                self.apply(step)
+                self.world.connect()
+                code, out, err = self.nhctl("setup", "confirm", "webhook", "--yes")
+                self.assertEqual(code, 0, out + err)
+            elif step == "trial":
+                self.pass_trial()
             else:
                 self.done(step, *options)
             self.assertEqual(self.state(step), "done", self.report(step))
             if fresh:
-                _KEPT[step, bot] = self.keep(self.base.with_name(f"{step}-{bot}"))
+                kept = self.base.with_name(f"kept-{len(_KEPT)}")
+                _KEPT[step, bot, self.ANSWERS] = kept, self.keep(kept)
             if step == last:
                 return
+
+    def pass_trial(self) -> None:
+        """The final check from its start to its end."""
+        self.world.add_terminal(self.project_folder)
+        self.apply("trial")
+        self.world.redeliver()
+        self.apply("trial")
+        self.world.bot_records(self.world.owner_says())
+        code, out, err = self.nhctl("setup", "confirm", "delivery", "--run", self.world.runs[0]["id"], "--yes")
+        self.assertEqual(code, 0, out + err)
+        self.apply("trial")
+        for name in ("hourly", "waiting"):
+            self.world.scheduled_run(name)
+        self.done("trial")
 
     def keep(self, folder: Path) -> dict:
         """Copies the home folder and GitHub, and gives what `restore` needs with it."""
@@ -687,3 +773,13 @@ class SetupCase(unittest.TestCase):
 
 def _decoded(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def parts_of(secret: str) -> set:
+    """What must not be found anywhere: the value, in base64 and in an address, in parts of 20 characters."""
+    texts = [secret, urllib.parse.quote(secret, safe=""), *(base64.b64encode(b"x" * shift + secret.encode()).decode()[4:] for shift in range(3))]
+    if secret.startswith("-----BEGIN"):
+        texts += ["".join(secret.splitlines()[1:-1])]
+        texts[0] = "\n".join(secret.splitlines()[1:-1])
+        texts[1:5] = [text[80:-80] for text in texts[1:5]]
+    return {text[at:at + 20].encode() for text in texts for at in range(0, len(text) - 19, 20)}

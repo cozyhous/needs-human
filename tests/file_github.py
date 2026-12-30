@@ -18,7 +18,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from nhctl import cli
+from nhctl import cli, config
 from nhctl.github import Comment, Issue
 
 from tests.helpers import BOT, FakeRest, sample_registry
@@ -91,4 +91,9 @@ if __name__ == "__main__":
     store = FileRest(Path(sys.argv[1]))
     # The tests package makes a new state folder for each process. The given one replaces it, so that all use the same lock.
     os.environ["NHCTL_STATE_DIR"] = sys.argv[2]
-    sys.exit(cli.main(sys.argv[3:], cwd=Path("/"), registry=sample_registry(), rest_factory=lambda: store))
+    # The same for the instance: without TEST_INSTANCE_DIR, it is the one of the tests, with the sample Registry.
+    folder = os.environ.get("TEST_INSTANCE_DIR")
+    if folder:
+        os.environ["NHCTL_INSTANCE_DIR"] = folder
+        config.reset_instance()
+    sys.exit(cli.main(sys.argv[3:], cwd=Path("/"), registry=None if folder else sample_registry(), rest_factory=lambda: store))

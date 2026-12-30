@@ -15,6 +15,11 @@
 - app.py         the GitHub App and its installation, and the commands for its key
 - manifest.py    the local page that the browser comes back to when GitHub has made the App
 - keychain.py    the key in the Keychain
+- watches.py     the baselines of the watches
+- agents.py      the skills and the global instructions of the agents
+- orca.py        the bot and its automations
+- trial.py       the final check, from a decision of an agent back into its session
+- health.py      whether the last scheduled check has read everything
 
 `status` and `plan` change nothing. `apply` carries out a plan that somebody has seen: it computes the plan again and stops when
 that is another one.

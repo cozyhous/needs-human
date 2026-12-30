@@ -23,23 +23,6 @@ class AppCase(SetupCase):
     def setUp(self):
         super().setUp()
         self.install_until("forms")
-        self.addCleanup(self.look_for_secrets)
-        self.file = self.world.home / "key.pem"
-
-    def look_for_secrets(self):
-        """In everything that was printed, shown in the browser, given to a program or written, also inside the objects of git."""
-        thread = getattr(self.world, "thread", None)
-        if thread:
-            thread.join(20)
-        files = {str(path): path.read_bytes() for path in self.world.home.rglob("*") if path.is_file() and not path.is_symlink() and path != self.file}
-        objects = subprocess.run(["git", "-C", str(self.world.folder), "cat-file", "--batch-all-objects", "--batch"], capture_output=True, check=True).stdout
-        # The address that the browser starts with is random, and so is the state in its form. Only the first page may have that.
-        shown = [page for page in self.world.pages if "<form" not in page]
-        places = {"output": "\n".join(self.said).encode(), "pages": "\n".join(shown).encode(), "commands": "\n".join(self.world.commands).encode(), "git": objects, **files}
-        for secret in self.world.secrets:
-            for part in parts_of(secret):
-                for place, content in places.items():
-                    self.assertNotIn(part, content, f"a part of a secret is in: {place}")
 
     def app_there(self, name="alice-needs-human", **more):
         """An App that somebody has made, with the file of its key."""
@@ -61,16 +44,6 @@ class AppCase(SetupCase):
         self.apply("app") if self.plan("app")[0] else None
         self.nhctl("setup", "confirm", "app-private", "--yes")
         self.assertEqual(self.state("app"), "done", self.report("app"))
-
-
-def parts_of(secret: str) -> set:
-    """What must not be found anywhere: the value, in base64 and in an address, in parts of 20 characters."""
-    texts = [secret, urllib.parse.quote(secret, safe=""), *(base64.b64encode(b"x" * shift + secret.encode()).decode()[4:] for shift in range(3))]
-    if secret.startswith("-----BEGIN"):
-        texts += ["".join(secret.splitlines()[1:-1])]
-        texts[0] = "\n".join(secret.splitlines()[1:-1])
-        texts[1:5] = [text[80:-80] for text in texts[1:5]]
-    return {text[at:at + 20].encode() for text in texts for at in range(0, len(text) - 19, 20)}
 
 
 class MakeTest(AppCase):

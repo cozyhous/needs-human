@@ -1451,6 +1451,8 @@ def _entry_json(entry: Entry) -> dict:
         "version": entry.version,
         "url": record.url,
         "answered_at": entry.answer.at,
+        # The comment with this answer (answered_at is its version then). None for an answer from a session or a chat.
+        "answer_comment_id": entry.answer.comment_id,
         "decision": record.decision,
         "action": record.fields.get("action"),
         "quote": entry.answer.quote,
@@ -1834,6 +1836,7 @@ def _comment_json(comment: Comment) -> dict:
         "request": header.request if header else None,
         "marks": list(header.marks) if header else [],
         "created_at": comment.created_at,
+        "updated_at": comment.version,
         "url": comment.url,
         "body": comment.body,
     }

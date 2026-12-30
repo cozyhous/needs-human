@@ -451,6 +451,26 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertTrue(real.is_dir() and not real.is_symlink())
 
+    def test_link_is_only_changed_when_it_leads_to_a_needs_human_checkout(self):
+        folder, name = self.home / ".agents" / "skills", "needs-human-agent"
+        checkout, theirs = self.home / "old", self.home / "theirs"
+        for root in (checkout, theirs):
+            (root / "skills" / name).mkdir(parents=True)
+        (checkout / "bin").mkdir()
+        (checkout / "bin" / "nhctl").touch()
+        folder.mkdir(parents=True)
+        link = folder / name
+        for target, changed in ((checkout / "skills" / name, True), (self.home / "gone" / "skills" / name, True), (Path("../../old/skills") / name, True),
+                                (theirs / "skills" / name, False), (self.home / "gone" / "other", False), (self.home, False), (Path("../../theirs/skills") / name, False)):
+            with self.subTest(target=target):
+                link.symlink_to(target)
+                for args in (["--dry-run"], []):
+                    result = self._run("--source", str(ROOT), *args)
+                    self.assertEqual(result.returncode, 0 if changed else 1)
+                    self.assertEqual("That is something else, so it was left alone" in result.stderr, not changed)
+                self.assertEqual(os.readlink(link), str(ROOT / "skills" / name) if changed else str(target))
+                link.unlink()
+
     def test_default_source_is_main_checkout_even_from_worktree(self):
         work = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, work)

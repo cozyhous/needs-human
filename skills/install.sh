@@ -11,13 +11,14 @@
 # The links:
 #   <home>/.agents/skills/<skill> -> <checkout>/skills/<skill>
 #   <home>/.claude/skills/<skill> -> <home>/.agents/skills/<skill>
-# A real file or folder with that name is left alone, and the script ends with 1.
+# A real file or folder with that name is left alone, and so is a link that leads to something else than a needs-human checkout. The
+# script then ends with 1.
 set -eu
 
 SKILLS="needs-human-agent needs-human-operator"
 
 usage() {
-  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 dry_run=0
@@ -100,12 +101,31 @@ report() {
   [ "$dry_run" -eq 1 ] || echo "$*"
 }
 
+# is_ours <path of the link>: whether the link leads to this skill in a needs-human checkout, or to one that is gone.
+is_ours() {
+  target=$(readlink "$1")
+  case $target in
+    /*) ;;
+    *) target=$(dirname "$1")/$target ;;
+  esac
+  case $target in
+    */skills/"$(basename "$1")") ;;
+    *) return 1 ;;
+  esac
+  [ ! -e "$target" ] || [ -e "$(dirname "$(dirname "$target")")/bin/nhctl" ]
+}
+
 # link <target> <path of the link>
 link() {
   if [ -L "$2" ]; then
     current=$(readlink "$2")
     if [ "$current" = "$1" ]; then
       echo "Unchanged: $2 -> $1"
+      return
+    fi
+    if ! is_ours "$2"; then
+      echo "install.sh: $2 leads to $current. That is something else, so it was left alone." >&2
+      failed=1
       return
     fi
     run ln -sfn "$1" "$2"

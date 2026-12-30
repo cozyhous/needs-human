@@ -8,6 +8,8 @@ Commands
   check                 look, and write changes.json (0: wake, 10: nothing)
   take                  print the paths of the result files that nobody took yet, one per line. A result that was taken does not come back
   init                  store the present state as the baseline and report nothing (once, at the start)
+  init --list           print as JSON everything that a baseline would count as handled, and its hash. Writes nothing
+  init --expect <hash>  store the baseline only if that list still has this hash. Results that nobody took stay
   link <number> <ref>   attach the tracking number that the operator bot uses to a request. It is not interpreted, only added to results as item
   item <number>         print the attached tracking number (an empty line when there is none)
 
@@ -29,6 +31,8 @@ CHANGES = "changes.json"
 
 _ROUTE_RE = common.mark_re("request-route")
 _ACCEPT_RE = common.mark_re("request-accept")
+# The status of an open request whose comments tell who has it.
+_MARKED = {"ready", "needs-human", "in-progress"}
 _FOLLOWED = {"in-progress", "needs-human", "resolved", "decided"}
 
 
@@ -41,6 +45,12 @@ def main(argv: list) -> int:
         return 0
     if command == "init" and len(argv) == 1:
         init()
+        return 0
+    if command == "init" and argv[1:] == ["--list"]:
+        _BASELINE.show()
+        return 0
+    if command == "init" and len(argv) == 3 and argv[1] == "--expect":
+        _BASELINE.make(argv[2])
         return 0
     if command == "link" and len(argv) == 3:
         link(argv[1], argv[2])
@@ -90,9 +100,9 @@ def _check() -> int:
         if req["state"] == "closed" and before is None:
             continue
         detail = None
-        if req["state"] == "open" and req["status"] in ("ready", "needs-human", "in-progress"):
+        if req["state"] == "open" and req["status"] in _MARKED:
             try:
-                detail = _marks(req["number"])
+                detail = _marks_in(_show(req["number"]))
             except common.READ_ERRORS as exc:
                 errors.append(f"Could not read #{key}: {exc}")
                 continue
@@ -105,13 +115,12 @@ def _check() -> int:
             changes.append(_entry(req, "new", None, after, items))
         if detail and req["status"] == "ready" and detail["routed_at"] and not detail["accepted_after_route"]:
             age = common.minutes_since(now, detail["routed_at"])
-            mark = f"route@{detail['routed_at']}"
+            mark = _routed_mark(detail["routed_at"])
             if age >= unaccepted_minutes and reported.get(key) != mark:
                 changes.append(_entry(req, "routed-unaccepted", before, after, items, minutes=int(age)))
                 reported[key] = mark
         if req["state"] == "open" and req["status"] == "in-progress":
-            quiet = (now - common.parse_stamp(req["updated_at"])).days
-            mark = f"stale@{now.date().isoformat()}"
+            quiet, mark = _quiet_days(now, req["updated_at"]), _stale_mark(now)
             if quiet >= stale_days and reported.get(key) != mark:
                 changes.append(_entry(req, "stale", before, after, items, days=quiet))
                 reported[key] = mark
@@ -149,12 +158,61 @@ def _comparable(summary: dict) -> tuple:
     return (summary.get("state"), summary.get("status"), summary.get("updated_at"))
 
 
+def _waiting() -> list:
+    """Every open request, and the closed ones with a comment of the owner that nobody answered."""
+    owner = WATCH.setting("owner")
+
+    def read(req: dict) -> dict:
+        data = _show(req["number"])
+        detail = _marks_in(data) if req["state"] == "open" and req["status"] in _MARKED else None
+        comments = [{"key": f"{comment['id']}@{comment['updated_at']}", "url": comment["url"]} for comment in common.unanswered(data["comments"], owner)]
+        return {"number": req["number"], "title": req["title"], "url": req["url"], "type": "request", "summary": _summary(req, detail),
+                "accepted": bool(detail and detail["accepted_after_route"]), "comments": comments}
+
+    found = common.in_parallel(read, sorted(_requests(), key=lambda req: req["number"]))
+    return [entry for entry in found if entry["summary"]["state"] == "open" or entry["comments"]]
+
+
+def _first_state(state: dict, found: list, now) -> dict:
+    """The state in which these requests are known as they are. One that waits for too long already is not reported for that again."""
+    snapshot, reported = {}, {}
+    for entry in found:
+        key, summary = str(entry["number"]), entry["summary"]
+        if summary["state"] != "open":
+            continue
+        snapshot[key] = summary
+        if summary["status"] == "ready" and summary.get("routed_at") and not entry["accepted"]:
+            if common.minutes_since(now, summary["routed_at"]) >= WATCH.number("watch.request.unaccepted_minutes"):
+                reported[key] = _routed_mark(summary["routed_at"])
+        elif summary["status"] == "in-progress" and _quiet_days(now, summary["updated_at"]) >= WATCH.number("watch.request.stale_days"):
+            reported[key] = _stale_mark(now)
+    return dict(state, snapshot=snapshot, reported=reported, items=state.get("items", {}), failures=0)
+
+
+_BASELINE = common.Baseline(WATCH, STATE, ("snapshot", "reported", "items"), _waiting, _first_state)
+
+
+def _routed_mark(routed_at: str) -> str:
+    return f"route@{routed_at}"
+
+
+def _stale_mark(now) -> str:
+    return f"stale@{now.date().isoformat()}"
+
+
+def _quiet_days(now, updated_at: str) -> int:
+    return (now - common.parse_stamp(updated_at)).days
+
+
 def _requests() -> list:
     return json.loads(WATCH.nhctl("issue", "list", "--type", "request", "--state", "all", "--limit", "200", "--json"))
 
 
-def _marks(number: int) -> dict:
-    data = json.loads(WATCH.nhctl("issue", "show", str(number), "--no-relations", "--json"))
+def _show(number: int) -> dict:
+    return json.loads(WATCH.nhctl("issue", "show", str(number), "--no-relations", "--json"))
+
+
+def _marks_in(data: dict) -> dict:
     routed_at, receiver, accepted_after = None, None, False
     for comment in data.get("comments") or []:
         first = (comment.get("body") or "").split("\n", 1)[0].strip()

@@ -19,6 +19,9 @@ unfinished        issues where nhctl decision relay stopped while writing. It do
 Commands
   check                               look, and write pending.json (0: wake, 10: nothing)
   init                                store all decisions so far as checked (once, at the start)
+  init --list                         print as JSON everything that a baseline would count as handled, and its hash: the issues that are settled or
+                                      have a decision, and every comment of the owner without a sign that it was handled. Writes nothing
+  init --expect <hash>                store the baseline only if that list still has this hash. Only what is on it counts as handled
   ack <number> '<result, one line>' [--record <key>]
                                       note that the effect on other questions was checked. key is the record that you checked. Without it, the
                                       record that the check showed is used. Later comments do not count as checked
@@ -50,6 +53,7 @@ import re
 import secrets
 import sys
 from pathlib import Path
+from typing import Optional
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -90,6 +94,12 @@ def main(argv: list) -> int:
         return check()
     if command == "init" and not args:
         init()
+        return 0
+    if command == "init" and args == ["--list"]:
+        _BASELINE.show()
+        return 0
+    if command == "init" and len(args) == 2 and args[0] == "--expect":
+        _BASELINE.make(args[1])
         return 0
     if command == "ack" and len(args) == 2:
         ack(args[0], args[1])
@@ -319,6 +329,49 @@ def _check() -> int:
     state.update(acked=acked, seen=seen, failures=failures)
     WATCH.save(STATE, state)
     return common.WAKE if pending or unfinished or wake_errors else common.NOTHING
+
+
+def _so_far() -> list:
+    """Every settled question and every open one that has a decision already, with what the owner wrote and nobody handled."""
+    owner = WATCH.setting("owner")
+
+    def read(issue: dict) -> Optional[dict]:
+        number, settled = issue["number"], _is_settled(issue)
+        _issue, record, later = _read_decision(number)
+        if issue["type"] not in _FORWARDED_TYPES:
+            # `decision show` does not give the comments of a Discussion or Review.
+            shown = json.loads(WATCH.nhctl("issue", "show", str(number), "--no-relations", "--json"))["comments"]
+            later = [{"key": f"{comment['id']}@{comment['updated_at']}", "url": comment["url"]} for comment in common.unanswered(shown, owner)]
+        elif not settled and not record["comment_id"]:
+            return None
+        return {"number": number, "title": issue["title"], "url": issue["url"], "type": issue["type"], "state": issue["state"], "status": issue["status"],
+                "updated_at": issue["updated_at"], "settled": settled, "record": {name: record[name] for name in ("key", "version", "comment_id", "decision", "url")},
+                "comments": [{"key": comment["key"], "url": comment["url"]} for comment in later]}
+
+    known = [issue for issue in _issues() if _is_settled(issue) or (issue["state"] == "open" and issue["type"] in _FORWARDED_TYPES)]
+    return [entry for entry in common.in_parallel(read, sorted(known, key=lambda issue: issue["number"])) if entry]
+
+
+def _first_state(state: dict, found: list, now: dt.datetime) -> dict:
+    """The state in which exactly these records and comments are handled. A time would also cover what came in while the list was read."""
+    acked, seen = {}, {}
+    forwarded, comments = state.get("forwarded", {}), state.get("comments", {})
+    done = {"at": _stamp(now), "result": "baseline"}
+    for entry in found:
+        key, record = str(entry["number"]), entry["record"]
+        if entry["settled"]:
+            acked[key] = dict(done, record=record["version"], key=record["key"], comments_until="")
+            if _minutes(now, entry["updated_at"]) >= SEEN_AFTER_MINUTES:
+                seen[key] = entry["updated_at"]
+        if record["comment_id"]:
+            forwarded.setdefault(key, {}).setdefault(record["key"], done)
+        for comment in entry["comments"]:
+            comments.setdefault(key, {}).setdefault(comment["key"], done)
+    # Every decision counts as not sent unless it is marked, however old it is.
+    return dict(state, acked=acked, seen=seen, forwarded=forwarded, comments=comments, failures=0, forward_since="")
+
+
+_BASELINE = common.Baseline(WATCH, STATE, ("acked", "seen", "claims", "forwarded", "comments"), _so_far, _first_state)
 
 
 def _report(now: dt.datetime, pending=(), unfinished=(), errors=()) -> dict:

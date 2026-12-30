@@ -188,6 +188,14 @@ TEXTS = Texts(
     relation_removed="Relation removed: {issues}",
     decision_requested_mention="@{owner} This needs your decision.",
     decision_requested="This needs the owner's decision.",
+    trial_title="Trial: does an answer reach the agent? ({mark})",
+    trial_body=(
+        "This is the trial decision of a new installation (`nhctl setup trial`). Nothing depends on it.\n\n"
+        "**Options**\n\n- A: the trial goes on with the text \"blue\"\n- B: the trial goes on with the text \"green\"\n\n"
+        "**How to answer:** write a comment on this issue in your own words, for example \"A, please\". Do not close the issue and do not move its card. "
+        "The operator bot records the answer, closes the issue and tells the agent.\n\n"
+        "**For the agent that gets the answer:** there is nothing to carry out. Say in your session which option it was.\n\nMark of this trial: `{mark}`"
+    ),
     review_requested="Please review this.",
     record_form=_RECORD_FORM,
     record_request_after_move=(
