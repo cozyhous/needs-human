@@ -16,8 +16,8 @@ from nhctl.setup import agents, orca
 
 from tests.file_github import save
 from tests.helpers import ago, labels_for, make_comment, make_issue
-from tests.setup_orca import issue_entry, request_entry
-from tests.setup_world import SetupCase
+from tests.setup_orca import STATES, issue_entry, request_entry
+from tests.setup_world import BEFORE, Killed, SetupCase
 
 ROOT = Path(__file__).resolve().parent.parent
 MANUAL = ROOT / "docs" / "manual" / "en" / "setup.md"
@@ -121,7 +121,7 @@ class WatchesTest(StepCase):
         known, _out = self.plan("watches")
         self.world.meanwhile.append(("--expect", lambda: self.world.waiting["decision"].append(issue_entry(4))))
         code, _out, err = self.nhctl("setup", "apply", "watches", "--yes", "--plan", known)
-        self.assertEqual((code, self.world.journal), (1, []))
+        self.assertEqual((code, [what for what in self.world.journal if "record.json" not in what]), (1, []))
         self.assertIn("The list is another one now", err)
         self.assert_person("watches", "Go through the list")
 
@@ -138,6 +138,27 @@ class WatchesTest(StepCase):
         self.assertEqual([what for what in self.world.journal if "init" in what], ["watch decision init"])
         self.assertEqual((folder / "request" / "state.json").read_bytes(), before)
         self.assertEqual(self.settings()["watch"]["started"], "2030-01-31")
+
+    def test_stop_before_the_first_check(self):
+        """The date of the start is in the settings from before. The new baseline alone does not show that the watch can read everything."""
+        self.done("watches")
+        (self.world.settings_of("folders")()[2] / "decision" / "state.json").unlink()
+        known, _out = self.plan("watches", "--restart-from-now")
+        self.world.meanwhile.append(("nh_decision_impact.py check", lambda: setattr(self.world, "stop", (self.world.writes + 1, BEFORE))))
+        with self.assertRaises(Killed):
+            self.nhctl("setup", "apply", "watches", "--restart-from-now", "--yes", "--plan", known)
+        self.world.stop = None
+        self.assertEqual(self.state("watches"), "to do")
+        self.assert_blocked("rules", "The watches have not read everything since their baseline was made. First: nhctl setup plan watches")
+        self.world.journal.clear()
+        self.done("watches")
+        self.assertEqual([what for what in self.world.journal if what.startswith("watch")], ["watch decision check", "watch request check"])
+
+    def test_list_that_does_not_go_further_back(self):
+        self.world.waiting = {"decision": [issue_entry(4)], "request": [request_entry(6)]}
+        facts = " ".join(self.report("watches")["facts"])
+        self.assertIn("decision: the list covers the newest 1000 issues at most", facts)
+        self.assertIn("request: the list covers the newest 200 work requests at most", facts)
 
     def test_damaged_state(self):
         self.done("watches")
@@ -163,7 +184,7 @@ class WatchesTest(StepCase):
         folder = self.world.settings_of("folders")()[2]
         for name in ("decision", "request"):
             (folder / name).mkdir(parents=True)
-            (folder / name / "state.json").write_text('{"baseline": true, "failures": 0, "mine": 1}', encoding="utf-8")
+            (folder / name / "state.json").write_text(json.dumps({**STATES[name], "mine": 1}), encoding="utf-8")
         self.world.waiting["decision"].append(issue_entry(4))
         self.done("watches")
         self.assertEqual([what for what in self.world.journal if "init" in what], [])
@@ -235,11 +256,19 @@ class SkillsTest(StepCase):
         for name in ("needs-human-agent", "needs-human-operator"):
             self.assertEqual((self.links()[f".agents/skills/{name}"], self.links()[f".claude/skills/{name}"]), (str(ROOT / "skills" / name), str(agents_dir / name)))
         before = self.links()
-        old = agents_dir / "needs-human-agent"
-        old.unlink()
-        old.symlink_to("/gone/needs-human/skills/needs-human-agent")
+        (agents_dir / "needs-human-agent").unlink()
         self.assertEqual(self.state("skills"), "to do")
         self.done("skills")
+        self.assertEqual(self.links(), before)
+
+    def test_link_of_another_installation(self):
+        """It may be in use, so no plan offers to take it over."""
+        self.done("skills")
+        link = self.world.home / ".agents" / "skills" / "needs-human-agent"
+        link.unlink()
+        link.symlink_to("/another/needs-human/skills/needs-human-agent")
+        before = self.links()
+        self.assert_refused("skills", says="leads to /another/needs-human/skills/needs-human-agent, not to .*\n.*It may belong to another installation")
         self.assertEqual(self.links(), before)
 
     def test_link_or_folder_of_somebody_else(self):
@@ -248,7 +277,11 @@ class SkillsTest(StepCase):
         mine.mkdir(parents=True)
         folder.mkdir(parents=True)
         (folder / mine.name).symlink_to(mine)
-        self.assert_refused("skills", says="leads to .*That is something else, so it was left alone")
+        (folder / "needs-human-operator").symlink_to("/a/long/way" * 40)
+        # Every link is named to the end, with what to do about it.
+        for name in (mine.name, "needs-human-operator"):
+            self.assert_refused("skills", says=f"/{name} leads to .*so it was left alone.*\n.*rm \"{folder / name}\"")
+        (folder / "needs-human-operator").unlink()
         (folder / mine.name).unlink()
         (folder / mine.name).mkdir()
         self.assert_refused("skills", says="is a file or folder, not a link, so it was left alone")
@@ -256,7 +289,7 @@ class SkillsTest(StepCase):
     def test_link_that_appears_after_the_plan(self):
         folder = self.world.home / ".claude" / "skills"
         folder.mkdir(parents=True)
-        self.assert_stops("skills", says="is not the plan", change=lambda: (folder / "needs-human-agent").symlink_to("/gone/skills/needs-human-agent"))
+        self.assert_stops("skills", says="leads to /gone/skills/needs-human-agent, not to .*so it was left alone", change=lambda: (folder / "needs-human-agent").symlink_to("/gone/skills/needs-human-agent"))
 
 
 class RulesTest(StepCase):
@@ -530,6 +563,65 @@ class WebhookTest(StepCase):
         other = {**found, "id": "auto_other", "bot": {**found["bot"], "botId": "bot_other"}}
         self.world.automations.append({**other, "id": found["id"]})
         self.assert_refused("webhook", says="does not run as Operator any more")
+        self.forget(says="nothing that it has made is missing")
+
+    def forget(self, says=None):
+        code, out, err = self.nhctl("setup", "apply", "webhook", "--not-made", "--yes")
+        self.assertEqual(code, 1 if says else 0, out + err)
+        self.assertRegex(err if says else out, says or "Orca does not have these automations any more, so their IDs were forgotten: webhook")
+
+    def test_automation_that_somebody_deleted_on_purpose(self):
+        """Setup makes a new one, or takes over the one that a person has made instead."""
+        for adopted in (False, True):
+            with self.subTest(adopted=adopted):
+                self.setUp()
+                self.make()
+                gone = self.world.automations.pop()
+                self.forget()
+                if adopted:
+                    self.world.automations.append({**gone, "id": "auto_new"})
+                    self.adopt("webhook", "auto_new")
+                    self.assertIsNone(self.plan("webhook")[0])
+                else:
+                    self.make()
+                self.assertEqual(len(self.world.automations), 1)
+                self.assert_person("webhook", "click Copy URL")
+
+    def test_name_that_is_taken_right_before(self):
+        """Orca takes the name of a bot, not its ID. And an automation of the same name is of somebody else."""
+        twin = {"id": "auto_7", "name": "needs-human owner activity (webhook)", "enabled": True, "bot": {"botId": "bot_7"}}
+        for change, says in ((lambda: self.world.bots.append({**self.world.bots[0], "id": "bot_7"}), "Orca has these bots with the name Operator: bot_.*, bot_7.*Nothing was made"),
+                             (lambda: self.world.automations.append(twin), 'Orca has an automation "needs-human owner activity .webhook." already: auto_7. Setup did not make it')):
+            with self.subTest(says=says):
+                self.setUp()
+                self.assert_stops("webhook", says=says, change=change, late=True)
+
+    def test_automation_that_runs_as_another_bot(self):
+        """Orca took the name of the bot for another one after all. Setup turns it off and does not use it."""
+        def create(words, given, real=self.world._create):
+            result = real(words, given)
+            self.world.automations[-1].update(enabled=True, bot={**self.world.automations[-1]["bot"], "botId": "bot_7"})
+            return result
+
+        real, self.world._create = self.world._create, create
+        code, out = self.apply("webhook")
+        self.assertEqual((code, self.world.automations[0]["enabled"]), (1, False))
+        self.assertRegex(out, "runs as another bot than Operator .*It is not used. Delete it in Orca")
+        self.world._create = real
+        self.assert_refused("webhook", says="runs as another bot than Operator")
+        self.world.automations.clear()
+        self.assertEqual(self.nhctl("setup", "apply", "webhook", "--not-made", "--yes")[0], 0)
+        self.make()
+
+    def test_precheck_that_somebody_added(self):
+        """With it, the bot would not run for every activity of the owner."""
+        found = self.make()
+        found["precheck"] = {"command": "false", "timeoutSeconds": 60}
+        found["rrule"] = "0 * * * *"
+        self.assertRegex(self.plan("webhook")[1], "changed: .*precheck")
+        self.apply("webhook")
+        self.assertEqual((found["precheck"], found["rrule"]), (None, None))
+        self.assertIsNone(self.plan("webhook")[0])
 
     def test_made_in_another_way_than_asked(self):
         for change, says in ((lambda made: made["bot"].update(runsIn="chat"), "runs in is chat"), (lambda made: made["bot"].update(resultsTo="thread"), "results to is thread")):

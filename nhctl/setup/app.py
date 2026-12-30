@@ -12,6 +12,7 @@ import argparse
 import os
 import shlex
 import urllib.parse
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping, Optional, TextIO
 
@@ -19,7 +20,7 @@ from .. import config, github
 from ..errors import NhctlError
 from ..registry import Registry
 from . import keychain
-from .base import PERSON, Blocked, Report, cleaned
+from .base import PERSON, Blocked, Changed, Report, cleaned
 from .context import Setup
 from .files import SETTINGS, change_settings
 from .manifest import LocalServer
@@ -39,6 +40,17 @@ _TRIES, _PAUSE = 5, 2.0
 _NAME_LENGTH = 34
 _KEY_FILE_LIMIT = 64 * 1024
 _UNEXPECTED = "Something went wrong inside nhctl. The reason is not shown, because it could have a secret in it."
+
+
+@dataclass(frozen=True)
+class Start:
+    """What a command for the key has found before it waited for a person or for GitHub."""
+
+    # The account that the App belongs to.
+    account: str
+    # The text of the settings file, and the commit of the folder.
+    settings: str
+    commit: str
 
 
 class Rejected(NhctlError):
@@ -123,13 +135,13 @@ def confirm(setup: Setup, what: str) -> str:
 
 def make(setup: Setup, args: argparse.Namespace, out: TextIO) -> int:
     """`nhctl setup app`: a person makes the App on GitHub, and its key goes into the Keychain."""
-    account = _before(setup)
+    start = _before(setup)
     tried, app_id = setup.record.app, setup.optional(APP_ID)
     if not args.again and (tried or app_id):
         raise Blocked(f"The settings have the App with the ID {app_id} already. nhctl setup status app says what is left. Only for another App: nhctl setup app --again" if app_id else _first_look(setup, tried))
     keychain.check_room(setup)
     name = args.name or f"{setup.value('owner')}-needs-human"[:_NAME_LENGTH]
-    action = _new_page(setup, account)
+    action = _new_page(setup, start.account)
     if args.manual:
         setup.record.set_app(name)
         out.write(f"1. Open this page as {setup.value('owner')} and click \"Create GitHub App\". The values are filled in:\n   {action}?{_as_query(setup, name)}\n"
@@ -147,7 +159,7 @@ def make(setup: Setup, args: argparse.Namespace, out: TextIO) -> int:
         if code is None:
             raise Blocked(f"No answer came from GitHub. {_first_look(setup, setup.record.app)}")
         try:
-            _keep(setup, code, account, out)
+            _keep(setup, code, start, out)
         except NhctlError as exc:
             raise NhctlError(f"{exc} {_after_failure(setup)}") from None
         except Exception:  # noqa: BLE001 - its text could have the key, the code or an address in it
@@ -160,7 +172,7 @@ def import_key(setup: Setup, args: argparse.Namespace, out: TextIO) -> int:
     """`nhctl setup import-key`: puts the key of an App that is there already into the Keychain."""
     file = Path(args.file).expanduser()
     try:
-        _before(setup)
+        start = _before(setup)
         pem = _read_file(file)
         key = keychain.load(pem)
         known = setup.optional(APP_ID)
@@ -172,21 +184,22 @@ def import_key(setup: Setup, args: argparse.Namespace, out: TextIO) -> int:
         found = _ask(setup, app_id, key)
         _check_owner(setup, found)
         there = keychain.check_room(setup, key)
-        _note_app(setup, app_id, found["slug"])
+        start = _note_app(setup, app_id, found["slug"], start)
         if not there:
+            _check_unchanged(setup, start)
             keychain.store(setup, pem)
     except NhctlError as exc:
         raise NhctlError(f"{exc} Keep the file {file}.") from None
     except Exception:  # noqa: BLE001 - its text could have the key in it
         raise NhctlError(f"{_UNEXPECTED} Keep the file {file}.") from None
     out.write(f"The key of the App {found['slug']} (ID {app_id}) is in the Keychain: {keychain.item(setup)}. GitHub accepts it.\n"
-              f"Delete the file now, and empty the trash: {file}\nWhen an older key of this App was lost, delete that one on {_page(setup, found['slug'])}.\n"
+              f"Delete this file now, and nothing else. This deletes it at once, without the trash: rm {shlex.quote(str(file))}\nWhen an older key of this App was lost, delete that one on {_page(setup, found['slug'])}.\n"
               "Then go on, also through the agent: nhctl setup plan app\n")
     return 0
 
 
-def _before(setup: Setup) -> str:
-    """What both commands look at before anything happens. The account that the App belongs to."""
+def _before(setup: Setup) -> Start:
+    """What both commands look at before anything happens."""
     if not setup.tools.has_terminal():
         raise Blocked("This command is for a person in a terminal of their own. An agent must not run it, because it handles the private key of the App.")
     setup.value("repository_id")
@@ -196,10 +209,16 @@ def _before(setup: Setup) -> str:
         raise Blocked(f"The change of {', '.join(waiting[1])} by the step {waiting[0]} is not on GitHub yet. First: nhctl setup plan {waiting[0]}")
     # Stops when somebody else has changed the settings: the ID of the App could not be committed then.
     change_settings(setup, WHAT, "", {})
-    return _account(setup)
+    return Start(_account(setup), (setup.path / SETTINGS).read_text(encoding="utf-8"), str(setup.git.head()))
 
 
-def _keep(setup: Setup, code: str, account: str, out: TextIO) -> None:
+def _check_unchanged(setup: Setup, start: Start) -> None:
+    """Somebody may have chosen another App or another item of the Keychain while this command waited."""
+    if (setup.path / SETTINGS).read_text(encoding="utf-8") != start.settings or setup.git.head() != start.commit:
+        raise Changed(f"Somebody has changed {setup.path / SETTINGS} while this command ran. It stays as it is now, and the key was not kept. Look at it with git first.")
+
+
+def _keep(setup: Setup, code: str, start: Start, out: TextIO) -> None:
     """Fetches the App for the code of GitHub, and keeps its ID, its name and its key."""
     response = setup.tools.request("POST", f"{config.API_URL}/app-manifests/{code}/conversions", github.api_headers(), b"")
     data = response.json()
@@ -209,12 +228,12 @@ def _keep(setup: Setup, code: str, account: str, out: TextIO) -> None:
     app_id, slug, pem = str(data["id"]), str(data["slug"]), str(data["pem"]).encode()
     owner, permissions = str((data.get("owner") or {}).get("login")), data.get("permissions")
     data.clear()
-    if owner.lower() != account.lower():
-        raise Blocked(f"GitHub has made the App {slug} (ID {app_id}) in the account {owner}, not in {account}. Its key was not kept. Delete that App on its page, and log in to GitHub as the right account in the browser.")
+    if owner.lower() != start.account.lower():
+        raise Blocked(f"GitHub has made the App {slug} (ID {app_id}) in the account {owner}, not in {start.account}. Its key was not kept. Delete that App on its page, and log in to GitHub as the right account in the browser.")
     wrong = _permission_problem(permissions)
     if wrong:
         raise Blocked(f"The new App {slug} (ID {app_id}) has other permissions than it needs ({wrong}). Its key was not kept.")
-    _note_app(setup, app_id, slug)
+    start = _note_app(setup, app_id, slug, start)
     key = keychain.load(pem)
     for number in range(_TRIES):
         try:
@@ -225,26 +244,30 @@ def _keep(setup: Setup, code: str, account: str, out: TextIO) -> None:
             if number + 1 == _TRIES:
                 raise
             setup.tools.sleep(_PAUSE)
+    _check_unchanged(setup, start)
     keychain.store(setup, pem)
     out.write(f"The App {slug} (ID {app_id}) is there, and its key is in the Keychain: {keychain.item(setup)}.\n"
               "The key was in no file. The address of the page that you came back to is in the history of the browser. It cannot be used again.\n"
               "Go on, also through the agent: nhctl setup plan app\n")
 
 
-def _note_app(setup: Setup, app_id: str, slug: str) -> None:
-    """ID and name into the settings, before the key goes into the Keychain. The step app shows, commits and pushes them."""
+def _note_app(setup: Setup, app_id: str, slug: str, start: Start) -> Start:
+    """ID and name into the settings, before the key goes into the Keychain. The step app shows, commits and pushes them. Gives what the
+    settings are after that."""
+    _check_unchanged(setup, start)
+    setup.forget()
     wanted = {APP_ID: app_id, SLUG: slug}
     noted = setup.record.values
     for key, value in wanted.items():
         now = setup.partial.raw(key)
         if now != value:
             setup.record.note_value(key, noted[key]["before"] if key in noted else now, value)
-    path = setup.path / SETTINGS
-    text = path.read_text(encoding="utf-8")
-    new = set_values(text, wanted)
-    if new != text:
-        setup.tools.write(path, new.encode())
+    new = set_values(start.settings, wanted)
+    if new != start.settings:
+        _check_unchanged(setup, start)
+        setup.tools.write(setup.path / SETTINGS, new.encode())
     setup.forget()
+    return replace(start, settings=new)
 
 
 def _ask(setup: Setup, app_id: str, key: Any) -> Mapping[str, Any]:
@@ -404,7 +427,7 @@ def _new_key(setup: Setup, app_id: str) -> str:
 
 def _first_look(setup: Setup, tried: Mapping[str, str]) -> str:
     return (f"First look whether the App {tried['name']} (started {tried['at']}) is on {_apps(setup)}. When it is there: make a new private key on its page, then in your own terminal: "
-            f"{_import('<that file>', '<App ID>')}. Only when it is not there: nhctl setup app --again")
+            f"{_import('<that file>', '<App ID>')}. Only when it is not there: nhctl setup app --again, or nhctl setup app --again --manual when the page of GitHub did not work")
 
 
 def _after_failure(setup: Setup) -> str:

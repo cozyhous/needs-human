@@ -17,6 +17,10 @@ from .context import Setup
 
 # Automation -> (the watches that it runs). They stand in its precheck too (orca.py).
 WATCHES = {"hourly": ("request", "decision", "question"), "agent-wait": ("agent-wait",)}
+# What a watch has in its state after every good check, beside the number of failed reads. Without it, the watch has lost what it had handled.
+_STATE = {"request": ("snapshot", "reported", "items"), "decision": ("acked", "seen"), "question": ("forwards",)}
+NOT_COVERED = ("Not looked at: the optional watches that you have set up by hand (issues of a project, upstream repositories). "
+               "Step 10 of docs/manual/en/setup.md says where they leave their results.")
 # Without --since: long enough for the last hourly check.
 USUAL = timedelta(minutes=75)
 
@@ -36,7 +40,7 @@ def problems(setup: Setup, since: datetime, automations: Sequence[str] = ("hourl
             found.append(f"{path} is there: a step did not run, or it failed")
     for name in steps:
         if name in ("request", "question", "decision"):
-            found += _failures(watch / name / "state.json")
+            found += _state_problems(name, watch / name / "state.json")
     if "decision" in steps:
         path = watch / "decision" / "pending.json"
         data = _json(path)
@@ -57,9 +61,9 @@ def _hourly(folder: Path, since: datetime) -> list:
     if (folder / "config.err").exists():
         found.append(f"{folder / 'config.err'} is there: the settings could not be read")
     update = _json(folder / "self-update.json")
-    states = [str(item.get("status")) for item in (update or {}).get("checkouts") or []]
-    if len(states) != 2 or set(states) != {"up_to_date"}:
-        found.append(f"{folder / 'self-update.json'} has to say up_to_date for the tool and for the instance, not {', '.join(states) or 'nothing'}")
+    states = {str(item.get("name")): str(item.get("status")) for item in (update or {}).get("checkouts") or [] if isinstance(item, dict)}
+    if states != {"tool": "up_to_date", "instance": "up_to_date"}:
+        found.append(f"{folder / 'self-update.json'} has to say up_to_date for the tool and for the instance, not {', '.join(f'{name}: {status}' for name, status in states.items()) or 'nothing'}")
     summary = (_json(folder / "board-sync.json") or {}).get("summary")
     wrong = {name: summary.get(name) for name in ("conflicts", "problems", "errors") if summary.get(name) != 0} if isinstance(summary, dict) else {"summary": "missing"}
     if wrong:
@@ -67,12 +71,15 @@ def _hourly(folder: Path, since: datetime) -> list:
     return found
 
 
-def _failures(path: Path) -> list:
-    """A failed read is only counted at first."""
+def _state_problems(name: str, path: Path) -> list:
+    """A failed read is only counted at first. A state without its parts is no state of this watch."""
     data = _json(path)
     if data is None:
         return [f"{path} is missing, or cannot be read"]
-    return [f"{path}: {data['failures']} failed reads in a row"] if data.get("failures", 0) else []
+    lost = [part for part in _STATE[name] if not isinstance(data.get(part), dict)]
+    if lost or not isinstance(data.get("failures"), int):
+        return [f"{path} is damaged: {', '.join(lost) or 'failures'} missing. See: nhctl setup status watches"]
+    return [f"{path}: {data['failures']} failed reads in a row"] if data["failures"] else []
 
 
 def _agent_wait(folder: Path, since: datetime) -> list:

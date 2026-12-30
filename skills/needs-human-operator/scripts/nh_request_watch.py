@@ -28,6 +28,8 @@ import nh_watch_common as common  # noqa: E402
 WATCH = common.Watch("request")
 STATE = "state.json"
 CHANGES = "changes.json"
+# How many requests are read, the newest first.
+LIST_LIMIT = 200
 
 _ROUTE_RE = common.mark_re("request-route")
 _ACCEPT_RE = common.mark_re("request-accept")
@@ -189,7 +191,7 @@ def _first_state(state: dict, found: list, now) -> dict:
     return dict(state, snapshot=snapshot, reported=reported, items=state.get("items", {}), failures=0)
 
 
-_BASELINE = common.Baseline(WATCH, STATE, ("snapshot", "reported", "items"), _waiting, _first_state)
+_BASELINE = common.Baseline(WATCH, STATE, ("snapshot", "reported", "items"), _waiting, _first_state, LIST_LIMIT)
 
 
 def _routed_mark(routed_at: str) -> str:
@@ -205,7 +207,7 @@ def _quiet_days(now, updated_at: str) -> int:
 
 
 def _requests() -> list:
-    return json.loads(WATCH.nhctl("issue", "list", "--type", "request", "--state", "all", "--limit", "200", "--json"))
+    return json.loads(WATCH.nhctl("issue", "list", "--type", "request", "--state", "all", "--limit", str(LIST_LIMIT), "--json"))
 
 
 def _show(number: int) -> dict:

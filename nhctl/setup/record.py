@@ -7,6 +7,7 @@
 - values: settings that `setup app` or `import-key` wrote into the file of the instance and that no commit has yet.
 - publish: a change of files of the instance that is not on GitHub yet (files.py).
 - app: the last try to make a GitHub App.
+- untried: what setup has written and has to try out before anything relies on it.
 
 It holds no secrets.
 """
@@ -23,7 +24,7 @@ from .base import Tools
 
 FOLDER_NAME = "setup"
 FILE_NAME = "record.json"
-_PARTS = ("ids", "making", "confirmed", "values")
+_PARTS = ("ids", "making", "confirmed", "values", "untried")
 
 
 class Record:
@@ -63,6 +64,12 @@ class Record:
     @property
     def app(self) -> Optional[Mapping[str, str]]:
         return self._data.get("app")
+
+    def untried(self, what: str) -> bool:
+        return what in self._data["untried"]
+
+    def set_untried(self, what: str, value: bool) -> None:
+        self._change("untried", what, self._now() if value else None)
 
     def start_making(self, what: str, mark: str, **more: str) -> None:
         self._change("making", what, {"mark": mark, "at": self._now(), **more})

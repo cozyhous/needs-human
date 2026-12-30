@@ -82,7 +82,7 @@ def add_parsers(setup: argparse._SubParsersAction, run: Callable[..., None]) -> 
                 what = parser.add_mutually_exclusive_group(required=True)
                 what.add_argument("--plan", metavar="ID", help="the ID that `plan` printed")
                 what.add_argument("--drop-change", action="store_true", help="forget a change of files that did not get to GitHub; the files stay as they are")
-                what.add_argument("--not-made", action="store_true", help="a person has looked: what setup started to make is certainly not there")
+                what.add_argument("--not-made", action="store_true", help="a person has looked: what setup started to make, or an automation that it has made, is certainly not there")
             run(parser, function)
     adopt = setup.add_parser("adopt", help="use something that exists already: its ID is what `plan` shows")
     adopt.add_argument("what", choices=list(ADOPT))
@@ -154,7 +154,7 @@ def show_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optiona
     setup, step = _setup(args, tools), step_named(args.step)
     setup.waits = True
     setup.github.kept = {}
-    header, report = setup.header(), examine(setup, step, args)
+    header, report = setup.header(_planned(setup, step, args)), examine(setup, step, args)
     for name, value in header.items():
         out.write(f"{name}\t{value}\n")
     out.write(f"{step.name}\t{report.state}\t{step.text}\n")
@@ -174,7 +174,7 @@ def apply_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Option
         return _forget(setup, step, args, out)
     setup.waits = True
     setup.github.kept = {}
-    header, report = setup.header(), examine(setup, step, args)
+    header, report = setup.header(_planned(setup, step, args)), examine(setup, step, args)
     if not report.actions:
         out.write(f"{step.name}\t{report.state}\t{step.text}\n")
         _write_report(out, report)
@@ -205,6 +205,11 @@ def apply_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Option
     return 0 if after.state == DONE else 1
 
 
+def _planned(setup: Setup, step: Step, args: argparse.Namespace) -> Optional[config.Partial]:
+    """The settings as the step settings would make them. What it is for has to be seen before the first file is there."""
+    return local.planned_settings(setup, args) if step.name == "settings" else None
+
+
 def take_over(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
     out.write(ADOPT[args.what](_setup(args, tools), args.known_id) + "\n")
     return 0
@@ -228,6 +233,7 @@ def show_health(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optio
     wanted = [what for what in health.WATCHES if what == orca.HOURLY or setup.record.id(what)]
     found = health.problems(setup, since, wanted)
     out.write("".join(f"{problem}\n" for problem in found) or f"Everything was read since {since:%Y-%m-%dT%H:%M:%SZ} ({', '.join(wanted)}).\n")
+    out.write(f"{health.NOT_COVERED}\n")
     return 1 if found else 0
 
 
@@ -328,11 +334,18 @@ def _forget(setup: Setup, step: Step, args: argparse.Namespace, out: TextIO) -> 
         out.write(f"Forgotten: the change of {', '.join(noted['files'])}. Next: nhctl setup plan {step.name}\n")
         return 0
     started = setup.record.started_by(step.name)
-    if not started:
-        raise NhctlError(f"Setup has not started to make anything in the step {step.name}.")
+    gone = orca.gone(setup, step.name) if step.name in (orca.WEBHOOK, orca.AUTOMATIONS) else {}
+    if not started and not gone:
+        raise NhctlError(f"Setup has not started to make anything in the step {step.name}, and nothing that it has made is missing.")
     for what in started:
         setup.record.forget_making(what)
-    out.write(f"Noted that nothing was made ({', '.join(started)}). Next: nhctl setup plan {step.name}\n")
+    for what in gone:
+        setup.record.save_id(what, None)
+    if started:
+        out.write(f"Noted that nothing was made ({', '.join(started)}).\n")
+    if gone:
+        out.write(f"Orca does not have these automations any more, so their IDs were forgotten: {', '.join(f'{what} ({known})' for what, known in gone.items())}.\n")
+    out.write(f"Next: nhctl setup plan {step.name}\n")
     return 0
 
 

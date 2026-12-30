@@ -3,9 +3,12 @@
 import contextlib
 import io
 import json
+import os
 import re
 import shlex
 import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -75,14 +78,21 @@ class InstallPageTest(SetupCase):
 
     def test_with_a_bot(self):
         self.follow(lines_of(part(self.text, "1. nhctl", "7. The final check")))
-        self.assertEqual(self.skipped, ["/tool/install.sh", "~/.local/bin/nhctl setup status", "nhctl setup import-key <downloaded file>.pem --app-id <App ID>"])
+        # tests/test_install.py runs the first two.
+        self.assertEqual(self.skipped, ["command -v nhctl", "/tool/install.sh && ~/.local/bin/nhctl setup status", "nhctl setup import-key <downloaded file>.pem --app-id <App ID>"])
         names = [step.name for step in run.STEPS]
         self.assertEqual(self.states(), {**dict.fromkeys(names, "done"), "trial": "to do"})
         # The final check, item by item.
-        plan, confirm = lines_of(part(self.text, "7. The final check", "Without an operator bot"))
+        plan, confirm, cancel, turn_off = lines_of(part(self.text, "7. The final check", "Without an operator bot"))
         self.world.add_terminal(self.project_folder)
         self.follow([plan])
         self.assertEqual([item["enabled"] for item in self.world.automations], [True, False, False], "1. only the webhook automation is on")
+        # What the page says for a part that fails: the plan alone turns nothing off.
+        known, _out = self.plan(*shlex.split(cancel)[3:])
+        self.assertTrue(self.world.automations[0]["enabled"])
+        code, out, err = self.nhctl(*shlex.split(turn_off.replace("<ID>", known))[1:])
+        self.assertEqual((code, [item["enabled"] for item in self.world.automations]), (0, [False, False, False]), out + err)
+        self.follow([plan])
         self.world.redeliver()
         self.follow([plan])
         self.assertEqual(len(self.world.issues), 1, "3. the question is filed")
@@ -96,10 +106,8 @@ class InstallPageTest(SetupCase):
         self.assertEqual(self.states(), dict.fromkeys(names, "done"))
 
     def test_without_a_bot(self):
-        settings, project = lines_of(part(self.text, "Without an operator bot", "When a step stops"))
-        lines = lines_of(part(self.text, "2. Files, repository, first project", "6. The operator bot and its automations"))
-        self.assertRegex(lines[0] + lines[2], "plan settings .*plan project ")
-        lines[0], lines[2] = settings, project
+        # Its block instead of the one of step 2, as it is.
+        lines = lines_of(part(self.text, "Without an operator bot", "When a step stops")) + lines_of(part(self.text, "3. Labels, board, forms", "6. The operator bot and its automations"))
         lines.remove("nhctl setup plan watches")
         self.follow(lines)
         left_out = ("watches", "bot", "connectors", "webhook", "automations", "trial")
@@ -119,28 +127,96 @@ class ByHandTest(SetupCase):
         self.git("update-ref", "refs/remotes/origin/main", "main")
         shutil.rmtree(self.world.home / ".local" / "state" / "needs-human" / "setup")
         (key, made), = self.world.boards.items()
-        for step, what, known in (("repository", "repository_id", self.world.repository()["id"]), ("board", "board.id", key)):
-            before = self.snapshot()
-            plan, out = self.plan(step)
-            self.assertIsNone(plan)
-            self.assertIn(f"nhctl setup adopt {step} --id ", out)
-            self.assertIn(f"ID {known}", out)
-            self.assertEqual(self.snapshot(), before)
-            code, _out, err = self.nhctl("setup", "adopt", step, "--id", str(known), "--yes")
-            self.assertEqual((code, err), (0, ""))
-            _plan, out = self.plan(step)
-            self.assertRegex(out, rf"then:  {what}: not set -> {known}\n")
-            self.done(step)
-        self.assertEqual((len(self.world.repositories), len(self.world.boards)), (1, 1))
-        self.assertEqual((self.settings()["repository_id"], self.settings()["board"]["id"], self.settings()["board"]["number"]), (self.world.repository()["id"], key, made["number"]))
+        # Something that the owner has filled in and not committed.
+        settings.write_text(settings.read_text(encoding="utf-8").replace("timezone: Europe/Berlin", "timezone: Europe/Paris"), encoding="utf-8")
         app = self.world.add_app("alice-needs-human")
         self.file.write_bytes(self.world.app_key(app))
-        code, out, err = self.nhctl("setup", "import-key", str(self.file), "--app-id", str(app["id"]))
-        self.assertEqual((code, err), (0, ""), out)
+        self.follow_key_section(app)
+        self.assertEqual((self.settings()["repository_id"], self.settings()["timezone"]), (self.world.repository()["id"], "Europe/Paris"))
         self.apply("app")
+        # The board, which setup.md does by hand too, can be taken over later.
+        before = self.snapshot()
+        plan, out = self.plan("board")
+        self.assertIsNone(plan)
+        self.assertIn("nhctl setup adopt board --id ", out)
+        self.assertIn(f"ID {key}", out)
+        self.assertEqual(self.snapshot(), before)
+        code, _out, err = self.nhctl("setup", "adopt", "board", "--id", key, "--yes")
+        self.assertEqual((code, err), (0, ""))
+        self.assertRegex(self.plan("board")[1], rf"then:  board.id: not set -> {key}\n")
+        self.done("board")
+        self.assertEqual((len(self.world.repositories), len(self.world.boards)), (1, 1))
+        self.assertEqual((self.settings()["board"]["id"], self.settings()["board"]["number"]), (key, made["number"]))
         self.assertEqual(self.nhctl("setup", "confirm", "app-private", "--yes")[0], 0)
         self.assertEqual(self.state("app"), "done")
         self.assertEqual((self.settings()["github_app"]["app_id"], self.settings()["github_app"]["slug"]), (str(app["id"]), "alice-needs-human"))
+
+    def follow_key_section(self, app):
+        """The block of "Put the private key into the Keychain", line by line, and nothing else."""
+        text = (MANUALS / "en" / "setup.md").read_text(encoding="utf-8")
+        section = text[text.index("\n### Put the private key into the Keychain"):text.index("\n### Install it")]
+        commit, first, adopt, second, apply, store = lines_of(section)
+        for command in commit.split(" && "):
+            result = self.world.tools().run([word.replace("<instance-dir>", str(self.world.folder)) for word in shlex.split(command)])
+            self.assertEqual(result.code, 0, result.err)
+        _code, out, _err = self.nhctl(*shlex.split(first)[1:])
+        number, = re.findall(r"nhctl setup adopt repository --id (\d+)", out) or re.findall(r"ID (\d+)", out)[:1]
+        _code, out, err = self.nhctl(*shlex.split(adopt.replace("<ID of the repository>", number))[1:])
+        self.assertEqual(err, "")
+        _code, out, _err = self.nhctl(*shlex.split(second)[1:])
+        self.assertRegex(out, rf"then:  repository_id: not set -> {number}\n")
+        plan, = re.findall(r"(?m)^plan\t(\w+)", out)
+        for command in (apply.replace("<ID of the plan>", plan), store.replace("<downloaded file>.pem", str(self.file)).replace("<App ID>", str(app["id"]))):
+            code, out, err = self.nhctl(*shlex.split(command)[1:])
+            self.assertEqual((code, err), (0, ""), out)
+
+
+class FolderBlockTest(unittest.TestCase):
+    """The block of setup.md that makes the instance folder, in both shells, with a gh that only makes an empty repository."""
+
+    def setUp(self):
+        self.home = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
+        gh = self.home / "bin" / "gh"
+        gh.parent.mkdir()
+        gh.write_text('#!/bin/sh\n[ "$2" = create ] && exit 0\n[ -z "$(ls -A "$4" 2>/dev/null)" ] || { echo "not empty" >&2; exit 1; }\nexec git init --quiet -b start "$4"\n', encoding="utf-8")
+        gh.chmod(0o755)
+        text = (MANUALS / "en" / "setup.md").read_text(encoding="utf-8")
+        section = text[text.index("\n### Issue repository and instance folder"):text.index("\n### Labels")]
+        block = re.search(r"(?ms)^```bash\n(.*?)^```$", section).group(1)
+        self.folder, self.pointer = self.home / "inbox", self.home / ".config" / "needs-human" / "instance"
+        for name, value in (("<repo>", "alice/inbox"), ("<instance-dir>", self.folder), ("<tool-dir>", ROOT)):
+            block = block.replace(name, shlex.quote(str(value)))
+        self.block = block
+
+    def follow(self, shell):
+        return subprocess.run([shell, "-c", self.block], capture_output=True, text=True, timeout=60, check=False, env={"HOME": str(self.home), "PATH": f"{self.home}/bin:/usr/bin:/bin"})
+
+    def test_empty_place(self):
+        for shell in ("/bin/bash", "/bin/zsh"):
+            with self.subTest(shell=shell):
+                result = self.follow(shell)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.pointer.read_text(encoding="utf-8"), f"{self.folder}\n")
+                self.assertEqual({path.name for path in self.folder.iterdir()}, {".git", ".gitignore", "config", "registry"})
+                self.assertEqual((self.folder / ".git" / "HEAD").read_text(encoding="utf-8"), "ref: refs/heads/main\n")
+                shutil.rmtree(self.folder)
+                self.pointer.unlink()
+
+    def test_place_of_another_installation(self):
+        self.pointer.parent.mkdir(parents=True)
+        self.pointer.write_text("/other/inbox\n", encoding="utf-8")
+        for shell in ("/bin/bash", "/bin/zsh"):
+            with self.subTest(shell=shell, there="file"):
+                self.assertNotEqual(self.follow(shell).returncode, 0)
+                self.assertEqual(self.pointer.read_text(encoding="utf-8"), "/other/inbox\n")
+                shutil.rmtree(self.folder)
+            with self.subTest(shell=shell, there="folder"):
+                self.folder.mkdir()
+                (self.folder / "thesis.txt").write_text("x", encoding="utf-8")
+                self.assertNotEqual(self.follow(shell).returncode, 0)
+                self.assertEqual([path.name for path in self.folder.iterdir()], ["thesis.txt"])
+                shutil.rmtree(self.folder)
 
 
 class SecondInstanceTest(SetupCase):

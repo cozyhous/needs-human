@@ -451,24 +451,26 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertTrue(real.is_dir() and not real.is_symlink())
 
-    def test_link_is_only_changed_when_it_leads_to_a_needs_human_checkout(self):
+    def test_link_that_leads_somewhere_else_is_left_alone(self):
+        """Also one to another checkout of needs-human, which another installation may use, and one to nothing."""
         folder, name = self.home / ".agents" / "skills", "needs-human-agent"
-        checkout, theirs = self.home / "old", self.home / "theirs"
-        for root in (checkout, theirs):
-            (root / "skills" / name).mkdir(parents=True)
+        checkout = self.home / "old"
+        (checkout / "skills" / name).mkdir(parents=True)
         (checkout / "bin").mkdir()
         (checkout / "bin" / "nhctl").touch()
         folder.mkdir(parents=True)
         link = folder / name
-        for target, changed in ((checkout / "skills" / name, True), (self.home / "gone" / "skills" / name, True), (Path("../../old/skills") / name, True),
-                                (theirs / "skills" / name, False), (self.home / "gone" / "other", False), (self.home, False), (Path("../../theirs/skills") / name, False)):
+        for target in (checkout / "skills" / name, Path("../../old/skills") / name, self.home / "gone" / "skills" / name, self.home):
             with self.subTest(target=target):
                 link.symlink_to(target)
                 for args in (["--dry-run"], []):
                     result = self._run("--source", str(ROOT), *args)
-                    self.assertEqual(result.returncode, 0 if changed else 1)
-                    self.assertEqual("That is something else, so it was left alone" in result.stderr, not changed)
-                self.assertEqual(os.readlink(link), str(ROOT / "skills" / name) if changed else str(target))
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"{link} leads to {target}, not to {ROOT}/skills/{name}, so it was left alone", result.stderr)
+                    self.assertIn(f'delete the link and run this again: rm "{link}"', result.stderr)
+                self.assertEqual(os.readlink(link), str(target))
+                self.assertEqual(self._run("--source", str(ROOT), "--uninstall").returncode, 0)
+                self.assertEqual(os.readlink(link), str(target), "nor does it take the link away")
                 link.unlink()
 
     def test_default_source_is_main_checkout_even_from_worktree(self):

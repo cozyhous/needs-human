@@ -29,7 +29,6 @@ class GitHub:
 
     def __init__(self, tools: Tools):
         self._tools = tools
-        self._user: Optional[Answer] = None
         # Why GitHub did not answer. The steps after that do not try again.
         self._down: Optional[str] = None
         # Answers that are used again while a status or a plan is made. None: ask every time.
@@ -142,9 +141,7 @@ class GitHub:
         return answer
 
     def _me(self) -> Answer:
-        if self._user is None:
-            self._user = self.call("GET", "user")
-        return self._user
+        return self.call("GET", "user")
 
 
 def _parse(text: str) -> Optional[Answer]:

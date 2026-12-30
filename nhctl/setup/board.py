@@ -72,15 +72,18 @@ VIEWS = (
     View("Work Requests", "kind:Request is:open", group="Status"),
 )
 VISIBLE = ("Title", "Priority", "Blocking", "Kind", "Project", "Status")
-# The view that GitHub gives to a new board.
+# The view that GitHub gives to a new board, and the fields that it shows then: these, and some of the others. A view with other fields has
+# been changed by somebody, so it stays.
 FIRST_VIEW = "View 1"
+FIRST_FIELDS = {"Title", "Assignees", "Status"}
+_MORE_FIRST_FIELDS = {"Linked pull requests", "Sub-issues progress"}
 # The built-in workflows that set a status, so they would look like the owner moving a card.
 FORBIDDEN_WORKFLOWS = ("Item closed", "Pull request merged", "Item added to project", "Item reopened", "Auto-close issue", "Pull request linked to issue",
                        "Code changes requested", "Code review approved")
 
 _BOARD = """
       __typename
-      id number title url createdAt closed
+      id number title url createdAt closed public
       owner { __typename ... on User { login databaseId } ... on Organization { login databaseId } }
       repositories(first: 100) { nodes { databaseId nameWithOwner } }
       items(first: 1, archivedStates: [ARCHIVED, NOT_ARCHIVED]) { totalCount }
@@ -142,7 +145,7 @@ def look(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
             found = read(setup, found["id"])
         else:
             _refuse_foreign(setup, owner, title, number, repository)
-            actions.append(_make_action(setup, owner, repository))
+            actions.append(_make_action(setup, owner, title, number, repository))
     else:
         found = checked(setup)
         facts.append(f"{found['title']}: number {found['number']} of {found['owner']['login']}, ID {found['id']}, linked to {repository['full_name']}, {found['items']['totalCount']} items")
@@ -201,11 +204,11 @@ def look_views(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
             person.append(f"The view {view.name} has other settings ({_content_text(_content(same_name))}). Change it on the page of the board, or rename it: {_described(view)}")
         else:
             facts.append(f"{view.name}: right")
-    first = next((item for item in views if _is_first_view(item)), None)
-    if first is not None and found["items"]["totalCount"] == 0 and not person:
+    first = next((item for item in views if item["name"] == FIRST_VIEW), None)
+    if first is not None and _is_first_view(first) and found["items"]["totalCount"] == 0 and not person:
         actions.append(_first_view_action(setup, first))
     elif first is not None:
-        facts.append(f"{FIRST_VIEW} of GitHub is still there. You can delete it")
+        facts.append(f"{FIRST_VIEW} is still there ({_first_text(first)}). When nobody uses it, you can delete it on the page of the board")
     confirmed = setup.record.confirmed("views") or {}
     if not actions and confirmed.get("board") != found["id"]:
         person.append(f"Open {found['url']} and look at the tabs: the order is {', '.join(view.name for view in VIEWS)} (Needs me first, drag them), "
@@ -271,6 +274,8 @@ def _check_place(setup: Setup, found: Mapping[str, Any], repository: Mapping[str
     owner = setup.value("board.owner")
     if str((found["owner"] or {}).get("login") or "").lower() != owner.lower():
         raise Blocked(f"The board {found['id']} belongs to {(found['owner'] or {}).get('login')}, not to {owner}.")
+    if found["public"]:
+        raise Blocked(f"The board {found['title']} (number {found['number']}) is public, so everybody would see the names of the projects. Make it private in its settings first: {found['url']}/settings")
     if found["closed"]:
         raise Blocked(f"The board {found['title']} (number {found['number']}) is closed. Open it again on its page: {found['url']}")
     if repository["id"] not in [item["databaseId"] for item in found["repositories"]["nodes"]]:
@@ -310,12 +315,12 @@ def _list_address(setup: Setup, owner: str) -> str:
     return f"https://github.com/{kind}/{owner}/projects"
 
 
-def _make_action(setup: Setup, owner: str, repository: Mapping[str, Any]) -> Action:
+def _make_action(setup: Setup, owner: str, title: str, number: Optional[int], repository: Mapping[str, Any]) -> Action:
     account = setup.github.account(owner)
 
     def check() -> None:
-        if [board for board in _boards(setup, owner) if repository["id"] in [item["databaseId"] for item in board["repositories"]["nodes"]] and not board["closed"]]:
-            raise Changed(f"{repository['full_name']} has a board now. Nothing was made.")
+        setup.check_repository()
+        _refuse_foreign(setup, owner, title, number, repository)
 
     def run() -> None:
         with in_making(setup, WHAT) as mark:
@@ -362,20 +367,25 @@ def _field_actions(setup: Setup, found: Optional[Mapping[str, Any]], name: str, 
     if field.get("dataType") != "SINGLE_SELECT":
         raise Blocked(f"The board has a field {name} of another kind ({field.get('dataType')}). Rename or delete it on the page of the board.")
     there, before = [option["name"] for option in field["options"]], field["options"]
-    new = _merged(before, wanted, found["items"]["totalCount"] == 0 and name == "Status")
+    empty = found["items"]["totalCount"] == 0 and name == "Status"
+    new = _merged(before, wanted, empty)
+    dropped = [option for option in there if option not in [item["name"] for item in new]]
     left = [option for option in there if option not in [item[0] for item in wanted]]
     if [option["name"] for option in new] == there or (all(option[0] in there for option in wanted) and len(new) == len(there)):
         facts.append(f"{name}: right" + (f". Also there: {', '.join(left)}" if left else ""))
         return []
 
     def check() -> None:
-        now = _field(checked(setup), name)
-        if now is None or now["options"] != before:
+        board = checked(setup)
+        now = _field(board, name)
+        if now is None or now["id"] != field["id"] or now["options"] != before:
             raise Changed(f"The field {name} of the board is not as it was when the plan was made. Nothing was changed.")
+        if dropped and board["items"]["totalCount"]:
+            raise Changed(f"The board has items now, and one of them may have {' or '.join(dropped)}. Nothing was changed.")
 
     shown = ", ".join(f"{option['name']} ({option['id']})" for option in before)
     return [Action(f"{where} (ID {field['id']})", shown, ", ".join(f"{option['name']} ({option.get('id') or 'new'})" for option in new), lambda: _send_options(setup, field["id"], new), check,
-                   effect="every option that stays is sent back with its ID, so no item loses its value")]
+                   effect="every option that stays is sent back with its ID, so no item loses its value" + (f". {', '.join(dropped)} can go, because the board has no items" if dropped else ""))]
 
 
 def _merged(there: Sequence[Mapping[str, Any]], wanted: Sequence[tuple], drop_unused: bool) -> list:
@@ -442,11 +452,11 @@ def _first_view_action(setup: Setup, first: Mapping[str, Any]) -> Action:
     def check() -> None:
         found = checked(setup)
         now = next((item for item in found["views"]["nodes"] if item["id"] == first["id"]), None)
-        names = [item["name"] for item in found["views"]["nodes"]]
-        if now is None or not _is_first_view(now) or found["items"]["totalCount"] or len(names) <= len(VIEWS):
-            raise Changed(f"{FIRST_VIEW} is not as GitHub made it any more, or a view is missing. It was not deleted.")
+        there = [_content(item) for item in found["views"]["nodes"]]
+        if now is None or not _is_first_view(now) or _first_text(now) != _first_text(first) or found["items"]["totalCount"] or any(_wanted_content(view) not in there for view in VIEWS):
+            raise Changed(f"{FIRST_VIEW} is not as it was when the plan was made, one of the seven views is missing, or the board has items. It was not deleted.")
 
-    return Action(f"the view {FIRST_VIEW} (ID {first['id']})", "as GitHub made it", "deleted", lambda: _discard(setup.github.graphql(_DELETE_VIEW, {"view": first["id"]})), check)
+    return Action(f"the view {FIRST_VIEW} (ID {first['id']})", f"as GitHub made it ({_first_text(first)})", "deleted", lambda: _discard(setup.github.graphql(_DELETE_VIEW, {"view": first["id"]})), check)
 
 
 def _discard(_answer: Any) -> None:
@@ -454,8 +464,17 @@ def _discard(_answer: Any) -> None:
 
 
 def _is_first_view(item: Mapping[str, Any]) -> bool:
-    content = _content(item)
-    return item["name"] == FIRST_VIEW and item["layout"] == "TABLE_LAYOUT" and not any(content[key] for key in ("filter", "group", "columns", "sort"))
+    content, shown = _content(item), set(_shown_fields(item))
+    return (item["name"] == FIRST_VIEW and item["layout"] == "TABLE_LAYOUT" and not any(content[key] for key in ("filter", "group", "columns", "sort"))
+            and FIRST_FIELDS <= shown <= FIRST_FIELDS | _MORE_FIRST_FIELDS)
+
+
+def _shown_fields(item: Mapping[str, Any]) -> list:
+    return [node.get("name") or "?" for node in item["fields"]["nodes"] if node]
+
+
+def _first_text(item: Mapping[str, Any]) -> str:
+    return f"{_content_text(_content(item))}, fields {', '.join(_shown_fields(item)) or 'none'}"
 
 
 def _content(item: Mapping[str, Any]) -> dict:

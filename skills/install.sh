@@ -11,8 +11,8 @@
 # The links:
 #   <home>/.agents/skills/<skill> -> <checkout>/skills/<skill>
 #   <home>/.claude/skills/<skill> -> <home>/.agents/skills/<skill>
-# A real file or folder with that name is left alone, and so is a link that leads to something else than a needs-human checkout. The
-# script then ends with 1.
+# Only links that are missing are made. Whatever has that name already is left alone, also a link that leads to another checkout of
+# needs-human or to nothing. The script then says what it is, and ends with 1.
 set -eu
 
 SKILLS="needs-human-agent needs-human-operator needs-human-setup"
@@ -101,20 +101,6 @@ report() {
   [ "$dry_run" -eq 1 ] || echo "$*"
 }
 
-# is_ours <path of the link>: whether the link leads to this skill in a needs-human checkout, or to one that is gone.
-is_ours() {
-  target=$(readlink "$1")
-  case $target in
-    /*) ;;
-    *) target=$(dirname "$1")/$target ;;
-  esac
-  case $target in
-    */skills/"$(basename "$1")") ;;
-    *) return 1 ;;
-  esac
-  [ ! -e "$target" ] || [ -e "$(dirname "$(dirname "$target")")/bin/nhctl" ]
-}
-
 # link <target> <path of the link>
 link() {
   if [ -L "$2" ]; then
@@ -123,18 +109,14 @@ link() {
       echo "Unchanged: $2 -> $1"
       return
     fi
-    if ! is_ours "$2"; then
-      echo "install.sh: $2 leads to $current. That is something else, so it was left alone." >&2
-      failed=1
-      return
-    fi
-    run ln -sfn "$1" "$2"
-    report "Changed: $2 -> $1 (before: $current)"
+    echo "install.sh: $2 leads to $current, not to $1, so it was left alone." >&2
+    echo "  It may belong to another installation. Only when nobody needs it any more, delete the link and run this again: rm \"$2\"" >&2
+    failed=1
   elif [ -e "$2" ]; then
     echo "install.sh: $2 is a file or folder, not a link, so it was left alone." >&2
     failed=1
   else
-    run ln -s "$1" "$2"
+    run ln -sn "$1" "$2"
     report "Created: $2 -> $1"
   fi
 }

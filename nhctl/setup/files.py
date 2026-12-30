@@ -14,7 +14,6 @@ the files, changed the commit, or pushed something in the meantime, setup stops 
 from __future__ import annotations
 
 import difflib
-import hashlib
 import os
 import stat
 from dataclasses import dataclass
@@ -23,7 +22,7 @@ from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 from .. import config
 from ..errors import NhctlError
-from .base import Action, Blocked, Changed, Tools, cleaned
+from .base import Action, Blocked, Changed, Tools, check_inside, cleaned, fingerprint
 from .yamltext import set_values
 
 SETTINGS = str(config.SETTINGS_PATH)
@@ -92,7 +91,8 @@ class Git:
         return self.run("symbolic-ref", "--quiet", "--short", "HEAD", ok=(0, 1)).strip()
 
     def state(self, path: str) -> FileState:
-        """What is where. Blocked for a link and for a file that git treats as a program."""
+        """What is where. Blocked for a link, also on the way to the file, and for a file that git treats as a program."""
+        check_inside(self.folder, path)
         target = self.folder / path
         head = self._entry(self.run("ls-tree", "HEAD", "--", path)) if self.head() else None
         index = self._entry(self.run("ls-files", "--stage", "--", path)) if self.is_checkout() else None
@@ -134,6 +134,9 @@ class Git:
             _mode, mode, _old, new, _how = parts[number].lstrip(":").split(" ")
             files[parts[number + 1]] = new if mode == "100644" else None
         return files
+
+    def message(self, commit: str) -> str:
+        return " ".join(self.run("show", "--no-patch", "--format=%B", commit).split())
 
     def parents(self, commit: str) -> list:
         return self.run("rev-list", "--parents", "-n", "1", commit).split()[1:]
@@ -178,7 +181,7 @@ def publish(
     lines: Mapping[str, Sequence[str]],
     also: Optional[Mapping[str, Sequence[str]]] = None,
 ) -> list:
-    """The actions that write, commit and push these files. A text that is not known yet is a function. also has other contents of a file in
+    """The actions that write, commit and push these files, with the login of the owner. A text that is not known yet is a function. also has other contents of a file in
     the folder that are ours. In a folder without a commit, the files that are there are ours: the step `settings` made them."""
     git: Git = setup.git
     start = git.head()
@@ -190,6 +193,7 @@ def publish(
         texts = {path: text for path, text in texts.items() if text != states[path].head}
         if not texts:
             return []
+        setup.check_login()
         _check_remote(setup, start)
     noted: dict = {}
 
@@ -207,12 +211,13 @@ def publish(
     def check(path: str) -> None:
         if git.head() != start:
             raise Changed(f"{git.folder} is at another commit than when the plan was made.")
+        _check_branch(git)
         _check_file(git, path, {*known[path], *([noted["files"][path]] if noted else [])}, ())
 
     writes = [
         Action(
             target=str(git.folder / path),
-            before="missing" if states[path].folder is None else f"as in commit {start[:12]}" if start else "in no commit yet",
+            before="missing" if states[path].folder is None else f"as in commit {start[:12]}" if start else f"in no commit yet ({fingerprint(states[path].folder)})",
             after="; ".join(lines[path]),
             detail=difference(states[path].folder, text) if isinstance(text, str) else (),
             run=lambda path=path: setup.tools.write(git.folder / path, note()[path].encode()),
@@ -228,6 +233,9 @@ def publish(
         commit.run = lambda: (note(), _commit(setup))
         commit.detail = [line for path, text in texts.items() for line in difference(states[path].head, text)]
         commit.after += f" ({'; '.join(line for path in texts for line in lines[path])})"
+    if start is None:
+        # No commit has these files yet, so the plan names what is in each of them. Whoever changes one after that changes the plan.
+        commit.detail = [f"{path}: {fingerprint(text) if isinstance(text, str) else 'as shown above'}" for path, text in texts.items()]
     return [*writes, commit, push]
 
 
@@ -245,6 +253,8 @@ def unfinished(setup: Any) -> Optional[tuple]:
     remote = git.remote_head()
     if remote != start and (remote == head and committed or _remote_has(setup, noted)):
         return None
+    if git.branch() != MAIN:
+        raise Blocked(f"{where} is not on GitHub, and {git.folder} is on the branch {git.branch() or '(none)'} now. Setup works on {MAIN} only. Go back first: git -C {git.folder} switch {MAIN}")
     if not committed and head != start:
         raise Blocked(f"{where} is not on GitHub, and {git.folder} has another commit now ({str(head)[:12]}, it started from {str(start)[:12] if start else 'no commit'}). "
                       f"Look at both with git and bring the wanted state to {MAIN} of the repository. Then forget this change and plan the step again: nhctl setup apply {noted['step']} --drop-change --yes")
@@ -267,9 +277,11 @@ def unfinished(setup: Any) -> Optional[tuple]:
 
 
 def _finish(setup: Any, message: str, paths: list, start: Optional[str], committed: bool = False) -> list:
-    """The commit and the push."""
+    """The commit and the push. What is pushed is the commit that was looked at right before, whatever happens to the branch meanwhile."""
     git: Git = setup.git
     names = ", ".join(paths)
+    looked_at: dict = {}
+    made = git.head() if committed else None
     commit = Action(
         target=f"{git.folder} (git, branch {MAIN})",
         before=f"commit {start[:12]}" if start else "no commit",
@@ -280,10 +292,11 @@ def _finish(setup: Any, message: str, paths: list, start: Optional[str], committ
     push = Action(
         target=f"{MAIN} of {setup.value('repository')} ({_address(git)})",
         before=f"commit {start[:12]}" if start else "no branch",
-        after="that commit",
-        run=lambda: _push(setup),
-        check=lambda: _check_push(setup),
+        after=f"commit {made}: {git.message(made)}" if made else "that commit",
+        run=lambda: _push(setup, looked_at["commit"]),
+        check=lambda: looked_at.update(commit=_check_push(setup, made)),
         effect="git push",
+        detail=[f"{path}: {fingerprint(text)}" for path, text in setup.record.publish["files"].items()] if made else (),
     )
     return [push] if committed else [commit, push]
 
@@ -303,23 +316,35 @@ def _check_commit(setup: Any) -> None:
     noted, git = setup.record.publish, setup.git
     if noted is None or git.head() != noted["start"]:
         raise Changed(f"{git.folder} is at another commit than when the plan was made.")
+    _check_branch(git)
     for path, text in noted["files"].items():
         _check_file(git, path, {text}, set(noted["files"]))
 
 
-def _check_push(setup: Any) -> None:
+def _check_branch(git: Git) -> None:
+    if git.branch() != MAIN:
+        raise Changed(f"{git.folder} is on the branch {git.branch() or '(none)'} now. Setup works on {MAIN} only.")
+
+
+def _check_push(setup: Any, made: Optional[str]) -> str:
+    """The commit that may be pushed. made: the one that the plan names, when it was there already."""
     noted, git = setup.record.publish, setup.git
-    if noted is None or not _is_ours(git, git.head(), noted):
+    commit = git.head()
+    if noted is None or commit is None or commit != (made or commit) or not _is_ours(git, commit, noted):
         raise Changed(f"The last commit in {git.folder} is not the one of the plan. Nothing was pushed.")
+    _check_branch(git)
     check_addresses(setup)
     setup.check_repository()
     if git.remote_head() != noted["start"]:
         raise Changed(f"Somebody has pushed to {MAIN} of {setup.value('repository')} in the meantime. Nothing was pushed.")
+    return commit
 
 
-def _push(setup: Any) -> None:
+def _push(setup: Any, commit: str) -> None:
     git = setup.git
-    commit = git.head()
+    _check_branch(git)
+    if git.head() != commit:
+        raise Changed(f"There is another commit in {git.folder} since the last look. Nothing was pushed.")
     try:
         git.run("push", "--quiet", "origin", f"{commit}:refs/heads/{MAIN}")
     except NhctlError:
@@ -335,8 +360,7 @@ def _push(setup: Any) -> None:
 def difference(old: Optional[str], new: str) -> list:
     """The lines that change. Of a new file, its size and its hash."""
     if old is None:
-        count = len(new.splitlines())
-        return [f"{count} {'line' if count == 1 else 'lines'}, SHA-256 {hashlib.sha256(new.encode()).hexdigest()[:16]}"]
+        return [fingerprint(new)]
     # The first two lines name the files. Every other line starts with a sign of its own.
     return [line for line in list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))[2:] if not line.startswith("@@")]
 

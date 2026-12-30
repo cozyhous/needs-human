@@ -169,16 +169,22 @@ find_python() {
     "or name one with --python <path>."
 }
 
+made_here="Made by install.sh of needs-human, which makes everything in this folder again when it is needed."
+# has_mark: whether this script made the environment. A file that only has the name of the mark does not count.
+has_mark() {
+  [ -f "$mark" ] && [ ! -L "$mark" ] && [ "$(cat "$mark")" = "$made_here" ]
+}
+
 if [ -L "$venv" ]; then
   stop "$venv is a link, so this script did not make it. Nothing was changed." "Move it away and run this again."
-elif [ -e "$venv" ] && [ ! -f "$mark" ]; then
+elif [ -e "$venv" ] && ! has_mark; then
   if [ -d "$venv" ] && [ -z "$(ls -A "$venv")" ]; then
     # This script may have been stopped right after it made the folder, but it cannot know that.
     stop "$venv is an empty folder without the mark of this script. Nothing was changed." \
       "When nobody needs it, delete it with rmdir and run this again."
   fi
   stop "$venv is there, and this script did not make it. Nothing was changed." "Move it away and run this again."
-elif [ -f "$mark" ] && [ -z "$chosen" ] && works "$venv/bin/python3"; then
+elif has_mark && [ -z "$chosen" ] && works "$venv/bin/python3"; then
   echo "Unchanged: $venv"
 else
   python=$(find_python)
@@ -188,7 +194,7 @@ else
     echo "Making $venv with $python"
     # The mark comes first and stays, so that a run that was stopped is known as ours. Everything else in there is made again.
     [ -d "$venv" ] || mkdir "$venv"
-    [ -f "$mark" ] || printf '%s\n' "Made by install.sh of needs-human, which makes everything in this folder again when it is needed." >"$mark"
+    has_mark || printf '%s\n' "$made_here" >"$mark"
     find "$venv" -mindepth 1 -maxdepth 1 ! -name needs-human.txt -exec rm -rf {} +
     "$python" -m venv "$venv"
     "$venv/bin/python3" -m pip install --quiet --disable-pip-version-check cryptography PyYAML

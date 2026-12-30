@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 8a478881a33ecd82e1aa83aefcc9d9e6ad2e640fc0d36ef2e2a08e91c35e208d -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 9d59ec3ae48e1c1070e7f145e9ecd42d940930e77bcfea8cc151db6f098ae9c3 -->
 
 # needs-human 처음 구성하기
 
@@ -39,6 +39,7 @@ checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두�
 | `<board>` | `board.owner` 계정(보통은 오너)의 Projects 보드 번호 | `board.number` | `1` |
 | `<app-slug>` | GitHub App 설정 페이지의 주소 `https://github.com/settings/apps/<app-slug>`에 나오는 이름(4단계) | `github_app.slug` | `alice-needs-human` |
 | `<keychain-item>` | App 개인 키를 넣은 Keychain 항목 | `github_app.keychain.service` | `needs-human-app-key` |
+| `<keychain-account>` | 이 Keychain 항목의 계정. 보통 오너입니다 | `github_app.keychain.account` | `alice` |
 | `<operator-id>` | 운영 봇의 Agent ID | `operator.agent_id` | `global:claude:operator` |
 | `<bot>` | Orca에서 쓰는 운영 봇 이름 | `operator.bot` | 봇을 만들 때 정한 이름 |
 | `<항목>` | 운영 봇이 기록을 남기는 Orca 항목. 9단계 전에 봇의 대화에서 `orca bot item add --title "needs-human 기록"`으로 만듭니다 | `operator.log_item`(선택) | `item 7` |
@@ -94,11 +95,29 @@ checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두�
 
 ## 2. 저장소와 폴더
 
+### 이미 있는 것 확인
+
+먼저 확인합니다. 이 단계의 명령은 자리가 비어 있을 때만 씁니다.
+
+```bash
+ls -d <tool-dir> <instance-dir> ~/.config/needs-human/instance ~/.local/bin/nhctl 2>/dev/null
+command -v nhctl
+```
+
+- 아무것도 출력하지 않으면 계속합니다.
+- 경로가 나오면 거기 무엇이 있는지 봅니다. 지금 쓰는 설치라면 이 단계를 따르지 않습니다. 무엇이 빠졌는지는 `nhctl setup status`로 봅니다.
+- 시험용처럼 이미 있는 설치 옆에 하나를 더 만들 때는 폴더를 따로 정합니다. 인스턴스 폴더 블록의 마지막 두 줄은 뺍니다. `~/.config/needs-human/instance` 파일은 먼저 있던 설치의 것이기
+  때문입니다. 링크도 마찬가지라서 `install.sh`는 아무것도 바꾸지 않습니다. `nhctl` 대신 `<tool-dir>/bin/nhctl --instance <instance-dir>`을 쓰고, `NHCTL_PYTHON`에는 먼저 있던 설치의 Python(그 도구 폴더의
+  `.venv/bin/python3`)을 넣습니다. 설정의 `paths.state_dir`과 `github_app.keychain.service`에는 다른 데서 쓰지 않는 값을 넣고, `paths.hourly_dir`과 `paths.watch_dir`은 뺍니다. 6단계부터는 먼저 있던 설치에서만
+  합니다. 에이전트와 운영 봇은 `--instance` 없이 `nhctl`을 부르기 때문입니다. 운영 봇까지 있는 설치를 하나 더 만들려면 다른 macOS 사용자를 씁니다.
+
+이 단계의 블록은 모두 `&&`로 이어져 있어서, 명령 하나가 실패하면 거기서 멈추고 뒤의 명령은 실행하지 않습니다. 원인을 고치고 실패한 명령부터 이어서 합니다. 나머지만 따로 실행하지 않습니다.
+
 ### 도구 폴더
 
 ```bash
-gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
-<tool-dir>/install.sh
+gh repo clone cozyhous/needs-human <tool-dir> -- --branch release &&
+  <tool-dir>/install.sh
 ```
 
 - `install.sh`가 nhctl을 설치합니다. 하는 일과 멈췄을 때 할 일은 [5단계](#5-nhctl-설치)에 있습니다.
@@ -110,18 +129,18 @@ gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
 ### 이슈 저장소와 인스턴스 폴더
 
 ```bash
-gh repo create <repo> --private
-gh repo clone <repo> <instance-dir>
-git -C <instance-dir> switch -C main
-cp -R <tool-dir>/templates/instance/config <tool-dir>/templates/instance/registry \
-  <tool-dir>/templates/instance/.gitignore <instance-dir>/
-mkdir -p ~/.config/needs-human
-echo <instance-dir> > ~/.config/needs-human/instance
+gh repo create <repo> --private &&
+  gh repo clone <repo> <instance-dir> &&
+  git -C <instance-dir> switch -C main &&
+  cp -R <tool-dir>/templates/instance/config <tool-dir>/templates/instance/registry \
+    <tool-dir>/templates/instance/.gitignore <instance-dir>/ &&
+  mkdir -p ~/.config/needs-human &&
+  (set -C; echo <instance-dir> > ~/.config/needs-human/instance)
 ```
 
 - 인스턴스 폴더도 고정된 경로에 두고 `main` 브랜치를 유지합니다.
 - `~/.config/needs-human/instance`에는 인스턴스 폴더의 절대 경로 한 줄만 적습니다. nhctl은 `--instance <폴더>`, 환경 변수
-  `NHCTL_INSTANCE_DIR`, 이 파일의 순서로 인스턴스 폴더를 정하고, 현재 폴더에서는 찾지 않습니다.
+  `NHCTL_INSTANCE_DIR`, 이 파일의 순서로 인스턴스 폴더를 정하고, 현재 폴더에서는 찾지 않습니다. 위의 `set -C`는 이미 있는 파일을 덮어쓰지 않게 합니다.
 - 복사한 파일의 자리표시자(`<...>`)를 자기 값으로 바꿉니다.
   - `config/instance.yaml`: 아직 모르는 값(보드 번호, App ID, Installation ID)은 3단계와 4단계에서 채웁니다.
   - `registry/projects.yaml`과 `registry/agents.yaml`: 처음에는 도구 프로젝트(nhctl 자체에 관한 이슈를 받습니다), 시범 프로젝트
@@ -293,24 +312,29 @@ App 페이지에 있는 값 두 개가 `instance.yaml`에 들어갑니다. 둘 �
 
 ### 개인 키를 Keychain에 넣기
 
-이 단계는 에이전트를 거치지 않고 자기 터미널에서 직접 합니다. General 페이지의 Private keys에서 Generate a private key를 누르면 `.pem` 파일을 받습니다. nhctl은 이름만 같은 다른 저장소에서 일하지 않도록, 지금 저장소가 맞는지 먼저
-확인받습니다. 첫 명령이 저장소의 ID를 보여 줍니다.
+이 단계는 에이전트를 거치지 않고 자기 터미널에서 직접 합니다. General 페이지의 Private keys에서 Generate a private key를 누르면 `.pem` 파일을 받습니다.
+
+nhctl은 이름만 같은 다른 저장소에서 일하지 않도록, 지금 저장소가 맞는지 먼저 확인받습니다. 첫 `plan`이 저장소의 ID를 보여 줍니다. `adopt` 뒤의 `plan`은 그 ID가 설정에 어떻게 들어가는지 보여 주고, `apply`가 커밋해
+push합니다. setup은 파일에 다른 변경이 없을 때만 이렇게 하므로, 지금까지 채운 값을 먼저 커밋합니다. git이 커밋할 것이 없다고 하면 그대로 계속합니다.
 
 ```bash
+git -C <instance-dir> commit -am "Fill in the settings" && git -C <instance-dir> push origin main
 nhctl setup plan repository
 nhctl setup adopt repository --id <저장소 ID> --yes
+nhctl setup plan repository
+nhctl setup apply repository --yes --plan <plan의 ID>
 nhctl setup import-key <받은 파일>.pem --app-id <App ID>
 ```
 
 - `import-key`는 어느 App의 키인지 GitHub에 묻고, 키를 base64로 바꿔 Keychain에 넣고, 다시 읽어 비교합니다. 키가 프로그램의 인자에 들어가지 않으므로 프로세스 목록에 나타나지
   않습니다.
 - 항목 이름과 계정은 `instance.yaml`의 `github_app.keychain`에 있습니다. 같은 이름의 항목에 다른 키가 들어 있으면 그대로 두고 멈춥니다. 그때는 다른 이름을 정합니다.
-- 키를 Keychain에 넣었다고 나오면 파일을 지우고 휴지통을 비웁니다. 중간에 멈췄으면 파일을 남겨 둡니다. 메시지를 보고 다시 합니다.
-- 이제 `instance.yaml`에 ID들과 slug가 적혀 있습니다. 5단계에서 커밋합니다.
+- 키를 Keychain에 넣었다고 나오면 명령이 알려 준 대로 `rm`으로 이 파일 하나만 지웁니다. 휴지통을 거치지 않고 바로 지워집니다. 중간에 멈췄으면 파일을 남겨 둡니다. 메시지를 보고 다시 합니다.
+- 이제 `instance.yaml`에 App ID와 slug가 적혀 있습니다. 5단계에서 커밋합니다.
 - 키를 채팅, 이슈, 파일로 보내지 않습니다. 에이전트는 Keychain 항목의 이름만 씁니다.
 - 같은 macOS 사용자의 다른 프로그램도 `security`로 이 항목을 읽을 수 있습니다.
 
-확인: `security find-generic-password -a <owner> -s <keychain-item> >/dev/null && echo ok`가 `ok`를 출력합니다. `-w`를 붙이지 않으면 키는 출력되지
+확인: `security find-generic-password -a <keychain-account> -s <keychain-item> >/dev/null && echo ok`가 `ok`를 출력합니다. `-w`를 붙이지 않으면 키는 출력되지
 않습니다.
 
 ### 설치
@@ -412,7 +436,8 @@ GitHub는 기본 브랜치의 양식만 보여 줍니다. push한 뒤 New issue 
   Claude Code는 뒤의 폴더를 읽습니다.
 - worktree에서 실행해도 링크는 스크립트가 들어 있는 저장소의 기본 checkout을 가리킵니다. 다른 checkout을 쓰려면 `--source <경로>`를 줍니다. `--source` 없이
   실행했는데 git이 도구 폴더를 다른 저장소의 일부로 보면(clone하지 않고 그 저장소 안에 복사한 경우) 아무것도 설치하지 않고 1로 끝납니다.
-- 같은 이름의 실제 파일이나 폴더가 있거나, needs-human checkout이 아닌 곳을 가리키는 링크가 있으면 그대로 두고 1로 끝납니다. 스크립트는 몇 번을 다시 실행해도 됩니다.
+- 같은 이름이 이미 있으면 무엇이든 그대로 둡니다. 다른 checkout을 가리키거나 끊어진 링크도 그대로 둡니다. 다른 설치가 쓰고 있을 수 있기 때문입니다. 이때 스크립트는 무엇이 있는지 알리고 1로 끝납니다. 아무도 쓰지 않는
+  것이면 직접 지우고 다시 실행합니다. 스크립트는 몇 번을 다시 실행해도 됩니다.
 - 링크가 도구 폴더를 가리키므로 `nhctl self-update`로 스킬도 함께 갱신됩니다. `--source`로 고른 checkout은 갱신하지 않습니다.
 - `--uninstall`은 이 스크립트가 지금 만들 링크와 대상이 같은 링크만 지웁니다. `--source`를 주고 설치했으면 지울 때도 같은 `--source`를 줍니다.
 
@@ -606,15 +631,25 @@ webhook이 놓친 것과 오너가 보드에서 옮긴 카드(개인 계정의 �
 감시 스크립트도 `NH_NHCTL`과 `NH_OPERATOR_AGENT`를 씁니다. `NH_WATCH_DIR`은 상태 폴더를, `NH_<설정 키>`는 그 설정을 대신합니다(예: `NH_WATCH_REQUEST_STALE_DAYS`). 상태를 복사해
 시험할 때는 `NH_WATCH_DIR`을 씁니다.
 
-처음 한 번, 지금 상태를 비교 기준으로 저장합니다. 이 단계를 건너뛰면 `request`는 이미 진행 중인 요청을 모두 새것으로 알리고, `decision`은 비교 기준이 없다고 알립니다.
+처음 한 번, 지금 상태를 비교 기준으로 저장합니다. 이 단계를 건너뛰면 `request`는 이미 진행 중인 요청을 모두 새것으로 알리고, `decision`은 비교 기준이 없다고 알립니다. 지금 있는 것은 이 뒤로 모두 처리한 것으로
+보고 다시 알리지 않으므로, 먼저 무엇이 있는지 봅니다. `nhctl setup plan watches`가 목록을 보여 주고, `apply`는 목록이 그대로일 때만 비교 기준을 만듭니다. 손으로 하면 다음과 같습니다.
 
 ```bash
 S=$HOME/.agents/skills/needs-human-operator/scripts
-/usr/bin/python3 -I "$S/nh_request_watch.py" init
-/usr/bin/python3 -I "$S/nh_decision_impact.py" init
+/usr/bin/python3 -I "$S/nh_request_watch.py" init --list
+/usr/bin/python3 -I "$S/nh_decision_impact.py" init --list
 ```
 
-지금 있는 것은 이 뒤로 모두 처리한 것으로 보고 다시 알리지 않습니다. 전에 쓰던 저장소라면 먼저 목록을 봅니다. `init` 대신 `init --list`를 쓰면 목록만 출력하고 아무것도 바꾸지 않습니다.
+- `"baseline": "fine"`이면 이 감시에는 이미 제대로 된 비교 기준이 있습니다. 아래에서 뺍니다. 새로 만들면 아직 기다리는 것을 잃습니다.
+- `issues`가 처리한 것으로 치게 될 목록입니다. 하나씩 확인합니다. 감시는 가장 최근의 작업 요청 200개와 이슈 1,000개까지만 읽고, 이 목록도 같습니다. 이보다 많은 저장소라면 더 오래된 것 가운데 아직 기다리는 것이
+  있는지 브라우저에서 찾아봅니다.
+- 목록에 더 볼 것이 하나도 없을 때만 그 목록의 `hash`로 비교 기준을 만듭니다. 그 사이에 새로 들어온 것이 있으면 스크립트가 멈춥니다. 그때는 목록을 다시 봅니다. `--expect`를 빼면 새로 들어온 것을 알아채지
+  못합니다.
+
+```bash
+/usr/bin/python3 -I "$S/nh_request_watch.py" init --expect <hash>
+/usr/bin/python3 -I "$S/nh_decision_impact.py" init --expect <hash>
+```
 
 precheck를 시험합니다(self-update와 board sync를 실제로 실행합니다).
 
@@ -916,14 +951,16 @@ Ready로 시작합니다. 받을 에이전트는 Ready일 때 `nhctl request acc
 
 1. nhctl을 쓸 수 있을 때, 이 설치에 속한 것을 적어 둡니다.
    - `nhctl setup status webhook`과 `nhctl setup status automations`에 자동화의 ID가 나옵니다. 10단계에서 손으로 만든 선택 자동화는 이 목록에 없습니다. 전체는 `orca automations list`로 봅니다.
-   - `nhctl config show`에 `paths.state_dir`, `paths.hourly_dir`, `paths.watch_dir` 폴더, Keychain 항목, `paths.rules_files`의 파일이 나옵니다.
+   - `nhctl config show`에 `paths.state_dir`, `paths.hourly_dir`, `paths.watch_dir` 폴더, Keychain 항목의 서비스 이름과 계정(`github_app.keychain`), `paths.rules_files`의 파일이 나옵니다.
+   - 다음 둘은 조건이 맞을 때만 이 설치의 것입니다. `~/.config/needs-human/instance` 파일은 `<instance-dir>`이 적혀 있을 때, `~/.local/bin/nhctl` 링크는 `<tool-dir>` 안을 가리킬 때입니다. 둘 다 확인합니다.
+   - 이 사용자에게 시험용 같은 다른 설치가 있으면 그 설정과 비교합니다. 둘이 함께 쓰는 폴더, Keychain 항목, 봇, 도구 폴더는 지우지 않습니다.
 2. 적어 둔 ID의 자동화를 Orca에서 지우고, App의 webhook 설정을 지웁니다. 봇은 이 용도로만 만들었을 때만 지웁니다.
-3. 전역 지침에서 needs-human 절을 뺍니다. `nhctl setup plan rules`로 넣은 절은 `<!-- needs-human rules: <repo> -->` 줄부터
+3. 전역 지침에서 `<repo>`의 needs-human 절을 뺍니다. `nhctl setup plan rules`로 넣은 절은 `<!-- needs-human rules: <repo> -->` 줄부터
    `<!-- end of needs-human rules: <repo> -->` 줄까지입니다. 스킬 링크를 지웁니다: `<tool-dir>/skills/install.sh --uninstall`(6단계에서 `--source`를
    줬으면 똑같이 줍니다)
 4. App 설치를 지우고 App을 삭제합니다(GitHub Settings → Developer settings → GitHub Apps → Edit → Advanced). Keychain에서 키를 지웁니다:
-   `security delete-generic-password -a <owner> -s <keychain-item>`
-5. 1번에서 적은 폴더, `~/.local/bin/nhctl`(도구 폴더로 가는 링크일 때만), `~/.config/needs-human`, 도구 폴더를 지웁니다. 상태 폴더에는 `nhctl setup`의 기록과, 고치기 전 전역 지침의 사본(`setup/backup`)도
-   있습니다.
+   `security delete-generic-password -a <keychain-account> -s <keychain-item>`. 값은 1번에서 적은 것을 씁니다
+5. 1번에서 확인한 것 가운데 이 설치만 쓰는 것을 전체 경로로 하나씩 지웁니다. 폴더 세 개, 파일, 링크, 도구 폴더입니다. 다른 파일도 있는 폴더를 골라 썼으면 needs-human의 파일만 지웁니다. 상태 폴더에는 `nhctl setup`의 기록과, 고치기 전
+   전역 지침의 사본(`setup/backup`)도 있습니다.
 6. 이슈 저장소와 보드에는 결정 기록이 있습니다. 그대로 두거나, 저장소를 보관(archive)하거나, GitHub에서 둘 다 지웁니다. 인스턴스 폴더는 이 저장소의 checkout일 뿐입니다. 지우기
    전에 이 폴더에만 있는 파일과 커밋이 있는지 `git status --ignored`(`tmp/`의 파일은 git이 무시합니다)와 `git log --branches --not --remotes`로 확인합니다.

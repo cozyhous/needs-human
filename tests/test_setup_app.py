@@ -114,6 +114,31 @@ class MakeTest(AppCase):
         self.assertEqual((headers["Cache-Control"], headers["Referrer-Policy"]), ("no-store", "no-referrer"))
         self.assertTrue(all("Do not copy the address" in page for page in self.world.pages if "does not belong" in page or "No answer is taken" in page))
 
+    def test_settings_that_change_while_the_browser_waits(self):
+        """The key would go into the item of other settings. It is not kept then, and the change stays."""
+        path = self.world.folder / "config" / "instance.yaml"
+        text = path.read_text(encoding="utf-8")
+        changed = text.replace("service: needs-human-app-key", "service: another-key")
+        self.assertNotEqual(changed, text)
+
+        def browser(url):
+            path.write_text(changed, encoding="utf-8")
+            self.world.make_app(url)
+
+        self.world.browser = browser
+        self.refuses("app", says="Somebody has changed .*config/instance.yaml while this command ran. It stays as it is now, and the key was not kept")
+        self.assertEqual((self.world.keychain, path.read_text(encoding="utf-8")), ({}, changed))
+        self.assertEqual(len(self.world.apps), 1, "the App is there, and its page can make another key")
+
+    def test_commit_that_comes_while_the_browser_waits(self):
+        def browser(url):
+            self.git("commit", "--quiet", "--allow-empty", "-m", "mine")
+            self.world.make_app(url)
+
+        self.world.browser = browser
+        self.refuses("app", says="Somebody has changed .* while this command ran")
+        self.assertEqual(self.world.keychain, {})
+
     def test_nobody_comes_back(self):
         self.world.browser = lambda url: None
         with mock.patch.object(app, "WAIT", 0.2):
@@ -285,7 +310,7 @@ class ImportTest(AppCase):
         spaced.unlink()
         code, out, err = self.nhctl("setup", "import-key", self.file, "--app-id", made["id"])
         self.assertEqual((code, err), (0, ""), out)
-        self.assertIn(f"Delete the file now, and empty the trash: {self.file}", out)
+        self.assertIn(f"Delete this file now, and nothing else. This deletes it at once, without the trash: rm {self.file}\n", out)
         self.assertEqual((self.values(), self.file.exists()), ((str(made["id"]), "our-app"), True))
         self.finish()
         journal = len(self.world.journal)
@@ -338,6 +363,19 @@ class ImportTest(AppCase):
         self.refuses("app", says="has changes that are not of this step")
         self.app_there()
         self.refuses("import-key", self.file, "--app-id", 1, says="has changes that are not of this step")
+
+    def test_settings_that_change_while_github_answers(self):
+        made = self.app_there()
+        path = self.world.folder / "config" / "instance.yaml"
+        real = self.world.request
+
+        def request(*args):
+            path.write_text(path.read_text(encoding="utf-8").replace("service: needs-human-app-key", "service: another-key"), encoding="utf-8")
+            return real(*args)
+
+        self.world.request = request
+        self.refuses("import-key", self.file, "--app-id", made["id"], says="Somebody has changed .* while this command ran.*Keep the file")
+        self.assertEqual(self.world.keychain, {})
 
     def test_key_that_was_deleted_on_github(self):
         self.install_until("app")

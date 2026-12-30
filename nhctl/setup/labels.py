@@ -51,6 +51,7 @@ def look(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
 
 def for_project(setup: Setup, key: str, name: str) -> list:
     """The action for the label of a project that is not in the Registry yet."""
+    setup.check_repository()
     return _actions(setup, _labels(setup), f"project:{key}", PROJECT_COLOR, _project_text(name))
 
 
@@ -86,7 +87,9 @@ def _actions(setup: Setup, there: Mapping[str, Any], name: str, color: str, text
     place = f"repos/{repository}/labels/{urllib.parse.quote(str(found['name']) if found else name, safe='')}"
 
     def check() -> None:
-        if _shown(setup.github.get(place)) != before:
+        setup.check_repository()
+        now = setup.github.get(place)
+        if _shown(now) != before or (now or {}).get("id") != (found or {}).get("id"):
             raise Changed(f"The label {name} is not as it was when the plan was made.")
 
     def run() -> None:
@@ -95,7 +98,7 @@ def _actions(setup: Setup, there: Mapping[str, Any], name: str, color: str, text
         else:
             setup.github.call("POST", f"repos/{repository}/labels", {"name": name, "color": color, "description": text})
 
-    return [Action(f"label {name} of {repository} (ID {setup.value('repository_id')})", before, f"{name} #{color} \"{text}\"", run, check)]
+    return [Action(f"label {name}{f' (ID {number})' if (number := (found or {}).get('id')) else ''} of {repository} (ID {setup.value('repository_id')})", before, f"{name} #{color} \"{text}\"", run, check)]
 
 
 def _shown(label: Optional[Mapping[str, Any]]) -> str:

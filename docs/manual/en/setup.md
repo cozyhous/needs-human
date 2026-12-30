@@ -40,6 +40,7 @@ file. Once every placeholder is filled in (after step 4), `nhctl config show` pr
 | `<board>` | number of the Projects board in the account `board.owner`, normally the owner's | `board.number` | `1` |
 | `<app-slug>` | name of the GitHub App in the address of its settings page, `https://github.com/settings/apps/<app-slug>` (step 4) | `github_app.slug` | `alice-needs-human` |
 | `<keychain-item>` | Keychain item that holds the private key of the App | `github_app.keychain.service` | `needs-human-app-key` |
+| `<keychain-account>` | account of this Keychain item, normally the owner | `github_app.keychain.account` | `alice` |
 | `<operator-id>` | Agent ID of the operator bot | `operator.agent_id` | `global:claude:operator` |
 | `<bot>` | name of the operator bot in Orca | `operator.bot` | the name you gave the bot |
 | `<item>` | item in Orca in which the operator bot keeps its log. Make it before step 9, in the chat of the bot: `orca bot item add --title "needs-human log"` | `operator.log_item` (optional) | `item 7` |
@@ -95,11 +96,29 @@ again (steps 7, 9 and 10).
 
 ## 2. The repository and the folders
 
+### Is something there already?
+
+Look first. The commands of this step are for empty places.
+
+```bash
+ls -d <tool-dir> <instance-dir> ~/.config/needs-human/instance ~/.local/bin/nhctl 2>/dev/null
+command -v nhctl
+```
+
+- When this prints nothing, go on.
+- When it prints a path, look at what is there. When it is an installation that you use, do not follow this step for it: `nhctl setup status` shows what it lacks.
+- A second installation beside another one, for example for a trial, gets folders of its own. Leave the last two lines of the block for the instance folder out, because the file `~/.config/needs-human/instance`
+  belongs to the first one. `install.sh` changes nothing then, because the link does too. Use `<tool-dir>/bin/nhctl --instance <instance-dir>` instead of `nhctl`, with `NHCTL_PYTHON` set to the Python of the first one
+  (`.venv/bin/python3` in its tool folder). In its settings, choose a `paths.state_dir` and a `github_app.keychain.service` that nobody else uses, and leave out `paths.hourly_dir` and `paths.watch_dir`. Everything from step 6 on is
+  only for the first one, because the agents and the operator bot call `nhctl` without `--instance`. For a second installation with an operator bot, use another macOS user.
+
+In every block of this step, `&&` stops at the first command that fails. Then nothing after it has happened. Correct the reason, and go on with the command that failed. Do not run the rest alone.
+
 ### Tool folder
 
 ```bash
-gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
-<tool-dir>/install.sh
+gh repo clone cozyhous/needs-human <tool-dir> -- --branch release &&
+  <tool-dir>/install.sh
 ```
 
 - `install.sh` installs nhctl. What it does, and what to do when it stops, is in [step 5](#5-installing-nhctl).
@@ -112,18 +131,18 @@ gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
 ### Issue repository and instance folder
 
 ```bash
-gh repo create <repo> --private
-gh repo clone <repo> <instance-dir>
-git -C <instance-dir> switch -C main
-cp -R <tool-dir>/templates/instance/config <tool-dir>/templates/instance/registry \
-  <tool-dir>/templates/instance/.gitignore <instance-dir>/
-mkdir -p ~/.config/needs-human
-echo <instance-dir> > ~/.config/needs-human/instance
+gh repo create <repo> --private &&
+  gh repo clone <repo> <instance-dir> &&
+  git -C <instance-dir> switch -C main &&
+  cp -R <tool-dir>/templates/instance/config <tool-dir>/templates/instance/registry \
+    <tool-dir>/templates/instance/.gitignore <instance-dir>/ &&
+  mkdir -p ~/.config/needs-human &&
+  (set -C; echo <instance-dir> > ~/.config/needs-human/instance)
 ```
 
 - Keep the instance folder at a fixed path too, on the branch `main`.
 - `~/.config/needs-human/instance` holds one line: the absolute path of the instance folder. nhctl looks at `--instance <folder>`, then at the
-  environment variable `NHCTL_INSTANCE_DIR`, then at this file. It never looks in the current folder.
+  environment variable `NHCTL_INSTANCE_DIR`, then at this file. It never looks in the current folder. `set -C` keeps the line above from replacing a file that is there.
 - Replace the placeholders (`<...>`) in the copied files with your values.
   - `config/instance.yaml`: values that you do not have yet (board number, App ID, Installation ID) follow in steps 3 and 4.
   - `registry/projects.yaml` and `registry/agents.yaml`: start with the tool project (it receives issues about nhctl itself), one pilot
@@ -300,24 +319,29 @@ The page of the App has two values that belong into `instance.yaml`. Neither is 
 
 ### Put the private key into the Keychain
 
-Do this yourself in your own terminal, not through an agent. Under Private keys on the General page, click Generate a private key. You get a `.pem` file. nhctl first needs to know that your repository is the right
-one, so that it never works on another one of the same name. The first command shows its ID.
+Do this yourself in your own terminal, not through an agent. Under Private keys on the General page, click Generate a private key. You get a `.pem` file.
+
+nhctl first needs to know that your repository is the right one, so that it never works on another one of the same name. The first `plan` shows its ID. After `adopt`, the second one shows how the ID gets into the
+settings, and `apply` commits and pushes that. Setup does this only when the files have no other changes, so commit first what you have filled in by now. When git says that there is nothing to commit, go on.
 
 ```bash
+git -C <instance-dir> commit -am "Fill in the settings" && git -C <instance-dir> push origin main
 nhctl setup plan repository
 nhctl setup adopt repository --id <ID of the repository> --yes
+nhctl setup plan repository
+nhctl setup apply repository --yes --plan <ID of the plan>
 nhctl setup import-key <downloaded file>.pem --app-id <App ID>
 ```
 
 - `import-key` asks GitHub which App the key belongs to, stores the key in the Keychain, encoded with base64, reads it again and compares. The key is in no argument of a program, so it never appears in the list
   of processes.
 - The name of the item and the account are in `github_app.keychain` of `instance.yaml`. When there is an item with this name that has another key, it stays as it is and the command stops. Choose another name then.
-- When the command says that the key is in the Keychain, delete the file and empty the trash. When it stops, the file has to stay. Look at the message and try again.
-- The IDs and the slug are now changes in `instance.yaml`. You commit them in step 5.
+- When the command says that the key is in the Keychain, delete this one file with `rm`, as the command shows it. It is gone at once and does not go through the trash. When the command stops, the file has to stay. Look at the message and try again.
+- The ID of the App and the slug are now changes in `instance.yaml`. You commit them in step 5.
 - Do not send the key through a chat, an issue or a file. Agents use only the name of the Keychain item.
 - Other programs of the same macOS user can read the item with `security` too.
 
-Check: `security find-generic-password -a <owner> -s <keychain-item> >/dev/null && echo ok` prints `ok`. Without `-w` it does not
+Check: `security find-generic-password -a <keychain-account> -s <keychain-item> >/dev/null && echo ok` prints `ok`. Without `-w` it does not
 print the key.
 
 ### Install it
@@ -424,7 +448,8 @@ it fails or postpones, it writes one line to stderr and still succeeds. `NHCTL_N
   the first folder, Claude Code the second.
 - The links point to the main checkout of the repository that contains the script, also when you run it in a worktree. Choose another checkout with
   `--source <path>`. Without `--source`, the script installs nothing and ends with 1 when git takes the tool folder for a part of another repository (it was copied into one, not cloned).
-- If a real file or folder with that name exists, or a link that leads to something else than a needs-human checkout, it is left alone and the script ends with 1. You can run the script again at any time.
+- Whatever has one of these names already is left alone, also a link that leads to another checkout or to nothing, because another installation may need it. The script then says what it is and ends with 1. When nobody needs it any more,
+  delete it yourself and run the script again. You can run the script again at any time.
 - The links point into the tool folder, so `nhctl self-update` updates the skills as well. It does not update another checkout that you chose with `--source`.
 - `--uninstall` removes only links with the targets that the script would give them now. If you installed with `--source`, give the same `--source` again.
 
@@ -631,15 +656,25 @@ The watch scripts use `NH_NHCTL` and `NH_OPERATOR_AGENT` too. `NH_WATCH_DIR` rep
 setting (for example `NH_WATCH_REQUEST_STALE_DAYS`). Use `NH_WATCH_DIR` for a trial with a copy of the state.
 
 Save the present state as the baseline once. If you skip this, `request` reports every request that is already in progress as new, and `decision` says that
-it has no baseline.
+it has no baseline. Everything that is there now counts as handled after this and is never reported, so look at it first. `nhctl setup plan watches` shows it, and `apply` makes the baselines only when the list is
+still the same. By hand it is this:
 
 ```bash
 S=$HOME/.agents/skills/needs-human-operator/scripts
-/usr/bin/python3 -I "$S/nh_request_watch.py" init
-/usr/bin/python3 -I "$S/nh_decision_impact.py" init
+/usr/bin/python3 -I "$S/nh_request_watch.py" init --list
+/usr/bin/python3 -I "$S/nh_decision_impact.py" init --list
 ```
 
-Everything that is there now counts as handled after this and is never reported. When the repository was used before, look at it first: `init --list` instead of `init` prints it and changes nothing.
+- `"baseline": "fine"`: this watch has a good baseline. Leave it out below, because a new one would drop what still waits in it.
+- `issues` is what would count as handled. Go through it. The watches read the newest 200 work requests and the newest 1,000 issues, and so does this list. In a repository with more of them, look for older ones that still
+  wait in the browser.
+- Only when nothing on the list is needed any more, make the baseline with the `hash` of this list. When something has come in since then, the script stops, and you look again. Without `--expect` it
+  would not notice that.
+
+```bash
+/usr/bin/python3 -I "$S/nh_request_watch.py" init --expect <hash>
+/usr/bin/python3 -I "$S/nh_decision_impact.py" init --expect <hash>
+```
 
 Try the precheck (it really runs self-update and board sync):
 
@@ -987,14 +1022,16 @@ Check: `nhctl whoami` prints the right Agent ID in every workspace, and the issu
 
 1. While nhctl still works, note what belongs to this installation:
    - `nhctl setup status webhook` and `nhctl setup status automations` show the IDs of the automations. The optional ones that you made by hand in step 10 are not in this list. `orca automations list` shows all.
-   - `nhctl config show` shows the folders `paths.state_dir`, `paths.hourly_dir` and `paths.watch_dir`, the Keychain item, and the files in `paths.rules_files`.
+   - `nhctl config show` shows the folders `paths.state_dir`, `paths.hourly_dir` and `paths.watch_dir`, the service and the account of the Keychain item (`github_app.keychain`), and the files in `paths.rules_files`.
+   - Two things belong to this installation only under a condition: the file `~/.config/needs-human/instance` when it names `<instance-dir>`, and the link `~/.local/bin/nhctl` when it leads into `<tool-dir>`. Look at both.
+   - When this user has another installation, for example a trial, compare its settings with these. A folder, a Keychain item, a bot or a tool folder that both use stays.
 2. Delete these automations in Orca, by their IDs, and then the webhook settings of the App. Delete the bot only if you made it for this and nothing else.
-3. Remove the needs-human section from the global instructions. When `nhctl setup plan rules` wrote it, it is everything from the line `<!-- needs-human rules: <repo> -->` to the line
+3. Remove the needs-human section of `<repo>` from the global instructions. When `nhctl setup plan rules` wrote it, it is everything from the line `<!-- needs-human rules: <repo> -->` to the line
    `<!-- end of needs-human rules: <repo> -->`. Remove the links of the skills: `<tool-dir>/skills/install.sh --uninstall` (with the same `--source` as in step 6, if you
    used it)
 4. Uninstall the App and delete it (GitHub Settings → Developer settings → GitHub Apps → Edit → Advanced). Delete its key from the Keychain:
-   `security delete-generic-password -a <owner> -s <keychain-item>`
-5. Delete the folders from item 1, `~/.local/bin/nhctl` if it is the link to the tool folder, `~/.config/needs-human` and the tool folder. The state folder also has the notes of `nhctl setup` and copies of your global
-   instructions from before each change (`setup/backup`).
+   `security delete-generic-password -a <keychain-account> -s <keychain-item>`, with the values from item 1
+5. Delete what belongs to this installation alone (item 1), each by its whole path: the three folders, the file, the link and the tool folder. When you had chosen a folder that also has other files in it, delete only
+   those of needs-human. The state folder also has the notes of `nhctl setup` and copies of your global instructions from before each change (`setup/backup`).
 6. The issue repository and the board hold your decisions. Keep them, archive the repository, or delete both on GitHub. The instance folder is only a checkout of the repository. Before you delete it, look
    for files and commits that are only there: `git status --ignored` (the files in `tmp/` are ignored) and `git log --branches --not --remotes`.

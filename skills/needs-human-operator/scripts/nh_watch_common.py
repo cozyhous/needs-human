@@ -261,7 +261,7 @@ class Baseline:
     go, and leaves results alone that nobody took yet.
     """
 
-    def __init__(self, watch: Watch, file: str, fields: tuple, collect: Callable[[], list], make: Callable[[dict, list, dt.datetime], dict]):
+    def __init__(self, watch: Watch, file: str, fields: tuple, collect: Callable[[], list], make: Callable[[dict, list, dt.datetime], dict], limit: int):
         self._watch = watch
         self._file = file
         # The fields that hold an object. The first one is there as soon as there is a baseline.
@@ -270,11 +270,13 @@ class Baseline:
         self._collect = collect
         # The new state from the old one, the list and the time before it was read.
         self._make = make
+        # How many issues the watch reads at most, the newest first. Whoever goes through the list has to know that it does not go further back.
+        self._limit = limit
 
     def show(self) -> None:
         found, _state = self._look()
         issues = [] if found == "fine" else self._read()
-        print(json.dumps({"baseline": found, "hash": _hash(found, issues), "issues": issues}, ensure_ascii=False, indent=1))
+        print(json.dumps({"baseline": found, "hash": _hash(found, issues), "limit": self._limit, "issues": issues}, ensure_ascii=False, indent=1))
 
     def make(self, expected: str) -> None:
         with self._watch.locked():

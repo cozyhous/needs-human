@@ -45,6 +45,8 @@ def look(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
         else:
             what = f"{len(issues)} issues would count as handled and would not be reported any more"
         facts.append(f"{name}: {'no baseline yet' if state == 'none' else f'{path} is damaged'}. {what[0].upper()}{what[1:]}")
+        if issues:
+            facts.append(f"{name}: the list covers the newest {found['limit']} {'work requests' if name == 'request' else 'issues'} at most, as the watch itself. Look for older ones that still wait in the browser")
         lines = [_line(entry) for entry in issues]
         if (issues or state == "damaged") and not restart:
             facts += [f"   {line}" for line in lines] if options is not None else []
@@ -56,7 +58,7 @@ def look(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
     if person:
         return Report(PERSON, facts, list(dict.fromkeys(person)))
     started = setup.partial.raw(STARTED)
-    if started is not None and not actions and not setup.noted_values():
+    if started is not None and not actions and not setup.noted_values() and not setup.record.untried(WHAT):
         return Report(DONE, [*facts, f"started on {started}"])
     actions.append(Action(", ".join(str(_state_file(setup, name).parent) for name in WATCHES), "not tried since the start", "each watch has read everything once", lambda: _try(setup), lambda: None))
     today = setup.tools.now().strftime("%Y-%m-%d")
@@ -85,7 +87,9 @@ def _check(setup: Setup, name: str, known: str) -> None:
 
 
 def _make(setup: Setup, name: str, known: str) -> None:
-    """The watch compares the list once more while it holds its lock."""
+    """The watch compares the list once more while it holds its lock. A baseline alone does not show that the watch can read everything, so it
+    is noted first that this is still to be seen."""
+    setup.record.set_untried(WHAT, True)
     result = run_script(setup, WATCHES[name][0], "init", "--expect", known, timeout=_LIST_TIMEOUT)
     if result.code != 0:
         raise Blocked(f"The watch {name} has made no baseline: {cleaned(result.err or result.out)}")
@@ -100,6 +104,8 @@ def _try(setup: Setup) -> None:
         problem = failure(setup, name)
         if problem:
             raise Blocked(f"The watch {name} could not read everything: {problem}")
+    if setup.record.untried(WHAT):
+        setup.record.set_untried(WHAT, False)
 
 
 def failure(setup: Setup, name: str) -> str:

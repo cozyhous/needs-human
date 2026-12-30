@@ -235,6 +235,12 @@ def adopt_automation(setup: Setup, what: str, known_id: str) -> str:
     return f"Noted: \"{found['name']}\" ({known_id}) is the automation for {what}. Next: nhctl setup plan {step_of(what)}"
 
 
+def gone(setup: Setup, step: str) -> dict:
+    """What -> noted ID, for the automations of this step that Orca does not have any more."""
+    there = {item.get("id") for item in Orca(setup.tools).automations()}
+    return {what: known for what in KINDS if step_of(what) == step for known in [setup.record.id(what)] if known is not None and known not in there}
+
+
 def step_of(what: str) -> str:
     return WEBHOOK if what == WEBHOOK else AUTOMATIONS
 
@@ -258,17 +264,15 @@ def look_automation(setup: Setup, kind: Automation) -> tuple:
     if known is None:
         started = find_started(setup, kind.what, lambda mark: [item for item in orca.automations() if mark in item["name"]], "the automations of the bot in Orca")
         if started is not None:
-            return [], [Action(f"automation {started['id']}", f"\"{started['name']}\", made by an earlier run", "its ID is noted", lambda: setup.record.save_id(kind.what, started["id"]), lambda: None),
-                        *_changes(setup, kind, started, fields, bot)]
-        same = [item for item in orca.automations() if item["name"] == fields["name"]]
-        if same:
-            raise Blocked(f"Orca has an automation \"{fields['name']}\" already: {', '.join(item['id'] for item in same)}. Setup did not make it. When it is the one of this instance: "
-                          f"nhctl setup adopt {kind.what} --id <ID> --yes. When it belongs to another instance, give this one other names: nhctl setup plan settings --set operator.automation_prefix=<text>")
-        return [], [Action(f"a new automation of the bot {bot['name']} ({bot['id']})", "there is none", f"\"{fields['name']}\", turned off: {_told(fields)}", lambda: _make(setup, kind, fields, bot), lambda: None,
-                           effect="its ID is noted", detail=difference(None, fields["prompt"]))]
+            _check_made(kind, started, bot)
+            return [], [Action(f"automation {started['id']} of the bot {bot['name']} ({bot['id']})", f"\"{started['name']}\", made by an earlier run, {'on' if started.get('enabled') else 'off'}",
+                               "it is off, and its ID is noted", lambda: _take_made(setup, kind, started), lambda: _check_same(setup, started, bot)), *_changes(setup, kind, started, fields, bot)]
+        _check_free(setup, kind, fields, bot)
+        return [], [Action(f"a new automation of the bot {bot['name']} ({bot['id']})", "there is none", f"\"{fields['name']}\", turned off: {_told(fields)}", lambda: _make(setup, kind, fields, bot),
+                           lambda: _check_free(setup, kind, fields, bot), effect="its ID is noted", detail=difference(None, fields["prompt"]))]
     found = orca.automation(known)
     if found is None:
-        raise Blocked(f"Orca has no automation with the ID {known} any more (for {kind.what}). When somebody deleted it on purpose and setup shall make a new one: nhctl setup apply {step_of(kind.what)} --not-made --yes")
+        raise Blocked(f"Orca has no automation with the ID {known} any more (for {kind.what}). When somebody deleted it on purpose, forget it: nhctl setup apply {step_of(kind.what)} --not-made --yes. After that, setup makes a new one, or you take over another one with nhctl setup adopt {kind.what} --id <ID> --yes")
     if (found.get("bot") or {}).get("botId") != bot["id"]:
         raise Blocked(f"The automation {known} does not run as {bot['name']} any more. Look at it in Orca.")
     actions = _changes(setup, kind, found, fields, bot)
@@ -327,19 +331,47 @@ def _changes(setup: Setup, kind: Automation, found: Mapping[str, Any], fields: M
         return []
     known = found["id"]
 
-    def check() -> None:
-        again = orca.automation(known)
-        if again is None or found_fields(again) != now or (again.get("bot") or {}).get("botId") != bot["id"]:
-            raise Changed(f"The automation {known} is not as it was when the plan was made. Nothing was changed.")
-
     def run() -> None:
-        orca.change("change", "edit", known, *_options(different, fields))
+        orca.change("change", "edit", known, *_options(different, fields), *_removed(different, now))
 
     lines = [f"{name}: {_shown(now[name])} -> {_shown(value)}" for name, value in different.items() if name != "prompt"]
     if "prompt" in different:
         lines += ["prompt:", *difference(now["prompt"], fields["prompt"])]
     state = "it is on, and stays on" if found.get("enabled") else "it is off, and stays off"
-    return [Action(f"automation {known}", f"\"{found['name']}\"", f"changed: {', '.join(different)}", run, check, effect=state, detail=lines)]
+    return [Action(f"automation {known}", f"\"{found['name']}\"", f"changed: {', '.join(different)}", run, lambda: _check_same(setup, found, bot), effect=state, detail=lines)]
+
+
+def _check_same(setup: Setup, found: Mapping[str, Any], bot: Mapping[str, Any]) -> None:
+    again = Orca(setup.tools).automation(found["id"])
+    if again is None or found_fields(again) != found_fields(found) or (again.get("bot") or {}).get("botId") != bot["id"]:
+        raise Changed(f"The automation {found['id']} is not as it was when the plan was made. Nothing was changed.")
+
+
+def _check_free(setup: Setup, kind: Automation, fields: Mapping[str, Any], bot: Mapping[str, Any]) -> None:
+    """Orca makes an automation for the name of a bot, so no other bot may have it. And an automation of that name belongs to somebody else."""
+    orca = Orca(setup.tools)
+    named = [item["id"] for item in orca.bots() if item["name"] == bot["name"]]
+    if named != [bot["id"]]:
+        raise Blocked(f"Orca has these bots with the name {bot['name']}: {', '.join(named) or 'none'}. Setup needs exactly the bot {bot['id']} with that name. Rename the others in Orca. Nothing was made.")
+    same = [item["id"] for item in orca.automations() if item["name"] == fields["name"]]
+    if same:
+        raise Blocked(f"Orca has an automation \"{fields['name']}\" already: {', '.join(same)}. Setup did not make it. When it is the one of this instance: "
+                      f"nhctl setup adopt {kind.what} --id <ID> --yes. When it belongs to another instance, give this one other names: nhctl setup plan settings --set operator.automation_prefix=<text>")
+
+
+def _check_made(kind: Automation, found: Mapping[str, Any], bot: Mapping[str, Any]) -> None:
+    """Blocked when the automation with our mark runs as another bot. Its ID is not noted then."""
+    if (found.get("bot") or {}).get("botId") != bot["id"]:
+        raise Blocked(f"The automation \"{found['name']}\" ({found['id']}) that setup has made runs as another bot than {bot['name']} ({bot['id']}). It is not used. Delete it in Orca. Then: "
+                      f"nhctl setup apply {step_of(kind.what)} --not-made --yes")
+
+
+def _take_made(setup: Setup, kind: Automation, found: Mapping[str, Any]) -> None:
+    """Notes the ID of an automation that carries our mark. It is off from here on, whatever Orca made of it."""
+    if found.get("enabled") is not False:
+        Orca(setup.tools).turn(found["id"], False)
+    setup.record.save_id(kind.what, found["id"])
+    setup.record.forget_making(kind.what)
 
 
 def _make(setup: Setup, kind: Automation, fields: Mapping[str, Any], bot: Mapping[str, Any]) -> None:
@@ -357,14 +389,15 @@ def _make(setup: Setup, kind: Automation, fields: Mapping[str, Any], bot: Mappin
                 setup.record.forget_making(kind.what)
             raise
     found = find_started(setup, kind.what, lambda mark: [item for item in orca.automations() if mark in item["name"]], "the automations of the bot in Orca")
-    if found.get("enabled") is not False:
+    if (found.get("bot") or {}).get("botId") != bot["id"] and found.get("enabled") is not False:
+        # It carries our mark, so it may be turned off.
         orca.turn(found["id"], False)
-    setup.record.save_id(kind.what, found["id"])
-    setup.record.forget_making(kind.what)
+    _check_made(kind, found, bot)
+    _take_made(setup, kind, found)
     now = found_fields(found)
     wrong = [f"{name} is {_shown(now[name])}" for name in ("runs in", "results to") if now[name] != fields[name]]
-    if wrong or (found.get("bot") or {}).get("botId") != bot["id"]:
-        raise Blocked(f"Orca has made the automation {found['id']} in another way than asked: {', '.join(wrong) or 'another bot'}. It is turned off.")
+    if wrong:
+        raise Blocked(f"Orca has made the automation {found['id']} in another way than asked: {', '.join(wrong)}. It is turned off.")
     orca.change("rename", "edit", found["id"], "--name", fields["name"])
 
 
@@ -380,6 +413,12 @@ def _options(changed: Mapping[str, Any], fields: Mapping[str, Any]) -> list:
     for event in changed.get("events") or ():
         options += ["--on", _event_text(event)]
     return options
+
+
+def _removed(changed: Mapping[str, Any], now: Mapping[str, Any]) -> list:
+    """The options of `orca automations edit` that take away what an automation has and should not have."""
+    empty = {"schedule": ("--trigger", "none"), "precheck": ("--precheck", ""), "events": ("--on", "none")}
+    return [word for name, option in empty.items() if name in changed and not changed[name] and now[name] for word in option]
 
 
 def _event_text(event: Mapping[str, Any]) -> str:

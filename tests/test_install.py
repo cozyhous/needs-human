@@ -7,6 +7,8 @@ without any download, and nhctl is a fake too.
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -254,6 +256,40 @@ class EnvironmentTest(InstallCase):
                 before = self.snapshot()
                 self.assert_nothing_changed(before, self.install(), str(self.venv), *(["rmdir"] if name == "empty folder" else []))
                 shutil.rmtree(self.venv) if self.venv.is_dir() and not self.venv.is_symlink() else self.venv.unlink()
+
+    def test_first_block_of_the_manual(self):
+        """docs/manual/en/install.md, step 1, in both shells. After an install.sh that stops, nothing that is called nhctl runs."""
+        page = (ROOT / "docs" / "manual" / "en" / "install.md").read_text(encoding="utf-8")
+        look, block = re.findall(r"(?ms)^```bash\n(.*?)^```$", page[page.index("\n## 1. nhctl"):page.index("\n## 2. ")])
+        block = block.replace("<tool-dir>", shlex.quote(str(self.tool)))
+        for shell in ("/bin/bash", "/bin/zsh"):
+            for taken in (False, True):
+                with self.subTest(shell=shell, taken=taken):
+                    if taken:
+                        script(self.link)
+                    before = self.snapshot()
+                    result = self.install("-c", block, command=shell)
+                    if taken:
+                        self.assert_nothing_changed(before, result, "nhctl")
+                        self.assertFalse((self.home / "called").exists())
+                        self.assertEqual(self.install("-c", look, command=shell).stdout.strip(), str(self.link))
+                    else:
+                        self.assert_installed(result)
+                        self.assertEqual(result.stdout.count("nhctl 9.9 from"), 2, "once by the script, once by the line after it")
+                    self.link.unlink()
+
+    def test_file_that_only_has_the_name_of_the_mark(self):
+        """The mark allows this script to empty the folder, so another file, or a link to a real mark, does not count."""
+        self.assert_installed(self.install())
+        real = self.base / "a real mark"
+        shutil.copy(self.venv / "needs-human.txt", real)
+        for name, make in {"empty": lambda mark: mark.touch(), "other words": lambda mark: mark.write_text("My notes about needs-human\n"), "link": lambda mark: mark.symlink_to(real)}.items():
+            with self.subTest(name):
+                shutil.rmtree(self.venv)
+                script(self.venv / "bin" / "python3")
+                make(self.venv / "needs-human.txt")
+                before = self.snapshot()
+                self.assert_nothing_changed(before, self.install(), str(self.venv), "did not make it")
 
     def test_goes_on_after_a_stop(self):
         for env in ({"STOP_AT": "venv"}, {"STOP_AT": "pip"}, {"NO_NETWORK": "1"}, {"BAD_PACKAGES": "1"}):

@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 5d83123b5a2a57b5587b287afac86566aadcfd3c61ced20ee681f361e4fe2c61 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 969b99faa6a789fdc1915d0da1bf583ad2fb5ed4e92775fb4f8ae56d39699940 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -59,7 +59,7 @@ Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-se
 - 상태는 `done`(끝남), `to do`(할 일이 있음), `for a person`(사람이 할 일), `waiting`(다음 1시간 점검처럼 먼저 일어나야 하는 일이 있음), `blocked`(다른 단계가 먼저이거나 고칠 것이 있음),
   `left out`(여기서는 필요 없음), `unknown`(네트워크가 끊긴 경우처럼 읽지 못함)입니다.
 - **언제 멈춰도 됩니다.** 상태는 늘 GitHub, Orca, 파일에서 읽습니다. 그래서 `status`가 지금 위치를 알고, 같은 단계를 다시 실행하면 멈춘 데서 이어집니다.
-- **다른 것을 바꿔치기하지 않습니다.** 이름이 같은 저장소, 보드, 자동화, 링크, Keychain 항목, 절이 이미 있고 setup이 만든 것이 아니면 그 단계는 멈춥니다. 무엇을 찾았는지, 어떻게 하면
+- **이미 있는 것을 덮어쓰지 않습니다.** 이름이 같은 저장소, 보드, 자동화, 링크, Keychain 항목, 절이 있는데 setup이 만든 것이 아니면 그 단계는 멈춥니다. 무엇을 찾았는지, 어떻게 하면
   되는지 함께 나옵니다.
 - 인스턴스 폴더의 파일을 바꾸면 단계마다 커밋 하나로 이슈 저장소에 push합니다. 커밋하지 않은 변경이 있으면 그 단계는 멈춥니다.
 - 비밀이 아닌 값(App ID, 보드 번호 등)은 `config/instance.yaml`에 있습니다. 봇과 자동화의 ID, 그리고 확인한 내용은 상태 폴더의 `setup/record.json`에
@@ -67,14 +67,22 @@ Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-se
 
 ## 1. nhctl
 
+셸이 이 이름을 이미 알고 있는지 먼저 봅니다.
+
 ```bash
-<tool-dir>/install.sh
-~/.local/bin/nhctl setup status
+command -v nhctl
 ```
 
-`install.sh`는 `<tool-dir>/.venv`에 Python 환경을 만들어 `cryptography`와 `PyYAML` 패키지를 내려받고, `~/.local/bin/nhctl` 링크를 만듭니다. `--dry-run`을 주면 무엇을 할지 말하기만 합니다. 셸이 이미 `nhctl`이라는
-다른 프로그램을 실행하고 있으면 아무것도 바꾸지 않고 그 위치를 알려 줍니다([setup.md의 5단계](setup.md#5-nhctl-설치)). `~/.local/bin`이 `PATH`에 없다고 나오면 셸 설정 파일에
-더합니다. 그때까지는 아래 명령의 `nhctl`을 `~/.local/bin/nhctl`로 씁니다.
+아무것도 나오지 않거나, `install.sh`를 전에 실행했다면 `~/.local/bin/nhctl`의 전체 경로가 나와야 합니다. 다른 경로, alias, 함수가 나오면 여기서 멈춥니다. 아래의 명령이 모두 그것을 실행하게 됩니다.
+이때 할 일은 [setup.md의 5단계](setup.md#5-nhctl-설치)에 있습니다. 아니면 다음을 실행합니다.
+
+```bash
+<tool-dir>/install.sh && ~/.local/bin/nhctl setup status
+```
+
+`install.sh`는 `<tool-dir>/.venv`에 Python 환경을 만들어 `cryptography`와 `PyYAML` 패키지를 내려받고, `~/.local/bin/nhctl` 링크를 만듭니다. `--dry-run`을 주면 무엇을 할지 말하기만 합니다. 같은 자리에 다른 것이
+있으면 아무것도 바꾸지 않고 무엇인지 알려 주며, `status`도 실행되지 않습니다. 해결하기 전에는 다음으로 넘어가지 않습니다. `~/.local/bin`이 `PATH`에 없다고 나오면 셸 설정 파일에
+더합니다. 그다음 새 터미널에서 `command -v nhctl`을 실행합니다. `~/.local/bin/nhctl`의 전체 경로가 나와야 합니다. 그때까지는 아래 명령의 `nhctl`을 `~/.local/bin/nhctl`로 씁니다.
 
 `status`는 모든 단계를 보여 줍니다. 처음 두 단계 `install`과 `system`이 `done`이어야 합니다. 빠진 것마다 고치는 방법이 함께 나옵니다.
 
@@ -161,9 +169,9 @@ nhctl setup plan settings --set paths.rules_files=<전역 지침 파일>
 nhctl setup plan rules
 ```
 
-- `watches`는 운영 봇이 언제부터의 일을 알릴지 정합니다. 새 저장소에서는 잃을 것이 없습니다. 전에 쓰던 저장소라면 처리한 것으로 치게 될 결정, 늦은 댓글, 작업 요청을 모두 보여 줍니다. 이 목록을 하나씩
+- `watches`는 운영 봇이 언제부터의 일을 알릴지 정합니다. 새 저장소에서는 잃을 것이 없습니다. 전에 쓰던 저장소라면 처리한 것으로 치게 될 결정, 늦은 댓글, 작업 요청을 모두 보여 줍니다(최근 이슈 1,000개와 작업 요청 200개까지). 이 목록을 하나씩
   확인합니다. 더 볼 것이 하나도 없을 때만 `--restart-from-now`를 붙여 다시 plan합니다.
-- `skills`는 Claude Code와 Codex에 스킬을 링크합니다.
+- `skills`는 Claude Code와 Codex에 스킬을 링크합니다. 같은 이름의 링크가 다른 곳을 가리키고 있으면 그대로 두고, 어디를 가리키는지 알려 줍니다.
 - `rules`는 에이전트의 전역 지침에 절 하나를 두 표시 줄 사이에 넣습니다. 그 바깥은 그대로 둡니다. 나중에 설정을 바꾸면 차이가 보이고, `plan rules`로 절을 다시 맞춥니다. 에이전트는
   다음 세션을 시작할 때 이 절을 읽습니다. 파일이 여럿이면 `:`로 나눕니다.
 
@@ -209,17 +217,27 @@ nhctl setup plan trial
 
 6. 나머지 자동화를 켭니다. 다음 1시간 점검이 제시간에 실행됩니다. 점검이 모두 읽었으면 시험이 끝납니다.
 
-어느 부분이 실패하면 `nhctl setup plan trial --cancel`로 모든 자동화를 시험 전 상태로 되돌립니다. 시험용 이슈를 닫을지는 직접 정합니다.
+어느 부분이 실패해 더 진행하지 않으려면 시험을 취소합니다. `plan`만으로는 아무것도 꺼지지 않으므로, 이어서 나오는 `apply` 줄까지 실행합니다.
 
-나중에는 `nhctl setup health`가 마지막 1시간 점검이 모두 읽었는지 알려 줍니다. 읽지 못한 것이 있으면 이름을 대고 1로 끝납니다.
+```bash
+nhctl setup plan trial --cancel
+nhctl setup apply trial --cancel --yes --plan <ID>
+```
+
+시험이 켠 자동화가 꺼집니다. 시험 전부터 켜져 있었거나 그 뒤에 누가 바꾼 자동화는 그대로 두고 이름을 알려 줍니다. 그것은 Orca에서 직접 봅니다. 시험용 이슈를 닫을지는
+직접 정합니다.
+
+나중에는 `nhctl setup health`가 마지막 1시간 점검이 모두 읽었는지 알려 줍니다. 읽지 못한 것이 있으면 이름을 대고 1로 끝납니다. 폴더 갱신, 보드, 1시간 점검의 감시 세 가지, 답을 기다리는 세션의 점검을 봅니다. 손으로 만든
+선택 감시는 보지 않습니다. 그 오류가 어디에 남는지는 [setup.md의 10단계](setup.md#10-1시간-점검과-감시)에 있습니다.
 
 ## 운영 봇 없이 쓰기
 
-Orca가 없어도 등록하고 읽고 기록할 수 있습니다. 자동으로 전달되는 것은 없습니다. 2단계에서 봇을 뺍니다.
+Orca가 없어도 등록하고 읽고 기록할 수 있습니다. 자동으로 전달되는 것은 없습니다. 2단계에서 다음 블록을 씁니다.
 
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
   --set language=en --set timezone=<Area/City> --unset operator.bot
+nhctl setup plan repository
 nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <에이전트가 일하는 폴더>
 ```
 
@@ -232,6 +250,7 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 | --- | --- |
 | setup이 만들지 않은 것이 이미 있다 | 무엇인지 봅니다. 손으로 설치할 때 만든 것처럼 맞는 것이면, 나온 ID로 `nhctl setup adopt <대상> --id <ID> --yes`를 실행합니다. 아니면 설정에서 다른 이름을 고릅니다 |
 | setup이 만들기 시작한 것을 찾을 수 없다 | 요청이 아직 처리되는 중일 수 있습니다. 몇 분 뒤에 알려 준 곳을 봅니다. 확실히 없을 때만 `--not-made --yes`를 붙여 그 단계를 `apply`합니다 |
+| 그 ID의 자동화가 Orca에 더는 없다 | 일부러 지웠으면 `--not-made --yes`를 붙여 그 단계를 `apply`합니다. 적어 둔 ID만 지웁니다. 그다음 다시 plan하면 새로 만듭니다. 다른 자동화를 쓰려면 `adopt`로 넘겨받습니다. 이때 webhook 주소가 새로 생깁니다 |
 | 변경이 아직 GitHub에 없고 브랜치는 더 나아갔다 | git으로 인스턴스 폴더와 GitHub를 맞춥니다. 그다음 그 단계를 다시 plan합니다. 그 변경이 더는 필요 없으면 `--drop-change --yes`를 붙여 `apply`합니다. 기록만 지우고 파일은 그대로 둡니다 |
 | 커밋하지 않은 변경이 있는 파일이 있다 | 커밋하거나 되돌린 뒤 다시 plan합니다 |
 | Keychain 항목에 다른 키가 있다 | 누구의 키인지 알 수 없어 그대로 둡니다. 다른 이름을 고릅니다: `nhctl setup plan settings --set github_app.keychain.service=<이름>` |

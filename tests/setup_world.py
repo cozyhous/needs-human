@@ -27,6 +27,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
+from unittest import mock
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -36,7 +37,7 @@ import tests  # noqa: F401 - prepares the test environment before nhctl is impor
 from nhctl import cli, config
 from nhctl.errors import NhctlError
 from nhctl.github import HttpResponse
-from nhctl.setup import board
+from nhctl.setup import board, run
 from nhctl.setup.base import Result, Tools
 
 from tests.setup_orca import HOOK_EVENTS, OrcaWorld
@@ -109,7 +110,7 @@ class World(OrcaWorld):
         subprocess.run(["git", "init", "--quiet", "--bare", "-b", "main", str(bare)], check=True)
         found = {"id": number, "node_id": f"R_{number}", "full_name": name, "name": name.split("/")[1], "private": True, "description": None, "created_at": "2030-01-01T00:00:00Z",
                  "pushed_at": None, "size": 0, "open_issues_count": 0, "bare": bare,
-                 "labels": [{"name": label, "color": "ededed", "description": ""} for label in ("bug", "enhancement", "accessibility")], **more}
+                 "labels": [{"id": self.number(), "name": label, "color": "ededed", "description": ""} for label in ("bug", "enhancement", "accessibility")], **more}
         self.repositories[number] = found
         return found
 
@@ -120,10 +121,10 @@ class World(OrcaWorld):
         fields.append(self._field("Status", "SINGLE_SELECT", [{"name": name, "color": "GRAY", "description": ""} for name in ("Todo", "In Progress", "Done")]))
         self.boards[key] = {
             "__typename": "ProjectV2", "id": key, "number": number, "title": title, "url": f"https://github.com/users/{owner}/projects/{number}", "createdAt": "2030-01-01T00:00:00Z",
-            "closed": False, "owner": {"__typename": "User", "login": owner, "databaseId": self.accounts[owner]["id"]},
+            "closed": False, "public": False, "owner": {"__typename": "User", "login": owner, "databaseId": self.accounts[owner]["id"]},
             "repositories": {"nodes": [{"databaseId": item["id"], "nameWithOwner": item["full_name"]} for item in linked]}, "items": {"totalCount": 0},
             "fields": {"nodes": fields}, "workflows": {"nodes": []},
-            "views": {"nodes": [self._view(board.FIRST_VIEW, "TABLE_LAYOUT")]}, **more,
+            "views": {"nodes": [self._view(board.FIRST_VIEW, "TABLE_LAYOUT", fields=("Title", "Assignees", "Status"))]}, **more,
         }
         return self.boards[key]
 
@@ -353,8 +354,8 @@ class World(OrcaWorld):
             page, size = int(asked["page"]), int(asked["per_page"])
             return 200, found["labels"][(page - 1) * size: page * size]
         if rest == "labels":
-            found["labels"].append(dict(body))
-            return 201, body
+            found["labels"].append({"id": self.number(), **body})
+            return 201, found["labels"][-1]
         if rest.startswith("labels/"):
             name = urllib.parse.unquote(rest[7:]).lower()
             label = next((item for item in found["labels"] if item["name"].lower() == name), None)
@@ -646,12 +647,21 @@ class SetupCase(unittest.TestCase):
         if unchanged:
             self.assertEqual(self.snapshot(), before)
 
-    def assert_stops(self, step, *options, says, change):
-        """The plan was made, then something changes, then the plan is carried out."""
+    def assert_stops(self, step, *options, says, change, late=False):
+        """The plan was made, then something changes, then the plan is carried out. late: it changes after the plan was compared, right before
+        the first write."""
         known, _out = self.plan(step, *options)
-        change()
         self.world.journal.clear()
-        code, out, err = self.nhctl("setup", "apply", step, *options, "--yes", "--plan", known)
+
+        def compared(*args, real=run.plan_id):
+            found = real(*args)
+            change()
+            return found
+
+        if not late:
+            change()
+        with mock.patch.object(run, "plan_id", compared if late else run.plan_id):
+            code, out, err = self.nhctl("setup", "apply", step, *options, "--yes", "--plan", known)
         self.assertEqual(code, 1)
         self.assertRegex(out + err, says)
         self.assertEqual([what for what in self.world.journal if what.startswith(("gh", "git push", "git commit", "orca", "issue", "skills", "watch"))], [])

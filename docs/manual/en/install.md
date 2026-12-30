@@ -65,14 +65,22 @@ do. It must never see the key of the App or the webhook URL.
 
 ## 1. nhctl
 
+Look first whether your shell knows the name already:
+
 ```bash
-<tool-dir>/install.sh
-~/.local/bin/nhctl setup status
+command -v nhctl
 ```
 
-`install.sh` makes a Python environment in `<tool-dir>/.venv`, downloads the packages `cryptography` and `PyYAML` into it, and links `~/.local/bin/nhctl`. `--dry-run` only says what it would do. When your
-shell already runs another program with the name `nhctl`, it changes nothing and says where that is ([setup.md, step 5](setup.md#5-installing-nhctl)). When it says that `~/.local/bin` is not in `PATH`, add it
-to your shell profile. Until then, write `~/.local/bin/nhctl` in the commands below.
+It has to print nothing, or the whole path of `~/.local/bin/nhctl` when you have run `install.sh` before. When it prints another path, an alias or a function, stop here. Everything below would call that one.
+What to do then is in [setup.md, step 5](setup.md#5-installing-nhctl). Otherwise:
+
+```bash
+<tool-dir>/install.sh && ~/.local/bin/nhctl setup status
+```
+
+`install.sh` makes a Python environment in `<tool-dir>/.venv`, downloads the packages `cryptography` and `PyYAML` into it, and links `~/.local/bin/nhctl`. `--dry-run` only says what it would do. When
+something else is in the way, it changes nothing and says what that is, and `status` does not run. Do not go on before that is solved. When it says that `~/.local/bin` is not in `PATH`, add it
+to your shell profile. Then run `command -v nhctl` in a new terminal: it has to print the whole path of `~/.local/bin/nhctl`. Until then, write `~/.local/bin/nhctl` in the commands below.
 
 `status` lists all steps. The first two, `install` and `system`, have to be `done`. For everything that is missing, they say how to correct it.
 
@@ -160,8 +168,8 @@ nhctl setup plan rules
 ```
 
 - `watches` sets the point from which the operator bot reports. In a new repository there is nothing to lose. In one that was used before, it lists every decision, late comment and work request that would
-  count as handled. Go through this list. Only when nothing on it is still needed, plan again with `--restart-from-now`.
-- `skills` links the skills for Claude Code and Codex.
+  count as handled, up to the newest 1,000 issues and 200 work requests. Go through this list. Only when nothing on it is still needed, plan again with `--restart-from-now`.
+- `skills` links the skills for Claude Code and Codex. A link with one of these names that leads somewhere else stays, and the step says where it leads.
 - `rules` puts a section into the global instructions of your agents, between two marks. Everything outside of them stays. Later changes of the settings show up as a difference, and
   `plan rules` brings the section up to date. An agent reads it when its next session starts. Several files are separated with `:`.
 
@@ -207,17 +215,27 @@ Run `plan` and `apply` again after each part, until `status` says `done`. In bet
 
 6. The other automations are turned on, and the next hourly check runs by itself. When it has read everything, the trial has passed.
 
-If a part fails, `nhctl setup plan trial --cancel` puts every automation back to what it was before the trial. Closing the issue of the trial is up to you.
+If a part fails and you do not want to go on, cancel the trial. `plan` alone turns nothing off, so run the `apply` line that it shows:
 
-Later, `nhctl setup health` tells whether the last hourly check has read everything. It ends with 1 when it has not, and names what.
+```bash
+nhctl setup plan trial --cancel
+nhctl setup apply trial --cancel --yes --plan <ID>
+```
+
+This turns off the automations that the trial has turned on. It names each one that it leaves alone, because it was on before or somebody has changed it since then. Look at that one in Orca. Closing the issue of the trial is up
+to you.
+
+Later, `nhctl setup health` tells whether the last hourly check has read everything. It ends with 1 when it has not, and names what. It covers the update of the folders, the board, the three watches of the hourly
+check and the check for waiting sessions. It does not cover the optional watches that you made by hand: [setup.md, step 10](setup.md#10-the-hourly-check-and-the-watches) says where they leave their errors.
 
 ## Without an operator bot
 
-Without Orca you can file, read and record, and nothing is forwarded by itself. Leave the bot out in step 2:
+Without Orca you can file, read and record, and nothing is forwarded by itself. Use this block in step 2:
 
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
   --set language=en --set timezone=<Area/City> --unset operator.bot
+nhctl setup plan repository
 nhctl setup plan project --key <key> --name "<name of the project>" --folder <folder of its agent>
 ```
 
@@ -230,6 +248,7 @@ The steps `watches`, `bot`, `connectors`, `webhook`, `automations` and `trial` a
 | --- | --- |
 | something exists already that setup did not make | Look at it. When it is the right one, for example from an installation by hand: `nhctl setup adopt <what> --id <ID> --yes` with the ID that it shows. Otherwise choose another name in the settings |
 | setup started to make something and cannot find it | The request may still be on its way. Look at the place that it names, a few minutes later. Only when it is certainly not there: `apply` the step with `--not-made --yes` |
+| Orca has no automation with this ID any more | When somebody deleted it on purpose: `apply` the step with `--not-made --yes`. That only forgets the ID. Then plan the step again, and setup makes a new one, or take over another one with `adopt`. The webhook gets a new address then |
 | a change is not on GitHub yet, and the branch went on | Bring the instance folder and GitHub together with git. Then plan the step again. When the change is not needed any more: `apply` with `--drop-change --yes`. It only forgets the note. The files stay as they are |
 | a file has changes that are not committed | Commit them or take them back, then plan again |
 | there is a Keychain item with another key | Nobody can tell whose key it is, so it is left alone. Choose another name: `nhctl setup plan settings --set github_app.keychain.service=<name>` |

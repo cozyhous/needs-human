@@ -193,7 +193,22 @@ class Tools:
         return found.group(1) if found else None
 
 
-def cleaned(text: str, secrets_known: Iterable[str] = ()) -> str:
+def check_inside(folder: Path, path: str) -> None:
+    """Blocked when a folder on the way from the instance folder to this file is a link or no folder: the file would be somewhere else."""
+    place = folder
+    for part in Path(path).parts[:-1]:
+        place = place / part
+        if place.is_symlink() or (os.path.lexists(place) and not place.is_dir()):
+            raise Blocked(f"{place} is a link or no folder. Setup only writes inside of {folder}. Nothing was changed.")
+
+
+def fingerprint(text: str) -> str:
+    """The size and the hash of a text, for a plan that does not show the whole of it."""
+    count = len(text.splitlines())
+    return f"{count} {'line' if count == 1 else 'lines'}, SHA-256 {hashlib.sha256(text.encode()).hexdigest()[:16]}"
+
+
+def cleaned(text: str, secrets_known: Iterable[str] = (), limit: int = 1000) -> str:
     """The output of another program for a message: one line, without addresses other than those of github.com and without long tokens."""
     for secret in secrets_known:
         if secret:
@@ -203,7 +218,7 @@ def cleaned(text: str, secrets_known: Iterable[str] = ()) -> str:
     for word in re.split(r"(\s+)", text.strip()):
         known = _KNOWN_ADDRESS_RE.fullmatch(word.rstrip(".,;:)"))
         kept.append(word if known else _TOKEN_RE.sub("<...>", word))
-    return re.sub(r"\s+", " ", "".join(kept))[:400]
+    return re.sub(r"\s+", " ", "".join(kept))[:limit]
 
 
 def plan_id(step: str, setup_values: Mapping[str, Any], report: Report) -> str:

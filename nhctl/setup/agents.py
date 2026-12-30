@@ -17,7 +17,7 @@ from typing import Optional
 
 from .. import config
 from ..registry import Registry
-from .base import PERSON, Action, Blocked, Changed, Report, cleaned
+from .base import PERSON, Action, Blocked, Changed, Report, Result, cleaned
 from .context import Setup
 from .files import difference
 
@@ -52,7 +52,7 @@ def look_skills(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
     def run() -> None:
         result = setup.tools.run([str(INSTALLER), "--source", str(config.TOOL_DIR)])
         if result.code != 0:
-            raise Blocked(f"skills/install.sh failed: {cleaned(result.err or result.out)}")
+            raise Blocked(f"skills/install.sh failed: {_said(result)}")
 
     home = Path.home()
     return Report.of(facts, [Action(f"{home / '.agents/skills'}, {home / '.claude/skills'}", f"{len(right)} links are right", f"skills/install.sh makes {len(missing)} links", run, check, detail=missing)])
@@ -64,6 +64,8 @@ def look_rules(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
     if setup.has_bot:
         # Without a baseline, the watches would not report what the agents file from now on.
         setup.value("watch.started")
+        if setup.record.untried("watches"):
+            raise Blocked("The watches have not read everything since their baseline was made. First: nhctl setup plan watches")
     files = setup.optional("paths.rules_files")
     if not files:
         return Report(PERSON, ["Claude Code reads ~/.claude/CLAUDE.md, Codex reads ~/.codex/AGENTS.md. Both can take in one shared file"], [
@@ -177,11 +179,16 @@ def _write_action(setup: Setup, path: Path, old: Optional[str], new: str) -> Act
                   effect=f"a copy of the file goes to {copy.parent}" if old is not None else "", detail=difference(old, new))
 
 
+def _said(result: Result) -> str:
+    """Every line of skills/install.sh, because each names another link and what to do with it. Paths may be long."""
+    return "\n   ".join(cleaned(line, limit=4000) for line in (result.err or result.out).splitlines())
+
+
 def _links(setup: Setup) -> tuple:
     """(links that are right, commands that install.sh would run). Blocked when something else is in the way."""
     result = setup.tools.run([str(INSTALLER), "--dry-run", "--source", str(config.TOOL_DIR)])
     if result.code != 0:
-        raise Blocked(f"The skills cannot be linked: {cleaned(result.err or result.out)}")
+        raise Blocked(f"The skills cannot be linked: {_said(result)}")
     lines = result.out.splitlines()
     return ([line for line in lines if line.startswith("Unchanged: ")],
             [line[len(_DRY):] for line in lines if line.startswith(_DRY) and not line.startswith(f"{_DRY}mkdir ")])

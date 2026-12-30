@@ -26,6 +26,12 @@ from tests.helpers import FakeRest
 
 BOT = "Operator"
 HOOK_EVENTS = {"events": {"webhook": ["webhook.call"], "github": ["github.issue_opened"]}, "connected": ["github"]}
+# What a baseline writes, by the names that the watches use. The first name shows that there is one.
+STATES = {
+    "decision": {"acked": {}, "seen": {}, "claims": {}, "forwarded": {}, "comments": {}, "forward_since": "", "failures": 0},
+    "request": {"snapshot": {}, "reported": {}, "items": {}, "failures": 0},
+    "question": {"forwards": {}, "failures": 0},
+}
 
 
 class Rest(FakeRest):
@@ -185,9 +191,9 @@ class OrcaWorld:
         files = {watch / f"last-run-{step}.json": {"finished_at": self.stamp(), "exit_code": 0, "seconds": 3} for step in steps}
         if name == "hourly":
             files.update({
-                hourly / "last-run": local, hourly / "self-update.json": {"checkouts": [{"status": "up_to_date"}, {"status": "up_to_date"}], "status": "up_to_date"},
+                hourly / "last-run": local, hourly / "self-update.json": {"checkouts": [{"name": "tool", "status": "up_to_date"}, {"name": "instance", "status": "up_to_date"}], "status": "up_to_date"},
                 hourly / "board-sync.json": {"summary": {"conflicts": 0, "problems": 0, "errors": 0}}, watch / "decision" / "pending.json": {"checked_at": self.stamp(), "errors": []},
-                **{watch / step / "state.json": {**self._state(watch / step / "state.json"), "failures": 0} for step in ("request", "decision", "question")},
+                **{watch / step / "state.json": {**STATES[step], **self._state(watch / step / "state.json"), "failures": 0} for step in STATES},
             })
         else:
             files[watch / "agent-wait" / "candidates.json"] = {"errors": [], "candidates": []}
@@ -200,7 +206,11 @@ class OrcaWorld:
 
     @staticmethod
     def _state(path: Path) -> dict:
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        """What a run finds of the one before. A damaged state is put right by somebody in between."""
+        try:
+            return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        except ValueError:
+            return {}
 
     def settings_of(self, name: str) -> Any:
         """A value of the settings, or its method."""
@@ -261,7 +271,11 @@ class OrcaWorld:
         for option, name in (("--name", "name"), ("--prompt", "prompt"), ("--trigger", "rrule"), ("--timezone", "timezone")):
             if option in given:
                 found[name] = given[option]
-        if "--precheck" in given:
+        if given.get("--trigger") == "none":
+            found["rrule"] = None
+        if given.get("--precheck") == "":
+            found["precheck"] = None
+        elif "--precheck" in given:
             found["precheck"] = {"command": given["--precheck"], "timeoutSeconds": int(given.get("--precheck-timeout", 60))}
         else:
             assert "--precheck-timeout" not in given, "Orca takes it only together with --precheck"
@@ -270,7 +284,9 @@ class OrcaWorld:
                 found["bot"][name] = given[option]
         if "--missed-run-grace-minutes" in given:
             found["missedRunGraceMinutes"] = int(given["--missed-run-grace-minutes"])
-        if "--on" in given:
+        if given.get("--on") == "none":
+            found["on"] = []
+        elif "--on" in given:
             text = given["--on"]
             source, event = text.split()[0].split(".")
             where = [{"path": path, "op": op, "values": values.split(",")} for path, op, values in re.findall(r'where="(\S+) (\S+) ([^"]+)"', text)]
@@ -301,14 +317,14 @@ class OrcaWorld:
         if self.read_error == name:
             return Result(1, "", f"{name}: Could not read everything, so there is no list. Nothing was changed: HTTP 502")
         if args == ["init", "--list"]:
-            return Result(0, json.dumps({"baseline": found, "hash": known, "issues": [] if found == "fine" else issues}), "")
+            return Result(0, json.dumps({"baseline": found, "hash": known, "limit": 200 if name == "request" else 1000, "issues": [] if found == "fine" else issues}), "")
         assert args[:2] == ["init", "--expect"], args
         if found == "fine" or args[2] != known:
             return Result(1, "", f"{name}: The list is another one now. Nothing was changed.")
 
         def do() -> Result:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"baseline": True, "failures": 0}), encoding="utf-8")
+            path.write_text(json.dumps(STATES[name]), encoding="utf-8")
             return Result(0, f"Baseline: {len(issues)} issue(s)\n", "")
 
         return self.count(f"watch {name} init", do, lambda: Result(1, "", "stopped"), in_doubt=False)
@@ -317,7 +333,7 @@ class OrcaWorld:
         if not path.exists():
             return "none"
         try:
-            return "fine" if json.loads(path.read_text(encoding="utf-8")).get("baseline") else "none"
+            return "fine" if next(iter(STATES[path.parent.name])) in json.loads(path.read_text(encoding="utf-8")) else "none"
         except ValueError:
             return "damaged"
 

@@ -36,10 +36,11 @@ commands exactly as printed.
 ## Start
 
 1. Find the tool folder: a checkout of needs-human on the branch `release`, at a fixed path, outside of any other repository. This skill lies in it
-   (`skills/needs-human-setup`). If there is none yet, ask for a path and run `gh repo clone cozyhous/needs-human <tool-dir> -- --branch release`.
+   (`skills/needs-human-setup`). If there is none yet, ask for a path and run `gh repo clone cozyhous/needs-human <tool-dir> -- --branch release`. When the owner names another branch,
+   for a trial, stay on that one.
 2. Run `command -v nhctl` in the shell of the owner, and `<tool-dir>/install.sh --dry-run`. If something else is called nhctl, stop and show it.
 3. Tell the owner what `install.sh` does: it downloads two Python packages into `<tool-dir>/.venv` and makes the link `~/.local/bin/nhctl`. After a yes, run
-   `<tool-dir>/install.sh`. From now on call `~/.local/bin/nhctl` with its path.
+   `<tool-dir>/install.sh`. If it stops, show what it says, and do not go on. From now on call `~/.local/bin/nhctl` with its path.
 4. Run `~/.local/bin/nhctl setup status`. If an instance is there already, go on from the step after `next`. Do not start again.
 5. For a new installation, ask in one message for:
    - the GitHub login of the owner, and the name of the issue repository. It will be private
@@ -51,6 +52,15 @@ commands exactly as printed.
    - the file with the global instructions of their agents. Say that every agent of this user reads it, also in other projects
 
    Suggest what you can see yourself (login of `gh`, time zone of the Mac, folders, `orca repo list`).
+6. The owner may name more values, for a trial or because a name is taken. Use each one where it belongs, and repeat all of them before the first `apply`. Do not ask for them otherwise:
+
+   | Value | Where |
+   | --- | --- |
+   | title of the board | `plan board --title "<title>"` |
+   | name of the App | `nhctl setup app --name <name>`. The owner runs it, so give them the whole line |
+   | item in the Keychain | `plan settings --set github_app.keychain.service=<name>`, before the App is made |
+   | text before the names of the automations | `plan settings --set operator.automation_prefix=<text>`, before `webhook` |
+   | branch of the tool | `plan settings --set update.tool_branch=<branch>`. It has to be the branch of the tool folder |
 
 ## Every step
 
@@ -91,8 +101,9 @@ commands exactly as printed.
 - Do not record the answer of the owner yourself, and do not close the issue. The operator bot has to do it, or the check proves nothing.
 - A comment on the issue is no proof of a delivery. Ask the owner whether the message with this issue and this answer is in the session of the agent, and which run in Orca sent
   it. Then `confirm delivery --run <ID>`.
-- If something fails and the owner does not want to go on now: `nhctl setup plan trial --cancel`. It turns off what the trial turned on. If it names an automation that it
-  left alone, somebody changed it in the meantime. Ask the owner about that one.
+- If something fails and the owner does not want to go on now, cancel the trial: `nhctl setup plan trial --cancel`, and after a yes `nhctl setup apply trial --cancel --yes --plan <ID>`. The plan alone turns nothing
+  off. `apply` turns off what the trial turned on. If it names an automation that it left alone, somebody changed it in the meantime. Ask the owner about that one. Then look with `orca automations list` that
+  the others are off.
 
 ## At the end
 

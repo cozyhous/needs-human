@@ -45,7 +45,7 @@ _CLOCKS = timedelta(minutes=2)
 # How a run of an automation ends when all went well. The second one is a check that found nothing to do.
 _ENDED = ("completed", "skipped_precheck")
 _RUNNING = ("running", "pending", "queued", "dispatching")
-CANCEL = f"To stop here and turn everything back: nhctl setup plan {WHAT} --cancel"
+CANCEL = f"To stop here and turn everything back: nhctl setup plan {WHAT} --cancel, and then the apply command that it shows"
 
 
 class Notes:
@@ -97,7 +97,7 @@ def look(setup: Setup, options: Optional[argparse.Namespace], left: Callable[[],
     new = options is not None and options.new
     if notes.state == OPEN:
         if new:
-            raise Blocked(f"The trial that started at {notes.data['started_at']} is not over. Go on with it (nhctl setup plan {WHAT}), or cancel it first (nhctl setup plan {WHAT} --cancel).")
+            raise Blocked(f"The trial that started at {notes.data['started_at']} is not over. Go on with it (nhctl setup plan {WHAT}), or cancel it first (nhctl setup plan {WHAT} --cancel, and then the apply command that it shows).")
         setup.check_installed()
         return _look_open(setup, notes, bool(options is not None and options.no_ping))
     if notes.state == PASSED and not new:
@@ -243,6 +243,10 @@ def _webhook_on(setup: Setup, notes: Notes, seen: _Seen, no_ping: bool) -> _Stag
     entry, now = notes.data["automations"][WEBHOOK], _ours_now(notes, Orca(setup.tools))
     if now[WEBHOOK] is not None and not now[WEBHOOK].get("enabled") and "on_at" not in entry:
         return _Stage(1, f"1 webhook: \"{entry['name']}\" is not on yet", TODO, actions=[_on_action(setup, notes, WEBHOOK)])
+    edited = [notes.data["automations"][what]["name"] for what, item in now.items() if item is not None and _hash(item) != notes.data["automations"][what]["as"]]
+    if edited:
+        return _Stage(1, f"1 webhook: \"{', '.join(edited)}\" has other settings than when the trial began, so what was agreed to is not what would run. Put them back (nhctl setup plan automations, or webhook, shows the difference), "
+                         f"or end this trial and begin another one.", BLOCKED)
     others = [] if any(notes.turned_on(what) for what in now if what != WEBHOOK) else [what for what in now if what != WEBHOOK]
     changed = [notes.data["automations"][what]["name"] for what, wanted in ((WEBHOOK, True), *((what, notes.data["automations"][what]["before"]) for what in others))
                if now[what] is None or bool(now[what].get("enabled")) != wanted]
@@ -276,12 +280,15 @@ def _filed(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
     """2: exactly one decision with the mark of this trial."""
     if notes.data.get("issue"):
         problem = _wrong_issue(setup, notes, seen.issue())
+        if not problem and not seen.request():
+            _only_issue(setup, notes)
         return _Stage(2, f"2 decision: {_issue_name(setup, notes)}" + (f" {problem}" if problem else " is filed"), BLOCKED if problem else "")
-    ask = Action("the new issue", "no question to the owner on it", "`nhctl decision request`: the owner is mentioned, and the card moves to Needs Human", lambda: _ask(setup, notes), lambda: None)
     if setup.record.making(ISSUE):
+        # What has happened on it since then is looked at first. The question comes with the next plan.
         found = _find_issue(setup, notes)
         return _Stage(2, f"2 decision: #{found['number']} was filed by an earlier run", TODO, actions=[
-            Action(str(notes.path), "the number of the issue is not noted", f"#{found['number']} is noted", lambda: _note_issue(setup, notes, found["number"]), lambda: None), ask])
+            Action(str(notes.path), "the number of the issue is not noted", f"#{found['number']} is noted", lambda: _note_issue(setup, notes, found["number"]), lambda: None)])
+    ask = Action("the new issue", "no question to the owner on it", "`nhctl decision request`: the owner is mentioned, and the card moves to Needs Human", lambda: _ask(setup, notes), lambda: _check_ask(setup, notes))
     title, body = _issue_text(setup, notes)
     good = next((item for item in seen.deliveries() if item["event"] == "ping" and item["redelivery"] and item["id"] not in notes.data["calls"] and _taken(item)), None)
 
@@ -303,7 +310,7 @@ def _asked(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
     if seen.issue()["state"] == "closed":
         return _Stage(3, "3 question: the issue was closed before the owner was asked.", BLOCKED)
     return _Stage(3, "3 question: the owner is not asked yet", TODO, actions=[
-        Action(f"issue {_issue_name(setup, notes)}", f"status {seen.issue()['status']}, the owner is not mentioned", "`nhctl decision request` adds what is missing", lambda: _ask(setup, notes), lambda: None)])
+        Action(f"issue {_issue_name(setup, notes)}", f"status {seen.issue()['status']}, the owner is not mentioned", "`nhctl decision request` adds what is missing", lambda: _ask(setup, notes), lambda: _check_ask(setup, notes))])
 
 
 def _answered(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
@@ -353,9 +360,12 @@ def _call_arrived(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
 def _delivered(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
     """7: a person has seen the answer in the session of the agent."""
     noted = notes.data.get("delivery")
-    if noted and _same_answer(noted, seen.answer()):
+    same = bool(noted) and _same_answer(noted, seen.answer())
+    # Until the others are on, it has to be the session that the person has looked at. After that, the agent may start a new one.
+    moved = same and not any(notes.turned_on(what) for what in notes.data["automations"] if what != WEBHOOK) and _session(setup, notes.data["agent"])["handle"] != noted["session"]
+    if same and not moved:
         return _Stage(7, f"7 delivery: seen by a person at {noted['at']}, sent by the run {noted['run']}")
-    before = "7 delivery: the answer is another one since it was confirmed. " if noted else "7 delivery: "
+    before = "7 delivery: the agent has another session since it was confirmed. " if moved else "7 delivery: the answer is another one since it was confirmed. " if noted else "7 delivery: "
     runs = [f"{item['id']} (began {_began(item):%Y-%m-%dT%H:%M:%SZ})" for item in seen.candidates()]
     if not runs:
         going = any(item["status"] in _RUNNING for item in seen.runs(WEBHOOK))
@@ -363,7 +373,8 @@ def _delivered(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
     session = _session(setup, notes.data["agent"])
     return _Stage(7, f"{before}waiting for a person who has seen it. Runs that come into question: {', '.join(runs)}", PERSON, person=[
         f"In Orca, open the session \"{session['title']}\" ({notes.data['agent']}). Is there a message with {_issue_name(setup, notes)} and with the answer of the owner as it is now?",
-        f"Open the automation \"{notes.data['automations'][WEBHOOK]['name']}\" and see which of these runs has sent it. A comment on the issue is no proof. Then: nhctl setup confirm {DELIVERY} --run <ID> --yes"])
+        f"Open the automation \"{notes.data['automations'][WEBHOOK]['name']}\" and see which of these runs has sent it. A comment on the issue is no proof. Then: nhctl setup confirm {DELIVERY} --run <ID> --yes",
+        *(["When the message is not in this session, edit your answer on the issue: a changed comment is another answer, and the bot sends it again"] if moved else [])])
 
 
 def _others_on(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
@@ -388,14 +399,13 @@ def _scheduled(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
         on_at = health.parse_time(notes.data["automations"][what]["on_at"])
         # One that was started by hand skips the check.
         runs = [item for item in seen.runs(what) if item["trigger"] == "scheduled" and _began(item) >= on_at]
-        ended = [item for item in runs if item["status"] in _ENDED]
-        if not ended:
-            wrong = [item for item in runs if item["status"] not in _RUNNING]
-            name = f"\"{notes.data['automations'][what]['name']}\""
-            if wrong:
-                return _Stage(9, f"9 schedule: the run {wrong[0]['id']} of {name} ended with {wrong[0]['status']}. Look at it in Orca. The next scheduled run counts too.", BLOCKED)
+        last = max((item for item in runs if item["status"] not in _RUNNING), key=_began, default=None)
+        name = f"\"{notes.data['automations'][what]['name']}\""
+        if last is None:
             return _Stage(9, f"9 schedule: waiting for the first scheduled run of {name} since {notes.data['automations'][what]['on_at']}", WAITING)
-        found = health.problems(setup, max(_began(item) for item in ended), (what,))
+        if last["status"] not in _ENDED:
+            return _Stage(9, f"9 schedule: the last run {last['id']} of {name} ended with {last['status']}. Look at it in Orca. The next scheduled run counts then.", BLOCKED)
+        found = health.problems(setup, _began(last), (what,))
         if found:
             return _Stage(9, f"9 schedule: the last run has not read everything: {'; '.join(found)}. Correct it. The next scheduled run counts then.", BLOCKED)
     return _Stage(9, "9 schedule: a scheduled run has read everything", TODO, actions=[
@@ -438,8 +448,8 @@ def _on_action(setup: Setup, notes: Notes, what: str) -> Action:
 
     def check() -> None:
         now = _ours_now(notes, Orca(setup.tools))[what]
-        if now is None or (now.get("enabled") and not notes.turned_on(what)):
-            raise Changed(f"The automation {entry['id']} is not as it was when the plan was made. Nothing was changed.")
+        if now is None or _hash(now) != entry["as"] or (now.get("enabled") and not notes.turned_on(what)):
+            raise Changed(f"The automation {entry['id']} is not as it was when the trial began. Nothing was changed.")
 
     return Action(f"automation {entry['id']}", f"\"{entry['name']}\" is off", "it is on", lambda: _turn_on(setup, notes, what), check)
 
@@ -456,12 +466,12 @@ def _off_action(notes: Notes, orca: Orca, what: str) -> Action:
 
 
 def _turn_on(setup: Setup, notes: Notes, what: str) -> None:
-    """Notes it first. What the trial compares with later is how the automation is right now."""
+    """Notes it first. Only an automation that still is as it was when the trial began is turned on: that is what the owner has agreed to."""
     orca, entry = Orca(setup.tools), notes.data["automations"][what]
     now = _ours_now(notes, orca)[what]
-    if now is None:
-        raise Changed(f"The automation {entry['id']} is gone, or it runs as another bot.")
-    notes.set_automation(what, turned_on_at=_stamp(setup), **{"as": _hash(now)})
+    if now is None or _hash(now) != entry["as"]:
+        raise Changed(f"The automation {entry['id']} is gone, runs as another bot, or has other settings than when the trial began. It was not turned on.")
+    notes.set_automation(what, turned_on_at=_stamp(setup))
     if not now.get("enabled"):
         orca.turn(entry["id"], True)
     now = _ours_now(notes, orca)[what]
@@ -489,6 +499,21 @@ def _note_issue(setup: Setup, notes: Notes, number: int) -> None:
     setup.record.forget_making(ISSUE)
 
 
+def _only_issue(setup: Setup, notes: Notes) -> None:
+    """Blocked when another issue has the mark of this trial too."""
+    found = _find_issue(setup, notes)
+    if found["number"] != notes.data["issue"]:
+        raise Blocked(f"The notes have the issue #{notes.data['issue']}, but the mark {notes.data['mark']} is on #{found['number']}. {CANCEL}")
+
+
+def _check_ask(setup: Setup, notes: Notes) -> None:
+    """Right before the question: the owner may have answered already, or somebody has asked or closed it."""
+    _only_issue(setup, notes)
+    seen = _Seen(setup, notes)
+    if seen.request() or seen.owner_comments() or seen.issue()["state"] == "closed":
+        raise Changed(f"{_issue_name(setup, notes)} has the question, an answer or a decision already. Nothing was sent.")
+
+
 def _ask(setup: Setup, notes: Notes) -> None:
     """Without a text: nhctl then only adds what is missing."""
     _nhctl(setup, "--agent", notes.data["agent"], "decision", "request", str(notes.data["issue"]), read=False)
@@ -509,14 +534,18 @@ def _find_issue(setup: Setup, notes: Notes) -> dict:
             return found[0]
         if number + 1 < looks:
             setup.tools.sleep(PAUSE)
+    if making is None:
+        raise Blocked(f"The issue of the trial is not on the list of {setup.value('repository')} any more (mark {mark}). {CANCEL}")
     raise Blocked(f"Setup started to file the issue of the trial at {making['at']} and cannot find it (mark {mark}). The request may still be on its way. Look at the issues of {setup.value('repository')}. "
                   f"Only when it is certainly not there, setup may file it again: nhctl setup apply {WHAT} --not-made --yes")
 
 
 def _wrong_issue(setup: Setup, notes: Notes, issue: Mapping[str, Any]) -> str:
     """Why this is not the issue that the trial has filed."""
-    if issue["author"] != f"{setup.value('github_app.slug')}[bot]" or issue["agent"] != notes.data["agent"] or issue["type"] != "decision" or notes.data["mark"] not in issue["title"] + issue["body"]:
-        return f"has the mark of the trial, but it is not the Decision that the App has filed for {notes.data['agent']}."
+    # What nhctl prints is the name on the board, which the Registry may set apart from the key.
+    project = Registry.load(setup.folder.registry_dir).project_by_option(issue["project"])
+    if issue["author"] != f"{setup.value('github_app.slug')}[bot]" or issue["agent"] != notes.data["agent"] or project is None or project.key != notes.data["project"] or issue["type"] != "decision" or notes.data["mark"] not in issue["title"] + issue["body"]:
+        return f"has the mark of the trial, but it is not the Decision that the App has filed for {notes.data['agent']} in the project {notes.data['project']}."
     return ""
 
 

@@ -6,6 +6,7 @@ import re
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import tests  # noqa: F401 - prepares the test environment before nhctl is imported
 from nhctl import cli, config
@@ -196,6 +197,17 @@ class RefusalTest(SetupCase):
         self.assert_refused("settings", *folder, "--set", "owner", says="takes key=value")
         self.assert_refused("settings", *folder, "--set", "repository=inbox", says="must look like owner/name")
 
+    def test_first_plan_says_what_it_is_for(self):
+        """Before the first file is there: another repository, item or folder has to be seen now, not after it was used."""
+        answers = ("--folder", self.world.folder, *self.ANSWERS, "--set", "github_app.keychain.service=other-key", "--set", "paths.watch_dir=~/watches")
+        _known, out = self.plan("settings", *answers)
+        for line in (f"instance folder: {self.world.folder} (from --folder)", "repository: alice/inbox (ID not known yet)", "Keychain item: other-key of the account alice",
+                     f"state folder: {self.world.home}/.local/state/needs-human", f"{self.world.home}/watches"):
+            self.assertIn(line, out.replace("\t", ": "))
+        with mock.patch.dict(os.environ, {config.STATE_DIR_ENV: str(self.world.home / "elsewhere")}):
+            self.assertIn(f"{self.world.home}/elsewhere (from {config.STATE_DIR_ENV}, not from the settings)", self.plan("settings", *answers)[1])
+        self.assertFalse(self.world.folder.exists())
+
     def test_everything_missing_is_named_at_once(self):
         code, out = self.apply("settings", "--folder", self.world.folder)
         self.assertEqual(code, 1)
@@ -214,7 +226,7 @@ class RefusalTest(SetupCase):
         known = re.search(r"^plan\t(\w+)", out, re.M).group(1)
         code, out, err = self.nhctl("--instance", self.world.folder, "setup", "apply", "settings", *self.ANSWERS, "--yes", "--plan", known)
         self.assertEqual((code, err), (0, ""), out)
-        self.assertIn("names another folder: /somewhere/else", out)
+        self.assertIn("belongs to another instance (/somewhere/else) and stays as it is", out)
         self.assertEqual(pointer.read_text(encoding="utf-8"), "/somewhere/else\n")
 
     def test_folder_of_somebody_else(self):
@@ -225,6 +237,40 @@ class RefusalTest(SetupCase):
         subprocess.run(["git", "init", "--quiet", str(outer)], check=True)
         self.assert_refused("settings", "--folder", outer / "inbox", *self.ANSWERS, says="inside another repository")
         self.assert_refused("settings", "--folder", self.world.home / "tool" / "inbox", *self.ANSWERS, says="in the tool folder")
+
+    def test_folder_with_the_history_of_something_else(self):
+        """A checkout that is no instance. Neither a file in it nor one that names it is written."""
+        other = self.world.home / "site"
+        subprocess.run(["git", "init", "--quiet", "-b", "main", str(other)], check=True)
+        subprocess.run(["git", "-C", str(other), "commit", "--quiet", "--allow-empty", "-m", "x"], check=True)
+        self.assert_refused("settings", "--folder", other, *self.ANSWERS, says="has commits, but it is no instance: config/instance.yaml, registry/projects.yaml, registry/agents.yaml missing")
+        self.assertFalse((self.world.home / ".config" / "needs-human" / "instance").exists())
+
+    def test_folder_on_the_way_that_is_a_link(self):
+        elsewhere = self.world.home / "elsewhere"
+        web = ("--key", "web", "--name", "Web", "--folder", self.world.home / "work", "--orca-repo", "web", "--terminal-title", "web-main")
+        for last, name, step, options in ((None, "config", "settings", ("--folder", self.world.folder, *self.ANSWERS)), ("settings", "registry", "repository", ()),
+                                          ("project", "registry", "project", web), ("workflows", ".github", "forms", ())):
+            with self.subTest(step=step):
+                self.setUp()
+                if last:
+                    self.install_until(last)
+                place = self.world.folder / name
+                if place.exists():
+                    place.rename(elsewhere)
+                else:
+                    elsewhere.mkdir()
+                    self.world.folder.mkdir(exist_ok=True)
+                place.symlink_to(elsewhere)
+                self.assert_refused(step, *options, says=f"{re.escape(str(place))} is a link or no folder. Setup only writes inside of")
+
+    def test_first_commit_is_what_the_plan_says(self):
+        """The files are in no commit yet, so only the plan says what is in them."""
+        self.done("settings", "--folder", self.world.folder, *self.ANSWERS)
+        path = self.world.folder / "registry" / "agents.yaml"
+        self.assertRegex(self.plan("repository")[1], r"registry/agents.yaml: \d+ lines, SHA-256 \w{16}")
+        self.assert_stops("repository", says="is not the plan", change=lambda: path.write_text(path.read_text(encoding="utf-8") + "# mine\n", encoding="utf-8"))
+        self.assertEqual(self.world.repositories, {})
 
     def test_repository_that_exists(self):
         self.done("settings", "--folder", self.world.folder, *self.ANSWERS)
@@ -268,8 +314,26 @@ class RefusalTest(SetupCase):
         self.install_until("project")
         self.world.accounts["bob"] = {**self.world.accounts["alice"], "login": "bob"}
         self.world.login = "bob"
-        for step in ("repository", "board", "views", "workflows"):
+        for step in ("repository", "labels", "board", "views", "workflows"):
             self.assert_refused(step, says="logged in as bob, but the owner in the settings is alice")
+
+    def test_login_that_changes_between_two_writes(self):
+        self.install_until("project")
+        self.world.accounts["bob"] = {**self.world.accounts["alice"], "login": "bob"}
+        known, _out = self.plan("labels")
+        self.world.meanwhile.append(("POST repos/alice/inbox/labels", lambda: setattr(self.world, "login", "bob")))
+        self.world.journal.clear()
+        code, _out, err = self.nhctl("setup", "apply", "labels", "--yes", "--plan", known)
+        self.assertEqual((code, [what for what in self.world.journal if what.startswith("gh")]), (1, ["gh POST repos/alice/inbox/labels"]), err)
+        self.assertIn("logged in as bob, but the owner in the settings is alice", err)
+
+    def test_label_that_somebody_makes_again(self):
+        """With the same values, but it is another label."""
+        self.install_until("project")
+        found = self.world.repository()["labels"]
+        found.append({"id": 77, "name": "type:decision", "color": "000000", "description": "mine"})
+        for late in (False, True):
+            self.assert_stops("labels", says="is not as it was when the plan was made" if late else "is not the plan", late=late, change=lambda: found[-1].update(id=found[-1]["id"] + 1))
 
     def test_board_that_exists(self):
         self.install_until("labels")
@@ -282,6 +346,17 @@ class RefusalTest(SetupCase):
         self.assertEqual(self.nhctl("setup", "adopt", "board", "--id", found["id"], "--yes")[0], 0)
         self.done("board")
         self.assertEqual((len(self.world.boards), found["title"], self.settings()["board"]["id"]), (2, "Something", found["id"]))
+
+    def test_board_that_everybody_can_see(self):
+        self.install_until("labels")
+        found = self.world.add_board("Something", linked=(self.world.repository(),), public=True)
+        self.assertRegex(self.nhctl("setup", "adopt", "board", "--id", found["id"], "--yes")[2], f"is public.*Make it private in its settings first: {found['url']}/settings")
+        found["public"] = False
+        self.assertEqual(self.nhctl("setup", "adopt", "board", "--id", found["id"], "--yes")[0], 0)
+        self.done("board")
+        found["public"] = True
+        for step in ("board", "views", "workflows"):
+            self.assert_refused(step, says="is public, so everybody would see the names of the projects")
 
     def test_two_linked_boards_with_the_title(self):
         self.install_until("labels")
@@ -307,6 +382,30 @@ class RefusalTest(SetupCase):
         now = self.world.options("Status")
         self.assertEqual({option["id"]: option for option in now if option["id"] in kept}, kept)
         self.assertEqual({option["name"] for option in now}, {*(option[0] for option in board.OPTIONS["Status"]), "Done"})
+
+    def test_card_that_comes_before_the_options_are_dropped(self):
+        """An option of GitHub may go only as long as no card can have it."""
+        self.install_until("labels")
+        found = self.world.add_board("Something", linked=(self.world.repository(),))
+        self.assertEqual(self.nhctl("setup", "adopt", "board", "--id", found["id"], "--yes")[0], 0)
+        known, out = self.plan("board")
+        self.assertIn("Todo, Done can go, because the board has no items", out)
+        real = self.world._graphql
+
+        def answer(body):
+            # Somebody files an issue after the plan was compared: the settings are on GitHub then, and the fields come next.
+            if "node(id:" in body["query"] and any(what == "git push" for what in self.world.journal):
+                found["items"]["totalCount"] = 1
+            return real(body)
+
+        self.world.journal.clear()
+        self.world._graphql = answer
+        code, _out, err = self.nhctl("setup", "apply", "board", "--yes", "--plan", known)
+        self.assertEqual(code, 1)
+        self.assertIn("The board has items now, and one of them may have Todo or Done. Nothing was changed", err)
+        self.assertEqual([option["name"] for field in found["fields"]["nodes"] if field["name"] == "Status" for option in field["options"]], ["Todo", "In Progress", "Done"])
+        self.done("board")
+        self.assertLessEqual({"Todo", "In Progress", "Done"}, {option["name"] for field in found["fields"]["nodes"] if field["name"] == "Status" for option in field["options"]})
 
     def test_field_that_changes_after_the_plan(self):
         self.install_until("board")
@@ -344,12 +443,27 @@ class RefusalTest(SetupCase):
         self.assertIn(board.FIRST_VIEW, [view["name"] for view in made["views"]["nodes"]])
 
     def test_first_view_that_somebody_uses(self):
-        for change in (lambda made: made["items"].update(totalCount=1), lambda made: made["views"]["nodes"][0].update(filter="is:open")):
-            with self.subTest():
+        changes = {"a card": lambda made: made["items"].update(totalCount=1), "a filter": lambda made: made["views"]["nodes"][0].update(filter="is:open"),
+                   "another field": lambda made: made["views"]["nodes"][0]["fields"]["nodes"].append({"name": "Kind"}),
+                   "one field less": lambda made: made["views"]["nodes"][0]["fields"]["nodes"].pop(),
+                   "a view is gone": lambda made: made["views"]["nodes"].pop(1),
+                   "a view was changed": lambda made: made["views"]["nodes"][1].update(filter="is:closed")}
+        for name, change in changes.items():
+            with self.subTest(name):
                 self.setUp()
                 self.install_until("board")
                 made = self.world.the_board()
                 self.assert_stops_at_first_view(made, change)
+
+    def test_first_view_with_other_fields(self):
+        """Somebody has set it up before the seven views were made."""
+        self.install_until("board")
+        made = self.world.the_board()
+        made["views"]["nodes"][0]["fields"]["nodes"].append({"name": "Kind"})
+        self.assertNotIn("deleted", self.plan("views")[1].partition("effect")[0])
+        self.apply("views")
+        self.assertEqual(len(made["views"]["nodes"]), len(board.VIEWS) + 1)
+        self.assertIn(f"{board.FIRST_VIEW} is still there", " ".join(self.report("views")["facts"]))
 
     def assert_stops_at_first_view(self, made, change):
         known, _out = self.plan("views")
@@ -534,6 +648,40 @@ class FileTest(SetupCase):
     def test_other_branch(self):
         self.git("switch", "--quiet", "-c", "mine")
         self.refused("works on main only")
+
+    def test_other_branch_after_a_stop(self):
+        """The change is in no commit yet, and the folder is on a branch of somebody now."""
+        self.interrupt("git commit", BEFORE)
+        self.git("switch", "--quiet", "-c", "mine")
+        head = self.git("rev-parse", "HEAD")
+        self.assertRegex(self.plan("settings")[1], "is not on GitHub, and .* is on the branch mine now.*Go back first: git -C .* switch main")
+        self.assertRegex(self.plan("labels")[1], "is on the branch mine now")
+        self.assertEqual((self.git("rev-parse", "HEAD"), self.world.main()), (head, self.start))
+        self.git("switch", "--quiet", "main")
+        self.done("settings")
+
+    def test_other_branch_right_before_the_first_write(self):
+        self.assert_stops("settings", *self.CHANGE, says="is on the branch mine now. Setup works on main only", change=lambda: self.git("switch", "--quiet", "-c", "mine"), late=True)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_another_commit_right_before_the_push(self):
+        """What gets to GitHub is the commit that was looked at, whatever the branch is after that."""
+        mine = lambda: self.git("commit", "--quiet", "--allow-empty", "-m", "mine")  # noqa: E731
+        self.world.meanwhile.append(("commit --quiet", lambda: self.world.meanwhile.append(("ls-remote", mine))))
+        code, out = self.apply("settings", *self.CHANGE)
+        self.assertEqual((code, self.world.main()), (1, self.start))
+        self.assertRegex(out, "There is another commit in .* since the last look. Nothing was pushed")
+
+    def test_plan_for_a_commit_names_it(self):
+        """After a stop between the commit and the push, only that commit may be pushed."""
+        self.interrupt("git push", BEFORE)
+        head = self.git("rev-parse", "HEAD")
+        known, out = self.plan("settings")
+        self.assertIn(f"commit {head}: Set timezone (nhctl setup settings)", out)
+        # With the same files and the same parent, and another message.
+        self.git("commit", "--quiet", "--amend", "-m", "mine")
+        code, _out, err = self.nhctl("setup", "apply", "settings", "--yes", "--plan", known)
+        self.assertEqual((code, self.world.main()), (1, self.start), err)
 
     def test_hook_that_changes_the_commit(self):
         hook = self.world.folder / ".git" / "hooks" / "pre-commit"

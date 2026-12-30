@@ -66,7 +66,7 @@ import nh_watch_common as common  # noqa: E402
 WATCH = common.Watch("decision")
 STATE = "state.json"
 PENDING = "pending.json"
-LIST_LIMIT = "1000"
+LIST_LIMIT = 1000
 # How long a claim lasts. Longer than one run of the operator bot usually takes (a few minutes).
 CLAIM_MINUTES = 15
 # How far to look back when the watch first looks at what was sent. Decisions that an earlier kind of run stopped before sending are shown once.
@@ -371,7 +371,7 @@ def _first_state(state: dict, found: list, now: dt.datetime) -> dict:
     return dict(state, acked=acked, seen=seen, forwarded=forwarded, comments=comments, failures=0, forward_since="")
 
 
-_BASELINE = common.Baseline(WATCH, STATE, ("acked", "seen", "claims", "forwarded", "comments"), _so_far, _first_state)
+_BASELINE = common.Baseline(WATCH, STATE, ("acked", "seen", "claims", "forwarded", "comments"), _so_far, _first_state, LIST_LIMIT)
 
 
 def _report(now: dt.datetime, pending=(), unfinished=(), errors=()) -> dict:
@@ -603,7 +603,7 @@ def _read_decision(number: int) -> tuple:
 
 
 def _issues() -> list:
-    return json.loads(WATCH.nhctl("issue", "list", "--state", "all", "--limit", LIST_LIMIT, "--json"))
+    return json.loads(WATCH.nhctl("issue", "list", "--state", "all", "--limit", str(LIST_LIMIT), "--json"))
 
 
 def _is_settled(issue: dict) -> bool:

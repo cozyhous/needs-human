@@ -13,9 +13,9 @@ from .. import checkup, config
 from ..errors import NhctlError
 from ..registry import Registry, read_document
 from . import board, github, labels
-from .base import DONE, TODO, Action, Blocked, Changed, Report
+from .base import DONE, TODO, Action, Blocked, Changed, Report, check_inside, fingerprint
 from .context import MADE_BY, Setup
-from .files import SETTINGS, change_settings, difference, publish
+from .files import SETTINGS, change_settings, check_addresses, difference, publish
 from .yamltext import add_entry, set_values
 
 PROJECTS = f"{config.REGISTRY_PATH}/projects.yaml"
@@ -110,6 +110,7 @@ def look_settings(setup: Setup, options: Optional[argparse.Namespace]) -> Report
     path = setup.path
     pointer = _look_pointer(setup, bool(options is not None and options.folder))
     if options is not None and path.is_dir() and setup.git.is_checkout() and setup.git.head() is not None:
+        _check_instance(setup)
         if changes:
             _check_changes(setup, changes, (path / SETTINGS).read_text(encoding="utf-8"))
             names = ", ".join(changes)
@@ -121,6 +122,14 @@ def look_settings(setup: Setup, options: Optional[argparse.Namespace]) -> Report
     if options is None:
         return _settings_left(setup, pointer, [])
     return _settings_left(setup, pointer, _make_files(setup, changes))
+
+
+def planned_settings(setup: Setup, options: argparse.Namespace) -> Optional[config.Partial]:
+    """The settings as they are after this plan. None when they cannot be read: then the step says why."""
+    try:
+        return config.read_partial(setup.path, _new_settings(setup, _changes(options))[1])
+    except (NhctlError, OSError, ValueError):
+        return None
 
 
 def look_project(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
@@ -176,8 +185,9 @@ def _look_pointer(setup: Setup, wanted: bool) -> tuple:
         named = ""
     if named is not None and (named != str(path) or pointer.is_symlink()):
         if wanted:
-            raise Blocked(f"{pointer} is there already and {'is a link' if pointer.is_symlink() else f'names {named}'}. This user has another instance then. Nothing was changed.")
-        return [f"{pointer} names another folder: {named}. Commands without --instance use that one"], []
+            raise Blocked(f"{pointer} is there already and {'is a link' if pointer.is_symlink() else f'names {named}'}. This user has another instance then. Nothing was changed. "
+                          "Only when that folder is no instance that anybody uses: look at it with `nhctl config check`, delete the file by hand, and plan again.")
+        return [f"{pointer} belongs to another instance ({named}) and stays as it is. Commands without --instance use that one"], []
     if named is not None:
         return [f"{pointer} names this folder"], []
     if not wanted:
@@ -188,6 +198,27 @@ def _look_pointer(setup: Setup, wanted: bool) -> tuple:
             raise Changed(f"{pointer} is there now. Nothing was changed.")
 
     return [], [Action(str(pointer), "missing", f"one line: {path}", lambda: setup.tools.write(pointer, f"{path}\n".encode(), new=True), check)]
+
+
+def _check_instance(setup: Setup) -> None:
+    """Blocked unless a folder with commits is the checkout of an issue repository. Nothing may name another folder as the instance."""
+    path = setup.path
+    missing = [name for name in (SETTINGS, PROJECTS, AGENTS) if setup.git.state(name).head is None or not (path / name).is_file()]
+    if missing:
+        raise Blocked(f"{path} has commits, but it is no instance: {', '.join(missing)} missing. Choose an empty folder, or the checkout of the issue repository. Nothing was changed.")
+    setup.value("repository")
+    check_addresses(setup)
+    Registry.parse(*_registry_documents(setup))
+
+
+def _new_settings(setup: Setup, changes: Mapping[str, Any]) -> tuple:
+    """(the settings file as it is or None, as it will be, the example when the file is new)."""
+    file = setup.path / SETTINGS
+    if file.is_file():
+        old = file.read_text(encoding="utf-8")
+        return old, set_values(old, changes), None
+    example = (config.TOOL_DIR / "templates" / "instance" / SETTINGS).read_text(encoding="utf-8")
+    return None, set_values(example, _first_values(changes)), example
 
 
 def _settings_left(setup: Setup, pointer: tuple, actions: list) -> Report:
@@ -218,13 +249,10 @@ def _make_files(setup: Setup, changes: Mapping[str, Any]) -> list:
     if foreign:
         raise Blocked(f"{path} has files that are not of an instance ({', '.join(foreign[:5])}). Choose an empty folder.")
     _check_place(setup, path)
+    for name in MADE_FILES:
+        check_inside(path, name)
     settings = path / SETTINGS
-    if settings.is_file():
-        old, example = settings.read_text(encoding="utf-8"), None
-        new = set_values(old, changes)
-    else:
-        old, example = None, (config.TOOL_DIR / "templates" / "instance" / SETTINGS).read_text(encoding="utf-8")
-        new = set_values(example, _first_values(changes))
+    old, new, example = _new_settings(setup, changes)
     _check_changes(setup, changes, old, new)
     partial = config.read_partial(path, new)
     if partial.fields["repository"]:
@@ -252,11 +280,12 @@ def _make_files(setup: Setup, changes: Mapping[str, Any]) -> list:
 def _file_action(setup: Setup, target: Path, old: Optional[str], new: str, after: str, example: Optional[str] = None) -> Action:
     """example: a new file is shown as its difference from this text."""
     def check() -> None:
+        check_inside(setup.path, str(target.relative_to(setup.path)))
         now = target.read_text(encoding="utf-8") if target.is_file() else None
         if now != old or (now is None and os.path.lexists(target)):
             raise Changed(f"{target} is not as it was when the plan was made. Nothing was changed.")
 
-    return Action(str(target), "missing" if old is None else "as it is now, in no commit yet", after,
+    return Action(str(target), "missing" if old is None else f"as it is now ({fingerprint(old)}), in no commit yet", after,
                   lambda: setup.tools.write(target, new.encode(), new=old is None), check, detail=difference(old if example is None else example, new))
 
 
