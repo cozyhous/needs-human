@@ -97,7 +97,7 @@ class Orca:
         """A command that writes. Its output may have the address of the webhook in it, so it is not shown."""
         result = self._run("automations", *args)
         if result.code != 0:
-            raise NhctlError(f"Orca did not {what} the automation (exit code {result.code}). Its message is not shown here, because it could have the address of the webhook in it.")
+            raise NhctlError(f"The command of Orca to {what} the automation ended with an error (exit code {result.code}). Its message is not shown here, because it could have the address of the webhook in it.")
 
     def turn(self, known_id: str, on: bool) -> None:
         self.change("turn on" if on else "turn off", "edit", known_id, "--enabled" if on else "--disabled")

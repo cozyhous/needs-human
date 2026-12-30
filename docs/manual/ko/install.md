@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 825c4aabe4bacd8a3b2f97168d7beb5cbf47229bc9bb4b8563c1d66c33d2b70b -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 d5f0dd4ca74a5ebf57478672ec01fc97487967af9745700c153be4f416b6b0e9 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -228,7 +228,7 @@ nhctl setup apply trial --cancel --yes --plan <ID>
 ```
 
 시험이 켠 자동화가 꺼집니다. 시험 전부터 켜져 있었거나 그 뒤에 누가 바꾼 자동화는 그대로 두고 이름을 알려 줍니다. 그것은 Orca에서 직접 봅니다. 자동화를 켜는 순간에 시험이 끊겼으면, 누가 켰는지 알 수
-없다고 `plan`에 나옵니다. 이때는 `apply` 전에 오너가 그 자동화를 끌지 정합니다. 시험용 이슈를 닫을지는 직접 정합니다.
+없다고 `plan`에 나옵니다. 이때는 `apply` 전에 오너가 그 자동화를 끌지 정합니다. `apply`는 `plan`에 바꿀 것으로 나온 자동화만 끕니다. 시험용 이슈를 닫을지는 직접 정합니다.
 
 나중에는 `nhctl setup health`가 마지막 1시간 점검이 모두 읽었는지 알려 줍니다. 읽지 못한 것이 있으면 이름을 대고 1로 끝납니다. 폴더 갱신, 보드, 1시간 점검의 감시 세 가지, 답을 기다리는 세션의 점검을 봅니다. 손으로 만든
 선택 감시는 보지 않습니다. 그 오류가 어디에 남는지는 [setup.md의 10단계](setup.md#10-1시간-점검과-감시)에 있습니다.

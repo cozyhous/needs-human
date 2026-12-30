@@ -102,8 +102,9 @@ commands exactly as printed.
 - A comment on the issue is no proof of a delivery. Ask the owner whether the message with this issue and this answer is in the session of the agent, and which run in Orca sent
   it. Then `confirm delivery --run <ID>`.
 - If something fails and the owner does not want to go on now, cancel the trial: `nhctl setup plan trial --cancel`, and after a yes `nhctl setup apply trial --cancel --yes --plan <ID>`. The plan alone turns nothing
-  off. `apply` turns off what the trial turned on. If it names an automation that it left alone, somebody changed it in the meantime. Ask the owner about that one. When the plan
-  says that nobody can tell who has turned one on, ask the owner about it before `apply`, which turns it off. Then look with `orca automations list` that the others are off.
+  off, and `apply` turns off only the automations that the plan lists as a change. One that is "left alone" stays as it is, because somebody changed it in the meantime: the owner looks
+  at that one in Orca. When the plan says that nobody can tell who has turned one on, ask the owner about it before `apply`: it is turned off when it is listed as a change, and it
+  stays on when it is left alone. Then look with `orca automations list` that the ones listed are off.
 
 ## At the end
 

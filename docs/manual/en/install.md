@@ -226,7 +226,7 @@ nhctl setup apply trial --cancel --yes --plan <ID>
 ```
 
 This turns off the automations that the trial has turned on. It names each one that it leaves alone, because it was on before or somebody has changed it since then. Look at that one in Orca. When the trial was stopped just as it
-turned one on, the plan says that nobody can tell who has turned it on: the owner decides about that one before `apply`. Closing the issue of the trial is up to you.
+turned one on, the plan says that nobody can tell who has turned it on: the owner decides about that one before `apply`, which turns it off only when the plan lists it as a change. Closing the issue of the trial is up to you.
 
 Later, `nhctl setup health` tells whether the last hourly check has read everything. It ends with 1 when it has not, and names what. It covers the update of the folders, the board, the three watches of the hourly
 check and the check for waiting sessions. It does not cover the optional watches that you made by hand: [setup.md, step 10](setup.md#10-the-hourly-check-and-the-watches) says where they leave their errors.

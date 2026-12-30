@@ -46,6 +46,7 @@ _CLOCKS = timedelta(minutes=2)
 # How a run of an automation ends when all went well. The second one is a check that found nothing to do.
 _ENDED = ("completed", "skipped_precheck")
 _RUNNING = ("running", "pending", "queued", "dispatching")
+NOBODY_KNOWS = "Nobody can tell whether the trial or somebody else has turned it on."
 CANCEL = f"To stop here and turn everything back: nhctl setup plan {WHAT} --cancel, and then the apply command that it shows"
 
 
@@ -481,7 +482,7 @@ def _look_cancel(setup: Setup, notes: Notes) -> Report:
         elif not now.get("enabled"):
             facts.append(f"\"{entry['name']}\" is off already")
         elif _hash(now) != entry["as"]:
-            who = "" if notes.by_trial(what) else " Nobody can tell whether the trial or somebody else has turned it on."
+            who = "" if notes.by_trial(what) else f" {NOBODY_KNOWS}"
             facts.append(f"\"{entry['name']}\" ({entry['id']}) has other settings than when the trial began.{who} {_owner_decides(entry)}")
         else:
             actions.append(_off_action(notes, orca, what))
@@ -596,8 +597,8 @@ def _after_error(notes: Notes, orca: Orca, what: str) -> str:
     if now is None or not now.get("enabled"):
         return f"\"{entry['name']}\" ({entry['id']}) is {_on(now)} now."
     if _as_agreed(notes, what, now):
-        return f"\"{entry['name']}\" ({entry['id']}) is on now, with the settings that it had when the trial began."
-    return f"\"{entry['name']}\" ({entry['id']}) runs as another bot or has other settings than when the trial began. Nobody can tell whether the trial or somebody else has turned it on. {_owner_decides(entry)}"
+        return f"\"{entry['name']}\" ({entry['id']}) is on now, with the settings that it had when the trial began. {NOBODY_KNOWS}"
+    return f"\"{entry['name']}\" ({entry['id']}) runs as another bot or has other settings than when the trial began. {NOBODY_KNOWS} {_owner_decides(entry)}"
 
 
 def _owner_decides(entry: Mapping[str, Any]) -> str:

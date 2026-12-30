@@ -604,7 +604,7 @@ class ChangedTest(TrialCase):
     def test_answer_that_gets_lost_while_it_is_turned_on(self):
         """Orca has done it, says that it failed, and somebody has changed the automation or not. What there is now is said at once, and what nobody can tell too."""
         for change, says, cancel, stays in (
-            ({}, "is on now, with the settings that it had when the trial began", "nobody can tell whether the trial or somebody else did", False),
+            ({}, "is on now, with the settings that it had when the trial began. Nobody can tell whether the trial or somebody else has turned it on", "nobody can tell whether the trial or somebody else did", False),
             ({"prompt": "do something else"}, "has other settings than when the trial began. Nobody can tell whether the trial or somebody else has turned it on. It is left alone, and it is ON. The owner decides",
              "has other settings than when the trial began. Nobody can tell whether the trial or somebody else has turned it on. It is left alone, and it is ON", True),
         ):
@@ -620,7 +620,7 @@ class ChangedTest(TrialCase):
                 code, out = self.go()
                 self.world.stop = None
                 self.assertEqual((code, found["enabled"]), (1, True))
-                self.assertRegex(out, f"Orca did not turn on the automation.*{says}")
+                self.assertRegex(out, f"The command of Orca to turn on the automation ended with an error.*{says}")
                 self.assertIn(cancel, self.plan("trial", "--cancel")[1])
                 self.assertEqual(self.go("--cancel")[0], 0)
                 self.assertEqual(found["enabled"], stays)
@@ -639,7 +639,7 @@ class ChangedTest(TrialCase):
             code, out = self.go()
             self.world.orca = real
             self.assertEqual((code, found["enabled"]), (1, False))
-            self.assertRegex(out.split("Orca did not turn on")[1].split("\n")[0], says)
+            self.assertRegex(out.split("The command of Orca to turn on")[1].split("\n")[0], says)
         self.go()
         self.assertTrue(found["enabled"])
 
