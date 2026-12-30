@@ -79,8 +79,12 @@ class Notes:
         return "turned_on_at" in self.data["automations"][what]
 
     def seen_on(self, what: str) -> bool:
-        """Whether the trial has turned it on and seen that it is on."""
+        """Whether the trial has seen that it is on."""
         return "on_at" in self.data["automations"][what]
+
+    def by_trial(self, what: str) -> bool:
+        """Whether it was the trial that turned it on. After a stop in the middle of that nobody can tell, also when the trial has gone on since then."""
+        return bool(self.data["automations"][what].get("by_trial"))
 
 
 @dataclass
@@ -279,10 +283,11 @@ def _webhook_on(setup: Setup, notes: Notes, seen: _Seen, no_ping: bool) -> _Stag
     if edited:
         return _Stage(1, f"1 webhook: \"{', '.join(edited)}\" has other settings than when the trial began, so what was agreed to is not what would run. Put them back (nhctl setup plan automations, or webhook, shows the difference), "
                          f"or end this trial and begin another one.", BLOCKED)
-    due = now[WEBHOOK] is not None and not now[WEBHOOK].get("enabled") and not notes.seen_on(WEBHOOK)
+    # It is on when it was on before, or when the trial has turned it on. Whatever else turns it on or off is somebody else.
+    due = now[WEBHOOK] is not None and not now[WEBHOOK].get("enabled") and not notes.seen_on(WEBHOOK) and not entry["before"]
     # What the trial has turned on, stage 8 looks at.
     others = [what for what in now if what != WEBHOOK and not notes.turned_on(what)]
-    changed = [notes.data["automations"][what]["name"] for what, wanted in ((WEBHOOK, not due), *((what, notes.data["automations"][what]["before"]) for what in others))
+    changed = [notes.data["automations"][what]["name"] for what, wanted in ((WEBHOOK, not due and (entry["before"] or notes.turned_on(WEBHOOK))), *((what, notes.data["automations"][what]["before"]) for what in others))
                if now[what] is None or bool(now[what].get("enabled")) != wanted]
     if changed:
         return _Stage(1, f"1 webhook: \"{', '.join(changed)}\" is not as the trial left it. Somebody has turned it on or off, or deleted it.", BLOCKED)
@@ -290,7 +295,7 @@ def _webhook_on(setup: Setup, notes: Notes, seen: _Seen, no_ping: bool) -> _Stag
         return _Stage(1, f"1 webhook: \"{entry['name']}\" is not on yet", TODO, actions=[_on_action(setup, notes, WEBHOOK)])
     if "calls" not in notes.data:
         return _Stage(1, "1 webhook: it is on", TODO, actions=[Action(str(notes.path), "the calls that GitHub has made so far are not noted", "they are noted, so that a later one can be told from them",
-                                                                    lambda: _note_on(setup, notes, WEBHOOK), lambda: None)])
+                                                                    lambda: _note_on(setup, notes, WEBHOOK), lambda: _check_state(setup, notes, WEBHOOK, True, "Nothing was noted."))])
     if notes.data.get("ping"):
         return _Stage(1, f"1 webhook: it is on, and GitHub reaches it (call {notes.data['ping']})")
     if notes.data.get("no_ping"):
@@ -426,7 +431,7 @@ def _others_on(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
         return _Stage(8, f"8 others: {', '.join(off)} was turned off again.", BLOCKED)
     left = [what for what in others if not notes.seen_on(what)]
     if left:
-        return _Stage(8, "8 others: not all are on yet", TODO, actions=[_on_action(setup, notes, what) for what in left])
+        return _Stage(8, "8 others: not all are on yet", TODO, actions=[_late_action(setup, notes, what) if notes.turned_on(what) and now[what].get("enabled") else _on_action(setup, notes, what) for what in left])
     return _Stage(8, "8 others: they are on")
 
 
@@ -483,15 +488,23 @@ def _end(setup: Setup, notes: Notes, orca: Orca) -> None:
 
 def _on_action(setup: Setup, notes: Notes, what: str) -> Action:
     entry = notes.data["automations"][what]
+    # The owner has agreed to the others because the whole way worked: with these automations, this answer and this session.
+    return Action(f"automation {entry['id']}", f"\"{entry['name']}\" is off", "it is on", lambda: _turn_on(setup, notes, what), lambda: _check_state(setup, notes, what, False, "It was not turned on."))
 
-    def check() -> None:
-        # The owner has agreed to the others because the whole way worked: with these automations, this answer and this session.
-        _check_stage(setup, notes, 1 if what == WEBHOOK else 8, "It was not turned on.")
-        now = _ours_now(notes, Orca(setup.tools))[what]
-        if now is None or _hash(now) != entry["as"] or (now.get("enabled") and not notes.turned_on(what)):
-            raise Changed(f"The automation {entry['id']} is not as it was when the trial began. Nothing was changed.")
 
-    return Action(f"automation {entry['id']}", f"\"{entry['name']}\" is off", "it is on", lambda: _turn_on(setup, notes, what), check)
+def _late_action(setup: Setup, notes: Notes, what: str) -> Action:
+    """For one that is on after the trial was stopped when it was about to turn it on."""
+    entry = notes.data["automations"][what]
+    return Action(str(notes.path), f"\"{entry['name']}\" ({entry['id']}) is on. The trial was stopped when it was about to turn it on, and has not noted that it is", "it is noted",
+                  lambda: _note_on(setup, notes, what), lambda: _check_state(setup, notes, what, True, "Nothing was noted."))
+
+
+def _check_state(setup: Setup, notes: Notes, what: str, on: bool, stays: str) -> None:
+    """The whole trial, and whether this automation is still on or off as the plan says."""
+    _check_stage(setup, notes, 1 if what == WEBHOOK else 8, stays)
+    entry, now = notes.data["automations"][what], _ours_now(notes, Orca(setup.tools))[what]
+    if now is None or _hash(now) != entry["as"] or bool(now.get("enabled")) != on:
+        raise Changed(f"The automation {entry['id']} is not as it was when the plan was made. {stays}")
 
 
 def _check_stage(setup: Setup, notes: Notes, number: int, stays: str) -> None:
@@ -511,30 +524,33 @@ def _off_action(notes: Notes, orca: Orca, what: str) -> Action:
         if now is None or _hash(now) != entry["as"]:
             raise Changed(f"The automation {entry['id']} was changed since the plan was made. Nothing was changed.")
 
-    if notes.seen_on(what):
+    if notes.by_trial(what):
         return Action(f"automation {entry['id']}", f"\"{entry['name']}\" is on, turned on by the trial", "it is off, as before", lambda: orca.turn(entry["id"], False), check)
     return Action(f"automation {entry['id']}", f"\"{entry['name']}\" is on. The trial was stopped when it was about to turn it on, so nobody can tell whether the trial or somebody else did", "it is off, as before the trial",
                   lambda: orca.turn(entry["id"], False), check, effect=f"the owner decides whether it goes off. When it has to stay on, turn it on again afterwards: orca automations edit {entry['id']} --enabled")
 
 
 def _turn_on(setup: Setup, notes: Notes, what: str) -> None:
-    """Notes it first. Only an automation that still is as it was when the trial began is turned on: that is what the owner has agreed to."""
+    """Notes it first. Only an automation that still is as it was when the trial began is turned on: that is what the owner has agreed to. One that was on then stays on, without a call and without that note."""
     orca, entry = Orca(setup.tools), notes.data["automations"][what]
     now = _ours_now(notes, orca)[what]
     if now is None or _hash(now) != entry["as"]:
         raise Changed(f"The automation {entry['id']} is gone, runs as another bot, or has other settings than when the trial began. It was not turned on.")
-    notes.set_automation(what, turned_on_at=_stamp(setup))
-    if not now.get("enabled"):
+    if bool(now.get("enabled")) != entry["before"]:
+        raise Changed(f"Somebody has turned \"{entry['name']}\" ({entry['id']}) {_on(now)} since the plan was made. It stays like that, and nothing was noted about it.")
+    if not entry["before"]:
+        notes.set_automation(what, turned_on_at=_stamp(setup))
         orca.turn(entry["id"], True)
-    now = _ours_now(notes, orca)[what]
-    if now is None or not now.get("enabled"):
-        raise Blocked(f"Orca has not turned on \"{entry['name']}\".")
-    _note_on(setup, notes, what)
+        now = _ours_now(notes, orca)[what]
+        if now is None or not now.get("enabled"):
+            raise Blocked(f"Orca has not turned on \"{entry['name']}\".")
+    _note_on(setup, notes, what, by_trial=not entry["before"])
 
 
-def _note_on(setup: Setup, notes: Notes, what: str) -> None:
+def _note_on(setup: Setup, notes: Notes, what: str, by_trial: bool = False) -> None:
+    """by_trial: the call of this very command has turned it on."""
     if not notes.seen_on(what):
-        notes.set_automation(what, on_at=_stamp(setup))
+        notes.set_automation(what, on_at=_stamp(setup), by_trial=by_trial)
     if what == WEBHOOK:
         notes.set(calls=_call_ids(setup))
 

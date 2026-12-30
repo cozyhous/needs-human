@@ -1053,8 +1053,11 @@ class CommandTest(SetupCase):
                     cli.build_parser().parse_args(["setup", "apply", *args])
 
     def test_one_command_at_a_time(self):
-        """The lock of a command that was killed is gone with it. What only reads does not wait."""
-        code = "import sys, time; from nhctl.setup.base import Tools\nwith Tools().alone('nhctl setup app'): print('in', flush=True); time.sleep(60)"
+        """The lock of a command that was killed is gone with it. What only reads does not wait. What is in the file already is somebody else's."""
+        lock = self.world.home / ".config" / "needs-human" / "setup.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_text("a note of mine\n", encoding="utf-8")
+        code = "import sys, time; from nhctl.setup.base import Tools\nwith Tools().alone(): print('in', flush=True); time.sleep(60)"
         other = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=subprocess.PIPE, text=True)
         self.addCleanup(other.stdout.close)
         self.assertEqual(other.stdout.readline(), "in\n")
@@ -1064,11 +1067,30 @@ class CommandTest(SetupCase):
             with self.subTest(command=command[0]):
                 code, out, err = self.nhctl("setup", *command)
                 self.assertEqual((code, out, self.world.folder.exists()), (1, "", False))
-                self.assertIn(f"Another command of setup has not ended yet: nhctl setup app, process {other.pid}. Nothing was changed. Run this again when that one has ended", err)
+                self.assertRegex(err, "Another command of setup has not ended yet, .*Nothing was changed. Run this again when that one has ended")
+                self.assertNotIn("a note of mine", err)
         other.kill()
         other.wait()
         self.assertEqual(self.nhctl("setup", "apply", *options, "--yes", "--plan", known)[0], 0)
-        self.assertEqual((self.world.home / ".config" / "needs-human" / "setup.lock").read_text(encoding="utf-8"), "")
+        self.assertEqual(lock.read_text(encoding="utf-8"), "a note of mine\n")
+
+    def test_something_else_in_the_place_of_the_lock(self):
+        lock, mine = self.world.home / ".config" / "needs-human" / "setup.lock", self.world.home / "mine"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        mine.write_text("a note of mine\n", encoding="utf-8")
+        options = ("settings", "--folder", self.world.folder, *self.ANSWERS)
+        known, _out = self.plan(*options)
+        for name, make, remove in (("link", lambda: lock.symlink_to(mine), lock.unlink), ("link to nothing", lambda: lock.symlink_to(self.world.home / "none"), lock.unlink),
+                                   ("folder", lock.mkdir, lock.rmdir), ("pipe", lambda: os.mkfifo(lock), lock.unlink)):
+            with self.subTest(name=name):
+                make()
+                code, out, err = self.nhctl("setup", "apply", *options, "--yes", "--plan", known)
+                self.assertEqual((code, out, self.world.folder.exists(), (self.world.home / "none").exists()), (1, "", False, False))
+                self.assertRegex(err, f"{re.escape(str(lock))} .*Look what is there now. Nothing was changed")
+                remove()
+        os.link(mine, lock)
+        self.assertEqual(self.nhctl("setup", "apply", *options, "--yes", "--plan", known)[0], 0)
+        self.assertEqual(mine.read_text(encoding="utf-8"), "a note of mine\n")
 
     def test_folder_and_instance_together(self):
         _code, _out, err = self.nhctl("--instance", self.world.folder, "setup", "plan", "settings", "--folder", self.world.folder)

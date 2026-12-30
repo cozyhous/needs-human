@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 22f1e3bbe707eb3bba02af4efe6354c40ce8b82b03e8ea7b31d5b26c67e3e950 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 825c4aabe4bacd8a3b2f97168d7beb5cbf47229bc9bb4b8563c1d66c33d2b70b -->
 
 # 명령으로 needs-human 설치하기
 
@@ -57,7 +57,8 @@ Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-se
 
 - `plan`에 준 옵션은 `apply`에도 똑같이 줍니다.
 - 무언가를 바꾸는 명령은 macOS 사용자마다 한 번에 하나만 실행됩니다. 다른 인스턴스의 명령도 마찬가지입니다. 앞의 명령이 끝나지 않았으면 다음 명령은 `Another command of setup has not ended yet`라고 하며
-  어느 명령인지 알려 주고 바로 멈춥니다. 브라우저를 기다리는 동안의 `nhctl setup app`도 여기에 들어갑니다.
+  바로 멈춥니다. 브라우저를 기다리는 동안의 `nhctl setup app`도 여기에 들어갑니다. 이때 쓰는 빈 파일이 `~/.config/needs-human/setup.lock`입니다. 늘 남아 있는 파일이라, 있다고 해서 명령이 실행 중인
+  것은 아닙니다. 이 사용자의 모든 인스턴스가 함께 쓰므로 시험이 끝난 뒤에도 지우지 않습니다.
 - 상태는 `done`(끝남), `to do`(할 일이 있음), `for a person`(사람이 할 일), `waiting`(다음 1시간 점검처럼 먼저 일어나야 하는 일이 있음), `blocked`(다른 단계가 먼저이거나 고칠 것이 있음),
   `left out`(여기서는 필요 없음), `unknown`(네트워크가 끊긴 경우처럼 읽지 못함)입니다.
 - **언제 멈춰도 됩니다.** 상태는 늘 GitHub, Orca, 파일에서 읽습니다. 그래서 `status`가 지금 위치를 알고, 같은 단계를 다시 실행하면 멈춘 데서 이어집니다.
@@ -226,8 +227,8 @@ nhctl setup plan trial --cancel
 nhctl setup apply trial --cancel --yes --plan <ID>
 ```
 
-시험이 켠 자동화가 꺼집니다. 시험 전부터 켜져 있었거나 그 뒤에 누가 바꾼 자동화는 그대로 두고 이름을 알려 줍니다. 그것은 Orca에서 직접 봅니다. 시험용 이슈를 닫을지는
-직접 정합니다.
+시험이 켠 자동화가 꺼집니다. 시험 전부터 켜져 있었거나 그 뒤에 누가 바꾼 자동화는 그대로 두고 이름을 알려 줍니다. 그것은 Orca에서 직접 봅니다. 자동화를 켜는 순간에 시험이 끊겼으면, 누가 켰는지 알 수
+없다고 `plan`에 나옵니다. 이때는 `apply` 전에 오너가 그 자동화를 끌지 정합니다. 시험용 이슈를 닫을지는 직접 정합니다.
 
 나중에는 `nhctl setup health`가 마지막 1시간 점검이 모두 읽었는지 알려 줍니다. 읽지 못한 것이 있으면 이름을 대고 1로 끝납니다. 폴더 갱신, 보드, 1시간 점검의 감시 세 가지, 답을 기다리는 세션의 점검을 봅니다. 손으로 만든
 선택 감시는 보지 않습니다. 그 오류가 어디에 남는지는 [setup.md의 10단계](setup.md#10-1시간-점검과-감시)에 있습니다.

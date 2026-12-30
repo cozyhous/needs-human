@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 d51d18e09cc5e745e89713195e88e4aa1601664bc7294d3dda03eb1c66b5b1e9 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 ef788497ad155817040f988b70cb1ce2c36cd10628aabc9e45c0e168c75b23cb -->
 
 # needs-human 처음 구성하기
 
@@ -1013,6 +1013,7 @@ Ready로 시작합니다. 받을 에이전트는 Ready일 때 `nhctl request acc
    - `nhctl setup status webhook`과 `nhctl setup status automations`에 자동화의 ID가 나옵니다. 10단계에서 손으로 만든 선택 자동화는 이 목록에 없습니다. 전체는 `orca automations list`로 봅니다.
    - `nhctl config show`에 `paths.state_dir`, `paths.hourly_dir`, `paths.watch_dir` 폴더, Keychain 항목의 서비스 이름과 계정(`github_app.keychain`), `paths.rules_files`의 파일이 나옵니다.
    - 다음 둘은 조건이 맞을 때만 이 설치의 것입니다. `~/.config/needs-human/instance` 파일은 `<instance-dir>`이 적혀 있을 때, `~/.local/bin/nhctl` 링크는 `<tool-dir>` 안을 가리킬 때입니다. 둘 다 확인합니다.
+   - `~/.config/needs-human/setup.lock`은 이 사용자의 모든 설치가 함께 쓰는 빈 파일입니다. 다른 설치가 하나도 남지 않을 때만 지웁니다.
    - 이 사용자에게 시험용 같은 다른 설치가 있으면 그 설정과 비교합니다. 둘이 함께 쓰는 폴더, Keychain 항목, 봇, 도구 폴더는 지우지 않습니다.
 2. 적어 둔 ID의 자동화를 Orca에서 지우고, App의 webhook 설정을 지웁니다. 봇은 이 용도로만 만들었을 때만 지웁니다.
 3. 전역 지침에서 `<repo>`의 needs-human 절을 뺍니다. `nhctl setup plan rules`로 넣은 절은 `<!-- needs-human rules: <repo> -->` 줄부터

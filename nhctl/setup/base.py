@@ -183,28 +183,28 @@ class Tools:
                 os.unlink(temp)
 
     @contextlib.contextmanager
-    def alone(self, command: str) -> Iterator[None]:
+    def alone(self) -> Iterator[None]:
         """Keeps out every other command of setup that writes, until this one has ended. Each of them reads the notes at its start and writes all of them, so two at a time would undo what the
-        other one has noted. The system lets go of the lock when the process ends, however it ends."""
+        other one has noted. The system lets go of the lock when the process ends, however it ends. What is in the file is never read or written, because it may be somebody else's."""
         path = config.pointer_file().with_name(LOCK_NAME)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            file = open(path, "a+", encoding="utf-8")
+            # No link is followed, and a pipe does not keep this waiting.
+            number = os.open(path, os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         except OSError as exc:
-            raise NhctlError(f"Could not open {path} ({exc.strerror}). Nothing was changed.") from None
-        with file:
+            raise NhctlError(f"Could not open {path} ({exc.strerror}). Setup keeps an empty file there, so that only one of its commands changes something at a time. Look what is there now. Nothing was changed.") from None
+        try:
+            if not stat.S_ISREG(os.fstat(number).st_mode):
+                raise NhctlError(f"{path} is not a file. Setup keeps an empty file there, so that only one of its commands changes something at a time. Look what is there now. Nothing was changed.")
             try:
-                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(number, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                file.seek(0)
-                raise NhctlError(f"Another command of setup has not ended yet: {cleaned(file.read()) or 'it has not said which one'}. Nothing was changed. Run this again when that one has ended.") from None
-            file.truncate(0)
-            file.write(f"{command}, process {os.getpid()}\n")
-            file.flush()
-            try:
-                yield
-            finally:
-                file.truncate(0)
+                raise NhctlError("Another command of setup has not ended yet, perhaps in another window or for another instance: app waits until the browser is done. Nothing was changed. Run this again when that one has ended.") from None
+            except OSError as exc:
+                raise NhctlError(f"Could not lock {path} ({exc.strerror}), so nobody can tell whether another command of setup runs. Nothing was changed.") from None
+            yield
+        finally:
+            os.close(number)
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)

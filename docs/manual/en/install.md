@@ -54,8 +54,9 @@ do. It must never see the key of the App or the webhook URL.
 | `nhctl setup confirm <what> --yes` | notes what you have seen on a screen and no command can read |
 
 - Options of `plan` belong to `apply` too. Give both the same ones.
-- Commands that change something run one at a time for each macOS user, also those of another instance. While one runs, the next one stops at once with `Another command of setup has not ended yet` and says which one it is.
-  `nhctl setup app` is one of them, for as long as it waits for the browser.
+- Commands that change something run one at a time for each macOS user, also those of another instance. While one runs, the next one stops at once with `Another command of setup has not ended yet`.
+  `nhctl setup app` is one of them, for as long as it waits for the browser. Setup keeps an empty file for this, `~/.config/needs-human/setup.lock`. It is always there, so it does not mean that a command is
+  running. All instances of the user share it: leave it there, also after a trial.
 - The states are `done`, `to do`, `for a person`, `waiting` (something else has to happen first, such as the next hourly check), `blocked` (another step comes first, or something has to
   be corrected), `left out` (not needed here) and `unknown` (it could not be read, for example without a network).
 - **You can stop at any time.** The state is always read from GitHub, Orca and the files, so `status` knows where you are, and the same step goes on where it stopped.
@@ -224,8 +225,8 @@ nhctl setup plan trial --cancel
 nhctl setup apply trial --cancel --yes --plan <ID>
 ```
 
-This turns off the automations that the trial has turned on. It names each one that it leaves alone, because it was on before or somebody has changed it since then. Look at that one in Orca. Closing the issue of the trial is up
-to you.
+This turns off the automations that the trial has turned on. It names each one that it leaves alone, because it was on before or somebody has changed it since then. Look at that one in Orca. When the trial was stopped just as it
+turned one on, the plan says that nobody can tell who has turned it on: the owner decides about that one before `apply`. Closing the issue of the trial is up to you.
 
 Later, `nhctl setup health` tells whether the last hourly check has read everything. It ends with 1 when it has not, and names what. It covers the update of the folders, the board, the three watches of the hourly
 check and the check for waiting sessions. It does not cover the optional watches that you made by hand: [setup.md, step 10](setup.md#10-the-hourly-check-and-the-watches) says where they leave their errors.

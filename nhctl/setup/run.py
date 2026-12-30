@@ -212,7 +212,7 @@ def _alone(command: Callable[..., int]) -> Callable[..., int]:
     """The same command, while no other one of setup writes. It reads everything only after that, also the plan that it compares its ID with."""
     def run(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
         tools = tools or Tools()
-        with tools.alone(" ".join(word for word in ("nhctl setup", args.command, getattr(args, "step", None) or getattr(args, "what", None)) if word)):
+        with tools.alone():
             return command(args, out, err, tools)
 
     return run
