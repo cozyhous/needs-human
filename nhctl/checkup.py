@@ -17,7 +17,7 @@ import yaml
 from . import __version__, config
 from .errors import NhctlError
 from .labels import OWNER_ONLY_TYPES, TYPES
-from .registry import Registry
+from .registry import Registry, read_document
 
 
 # The settings for all issue forms. They turn off blank issues.
@@ -69,7 +69,8 @@ def instance_problems(folder: config.InstanceFolder) -> list:
     except NhctlError as exc:
         problems.append(str(exc))
     try:
-        registry = Registry.load(folder.registry_dir)
+        documents = [read_document(folder.registry_dir / name) for name in ("projects.yaml", "agents.yaml")]
+        registry = Registry.parse(*documents)
     except NhctlError as exc:
         problems.append(str(exc))
     if settings is not None and settings.unknown_keys:
@@ -81,7 +82,7 @@ def instance_problems(folder: config.InstanceFolder) -> list:
             problems.append(str(exc))
     problems += _form_settings_problems(folder.forms_dir / FORM_SETTINGS)
     if registry is not None:
-        problems += registry_duplicates(folder.registry_dir) + _registry_problems(registry)
+        problems += registry_duplicates(*documents) + _registry_problems(registry)
         if settings is not None:
             problems += _operator_problems(registry, settings.operator_agent)
     for kind in TYPES:
@@ -89,11 +90,10 @@ def instance_problems(folder: config.InstanceFolder) -> list:
     return problems
 
 
-def registry_duplicates(directory: Path) -> list:
+def registry_duplicates(projects_doc: dict, agents_doc: dict) -> list:
     """What is in the Registry twice although it may be there only once. When the Registry is loaded, the later entry replaces the
-    earlier one without a word, or a folder has the agents of two projects. The files are readable, because they were loaded."""
-    projects = yaml.safe_load((directory / "projects.yaml").read_text(encoding="utf-8"))["projects"]
-    agents = yaml.safe_load((directory / "agents.yaml").read_text(encoding="utf-8"))["agents"]
+    earlier one without a word, or a folder has the agents of two projects. Registry.parse has accepted both files before."""
+    projects, agents = projects_doc["projects"], agents_doc["agents"]
     folders = [
         os.path.realpath(os.path.expanduser(str(path)))
         for project in projects

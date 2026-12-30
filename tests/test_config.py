@@ -19,9 +19,11 @@ import yaml
 
 import tests  # noqa: F401 - prepares the test environment before nhctl is imported
 from nhctl import cli, config, former, update
-from nhctl.update import CheckoutResult, UpdateResult
 from nhctl.errors import NhctlError
+from nhctl.setup.base import Result, Tools
+from nhctl.setup.run import STEPS
 from nhctl.text import LANGUAGES
+from nhctl.update import CheckoutResult, UpdateResult
 from tests.helpers import sample_registry, without_env
 
 FIXTURE = tests.INSTANCE
@@ -448,16 +450,32 @@ class SetupStatusTest(unittest.TestCase):
         self.addCleanup(config.reset_instance)
 
     def status(self, *options: str) -> tuple:
-        code, out, _err = run_cli([*options, "setup", "status", "--json"])
+        code, out, _err = self.run_setup(*options, "setup", "status", "--json")
         return code, json.loads(out)
 
+    @staticmethod
+    def run_setup(*args: str) -> tuple:
+        """The command on a Mac on which no other program can be started."""
+        class Nothing(Tools):
+            def run(self, command, text=None, folder=None, timeout=60.0):
+                return Result(1, "", "")
+
+            def find(self, name):
+                return None
+
+        out, err = io.StringIO(), io.StringIO()
+        return cli.main(list(args), out=out, err=err, tools=Nothing()), out.getvalue(), err.getvalue()
+
     def test_complete_instance(self):
+        """The folder is right, whatever the steps are waiting for."""
         code, data = self.status()
-        self.assertEqual((code, data["missing"], data["problem"]), (0, [], None))
+        self.assertEqual((code, data["missing"], data["problem"]), (1, [], None))
         self.assertEqual((data["tool_dir"], data["instance_dir"], data["source"]), (str(tests.ROOT), str(FIXTURE), "NHCTL_INSTANCE_DIR"))
-        code, out, _err = run_cli(["setup", "status"])
-        self.assertEqual(code, 0)
-        self.assertIn("nhctl config check", out)
+        self.assertEqual({step["step"] for step in data["steps"]}, {step.name for step in STEPS})
+        code, out, _err = self.run_setup("setup", "status")
+        self.assertEqual(code, 1)
+        self.assertIn(f"instance\t{FIXTURE}\tNHCTL_INSTANCE_DIR\n", out)
+        self.assertRegex(out, r"(?m)^next\tnhctl setup plan \w+$")
 
     def test_runs_without_an_instance(self):
         with mock.patch.dict(os.environ):

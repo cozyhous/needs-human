@@ -1,0 +1,472 @@
+"""A GitHub account, an Orca and a Mac in memory for the tests of `nhctl setup`. Nothing leaves the temporary folder.
+
+git is real. The repository on GitHub is a bare one in the temporary folder: `World` sends `git push origin` and `git ls-remote origin` there, but only
+when every address of origin is the repository of the instance. git itself may only use local files (GIT_ALLOW_PROTOCOL).
+
+Every write is counted and goes into `journal`. `stop` ends the run at one of them, like a computer that is turned off.
+"""
+
+from __future__ import annotations
+
+import atexit
+import base64
+import copy
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+import tests  # noqa: F401 - prepares the test environment before nhctl is imported
+from nhctl import cli, config
+from nhctl.setup import board
+from nhctl.setup.base import Result, Tools
+
+OWNER = "alice"
+REPOSITORY = "alice/inbox"
+BEFORE, AFTER, LOST, LATE = "before", "after", "lost", "late"
+_GIT_WRITES = ("init", "add", "commit", "push")
+
+
+class Killed(BaseException):
+    """The computer was turned off at this point."""
+
+
+class World:
+    def __init__(self, base: Path):
+        self.base = base
+        self.home = base / "home"
+        self.folder = self.home / "inbox"
+        self.journal: list = []
+        self.sleeps = 0
+        self.time = datetime(2030, 1, 31, 9, 0, tzinfo=timezone.utc)
+        # The number of the write at which something happens, and what.
+        self.stop: Optional[tuple] = None
+        self.writes = 0
+        self.login = OWNER
+        self.scopes = "gist, project, repo, workflow"
+        self.accounts = {OWNER: account(OWNER, 1001), "example-org": account("example-org", 1002, "Organization")}
+        self.repositories: dict = {}
+        self.boards: dict = {}
+        self.programs = {"gh": "/fake/gh", "orca": "/fake/orca", "nhctl": str(self.home / ".local/bin/nhctl")}
+        self.reachable = True
+        # Runs before the read or write with this text in its command, once.
+        self.meanwhile: list = []
+        self._late: list = []
+        # The last number that was given out.
+        self.last = {"id": 5000, "mark": 0}
+        (self.home / ".local" / "bin").mkdir(parents=True)
+        (self.home / ".local" / "bin" / "nhctl").symlink_to(config.TOOL_DIR / "bin" / "nhctl")
+        (self.home / ".gitconfig").write_text("[user]\n\tname = Alice\n\temail = alice@example.com\n", encoding="utf-8")
+
+    def number(self, kind: str = "id") -> int:
+        self.last[kind] += 1
+        return self.last[kind]
+
+    # What other people do.
+
+    def add_repository(self, name: str = REPOSITORY, **more: Any) -> dict:
+        number = self.number()
+        bare = self.base / f"github-{number}.git"
+        subprocess.run(["git", "init", "--quiet", "--bare", "-b", "main", str(bare)], check=True)
+        found = {"id": number, "node_id": f"R_{number}", "full_name": name, "name": name.split("/")[1], "private": True, "description": None, "created_at": "2030-01-01T00:00:00Z",
+                 "pushed_at": None, "size": 0, "open_issues_count": 0, "bare": bare,
+                 "labels": [{"name": label, "color": "ededed", "description": ""} for label in ("bug", "enhancement", "accessibility")], **more}
+        self.repositories[number] = found
+        return found
+
+    def add_board(self, title: str, owner: str = OWNER, linked: tuple = (), **more: Any) -> dict:
+        number = 1 + sum(item["owner"]["login"] == owner for item in self.boards.values())
+        key = f"PVT_{self.number()}"
+        fields = [self._field(name, kind) for name, kind in (("Title", "TITLE"), ("Assignees", "ASSIGNEES"), ("Labels", "LABELS"), ("Updated", "UPDATED"))]
+        fields.append(self._field("Status", "SINGLE_SELECT", [{"name": name, "color": "GRAY", "description": ""} for name in ("Todo", "In Progress", "Done")]))
+        self.boards[key] = {
+            "__typename": "ProjectV2", "id": key, "number": number, "title": title, "url": f"https://github.com/users/{owner}/projects/{number}", "createdAt": "2030-01-01T00:00:00Z",
+            "closed": False, "owner": {"__typename": "User", "login": owner, "databaseId": self.accounts[owner]["id"]},
+            "repositories": {"nodes": [{"databaseId": item["id"], "nameWithOwner": item["full_name"]} for item in linked]}, "items": {"totalCount": 0},
+            "fields": {"nodes": fields}, "workflows": {"nodes": []},
+            "views": {"nodes": [self._view(board.FIRST_VIEW, "TABLE_LAYOUT")]}, **more,
+        }
+        return self.boards[key]
+
+    def repository(self, name: str = REPOSITORY) -> dict:
+        return next(item for item in self.repositories.values() if item["full_name"] == name)
+
+    def the_board(self) -> dict:
+        found, = self.boards.values()
+        return found
+
+    def options(self, name: str) -> list:
+        return next(field for field in self.the_board()["fields"]["nodes"] if field["name"] == name)["options"]
+
+    def main(self, name: str = REPOSITORY) -> Optional[str]:
+        """The commit of main on GitHub."""
+        done = subprocess.run(["git", "-C", str(self.repository(name)["bare"]), "rev-parse", "--verify", "--quiet", "refs/heads/main"], capture_output=True, text=True, check=False)
+        return done.stdout.strip() or None
+
+    def on_github(self, path: str) -> Optional[str]:
+        """A file on GitHub."""
+        done = subprocess.run(["git", "-C", str(self.repository()["bare"]), "show", f"main:{path}"], capture_output=True, text=True, check=False)
+        return done.stdout if done.returncode == 0 else None
+
+    # The Mac.
+
+    def tools(self) -> "FakeTools":
+        return FakeTools(self)
+
+    def count(self, what: str, do: Callable[[], Any], lost: Callable[[], Any], in_doubt: bool = True) -> Any:
+        """One write. The run ends before or after it, or its answer is lost, or it only takes effect after a while."""
+        self.writes += 1
+        kind = self.stop[1] if self.stop and self.stop[0] == self.writes else None
+        if kind == BEFORE:
+            raise Killed(what)
+        if kind == LATE and in_doubt:
+            self._late.append(lambda: (self.journal.append(what), do()))
+            return lost()
+        result = do()
+        self.journal.append(what)
+        if kind in (AFTER, LATE):
+            raise Killed(what)
+        return lost() if kind == LOST else result
+
+    def pass_time(self) -> None:
+        self.sleeps += 1
+        self.time += timedelta(seconds=5)
+        late, self._late = self._late, []
+        for do in late:
+            do()
+
+    # GitHub.
+
+    def gh(self, method: str, path: str, body: Any, headers: dict) -> Result:
+        if not self.reachable:
+            return Result(1, "", "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com")
+        query = str(body["query"]).lstrip() if path == "graphql" else ""
+        if method == "GET" or (query and not query.startswith("mutation")):
+            return self._answer(method, path, body, headers)
+        what = f"gh {method} {path}" + (f" {query.split('{', 1)[1].split('(')[0].strip()}" if query else "")
+        return self.count(what, lambda: self._answer(method, path, body, headers), lambda: Result(1, "", "error connecting to api.github.com"))
+
+    def _answer(self, method: str, path: str, body: Any, headers: dict) -> Result:
+        status, data = self._graphql(body) if path == "graphql" else self._rest(method, path, body, headers)
+        reasons = {200: "OK", 201: "Created", 204: "No Content"}
+        extra = f"X-Oauth-Scopes: {self.scopes}\n" if path == "user" and self.scopes is not None else ""
+        text = f"HTTP/2.0 {status} {reasons.get(status, 'Error')}\nContent-Type: application/json\n{extra}\n" + ("" if data is None else json.dumps(data, default=str))
+        return Result(0 if status < 300 else 1, text, "" if status < 300 else f"gh: {(data or {}).get('message')} (HTTP {status})")
+
+    def _rest(self, method: str, path: str, body: Any, headers: dict) -> tuple:
+        path, _sep, query = path.partition("?")
+        parts = path.split("/")
+        asked = dict(urllib.parse.parse_qsl(query))
+        if path == "user":
+            return 200, self.accounts[self.login]
+        if path in ("user/repos", *(f"orgs/{name}/repos" for name in self.accounts)) and method == "POST":
+            owner = self.login if parts[0] == "user" else parts[1]
+            if self._named(f"{owner}/{body['name']}"):
+                return 422, {"message": "Repository creation failed.", "errors": [{"message": "name already exists on this account"}]}
+            return 201, self.add_repository(f"{owner}/{body['name']}", private=body["private"], description=body["description"])
+        if parts[0] == "users" and len(parts) == 2:
+            return (200, self.accounts[parts[1]]) if parts[1] in self.accounts else (404, {"message": "Not Found"})
+        if parts[-1] == "views" and method == "POST":
+            return self._new_view(parts, body, headers)
+        found = self._named("/".join(parts[1:3])) if parts[0] == "repos" else None
+        if found is None:
+            return 404, {"message": "Not Found"}
+        rest = "/".join(parts[3:])
+        if not rest:
+            if method == "PATCH":
+                found.update(body)
+            return 200, found
+        if rest == "commits":
+            return (200, [{"sha": self.main(found["full_name"])}]) if self.main(found["full_name"]) else (409, {"message": "Git Repository is empty."})
+        if rest.startswith("contents/"):
+            blob = subprocess.run(["git", "-C", str(found["bare"]), "rev-parse", "--verify", "--quiet", f"main:{urllib.parse.unquote(rest[9:])}"], capture_output=True, text=True, check=False)
+            return (200, {"sha": blob.stdout.strip()}) if blob.returncode == 0 else (404, {"message": "Not Found"})
+        if rest == "labels" and method == "GET":
+            page, size = int(asked["page"]), int(asked["per_page"])
+            return 200, found["labels"][(page - 1) * size: page * size]
+        if rest == "labels":
+            found["labels"].append(dict(body))
+            return 201, body
+        if rest.startswith("labels/"):
+            name = urllib.parse.unquote(rest[7:]).lower()
+            label = next((item for item in found["labels"] if item["name"].lower() == name), None)
+            if label is None:
+                return 404, {"message": "Not Found"}
+            if method == "PATCH":
+                label.update(name=body["new_name"], color=body["color"], description=body["description"])
+            return 200, label
+        raise AssertionError(f"the fake GitHub does not know {method} {path}")
+
+    def _named(self, name: str) -> Optional[dict]:
+        return next((item for item in self.repositories.values() if item["full_name"].lower() == name.lower()), None)
+
+    def _graphql(self, body: dict) -> tuple:
+        query, values = body["query"], body["variables"]
+        if "createProjectV2(" in query:
+            linked = [item for item in self.repositories.values() if item["node_id"] == values["repository"]]
+            owner = next(name for name, item in self.accounts.items() if item["node_id"] == values["owner"])
+            return 200, {"data": {"createProjectV2": {"projectV2": self.add_board(values["title"], owner, tuple(linked))}}}
+        if "projectsV2(" in query:
+            owned = [item for item in self.boards.values() if item["owner"]["login"] == values["login"]]
+            start = int(values["cursor"] or 0)
+            page = {"nodes": owned[start:start + 1], "pageInfo": {"hasNextPage": start + 1 < len(owned), "endCursor": str(start + 1)}}
+            return 200, {"data": {"repositoryOwner": {"projectsV2": page} if values["login"] in self.accounts else None}}
+        if "node(id:" in query:
+            if values["id"] not in self.boards:
+                return 200, {"data": {"node": None}, "errors": [{"type": "NOT_FOUND", "message": f"Could not resolve to a node with the global id of '{values['id']}'"}]}
+            return 200, {"data": {"node": self.boards[values["id"]]}}
+        found = self.boards.get(values.get("board", ""))
+        if "updateProjectV2(" in query:
+            found["title"] = values["title"]
+            return 200, {"data": {"updateProjectV2": {}}}
+        if "createProjectV2Field(" in query:
+            if any(field["name"] == values["name"] for field in found["fields"]["nodes"]):
+                return 200, {"data": {"createProjectV2Field": None}, "errors": [{"message": "Name has already been taken"}]}
+            found["fields"]["nodes"].append(self._field(values["name"], "SINGLE_SELECT", values["options"]))
+            return 200, {"data": {"createProjectV2Field": {}}}
+        if "updateProjectV2Field(" in query:
+            field = next(field for item in self.boards.values() for field in item["fields"]["nodes"] if field["id"] == values["field"])
+            field["options"] = self._options(values["options"])
+            return 200, {"data": {"updateProjectV2Field": {}}}
+        if "deleteProjectV2View(" in query:
+            for item in self.boards.values():
+                item["views"]["nodes"] = [view for view in item["views"]["nodes"] if view["id"] != values["view"]]
+            return 200, {"data": {"deleteProjectV2View": {}}}
+        raise AssertionError(f"the fake GitHub does not know this query: {query}")
+
+    def _new_view(self, parts: list, body: dict, headers: dict) -> tuple:
+        assert headers["X-GitHub-Api-Version"] == "2026-03-10", headers
+        owner = next(name for name, item in self.accounts.items() if parts[:2] == (["orgs", name] if item["type"] == "Organization" else ["users", str(item["id"])]))
+        found = next(item for item in self.boards.values() if (item["owner"]["login"], str(item["number"])) == (owner, parts[3]))
+        names = {field["databaseId"]: field["name"] for field in found["fields"]["nodes"]}
+        found["views"]["nodes"].append(self._view(
+            body["name"], {"table": "TABLE_LAYOUT", "board": "BOARD_LAYOUT"}[body["layout"]], body.get("filter"), [names[key] for key in body["visible_fields"]],
+            [names[key] for key in body.get("group_by", [])], [names[key] for key in body.get("vertical_group_by", [])],
+            [(names[key], direction) for key, direction in body.get("sort_by", [])],
+        ))
+        return 201, {}
+
+    def _view(self, name: str, layout: str, text: Optional[str] = None, fields: list = (), group: list = (), columns: list = (), sort: list = ()) -> dict:
+        number = self.number()
+        return {"id": f"PVTV_{number}", "name": name, "number": number, "layout": layout, "filter": text, "fields": {"nodes": [{"name": item} for item in fields]},
+                "groupByFields": {"nodes": [{"name": item} for item in group]}, "verticalGroupByFields": {"nodes": [{"name": item} for item in columns]},
+                "sortByFields": {"nodes": [{"direction": direction.upper(), "field": {"name": item}} for item, direction in sort]}}
+
+    def _field(self, name: str, kind: str, options: Optional[list] = None) -> dict:
+        number = self.number()
+        return {"id": f"PVTF_{number}", "databaseId": number, "name": name, "dataType": kind, **({"options": self._options(options)} if options is not None else {})}
+
+    def _options(self, options: list) -> list:
+        """As GitHub does it: an option that comes without its ID is a new one."""
+        return [{"id": item.get("id") or f"{self.number():08x}", "name": item["name"], "color": item["color"], "description": item["description"]} for item in options]
+
+
+class FakeTools(Tools):
+    def __init__(self, world: World):
+        super().__init__()
+        self.world = world
+
+    @property
+    def tool_dir(self) -> Path:
+        """Not the real one: tools/check runs the tests in a copy of the tool, and the home folder of the tests lies in it."""
+        return self.world.home / "tool"
+
+    def environment(self) -> dict:
+        return {**super().environment(), "GIT_ALLOW_PROTOCOL": "file", "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def run(self, command, text=None, folder=None, timeout=60.0) -> Result:
+        name = os.path.basename(command[0])
+        for item in [item for item in self.world.meanwhile if item[0] in " ".join(command)]:
+            self.world.meanwhile.remove(item)
+            item[1]()
+        if name == "git":
+            return self._git(list(command), text, folder, timeout)
+        if name == "gh" and command[1] == "api":
+            assert command[2:4] == ["--include", "--method"], command
+            headers = dict(command[at + 1].split(": ", 1) for at, word in enumerate(command) if word == "-H")
+            return self.world.gh(command[4], command[5], json.loads(text) if "--input" in command else None, headers)
+        if name == "gh" and command[1:3] == ["config", "get"]:
+            return Result(0, "https\n", "")
+        if name == "xcode-select":
+            return Result(0, "/Library/Developer/CommandLineTools\n", "")
+        if name == "python3":
+            return Result(0, "1\n", "")
+        raise AssertionError(f"not allowed in tests: {command}")
+
+    def _git(self, command: list, text, folder, timeout) -> Result:
+        what = next((word for word in command[1:] if word in (*_GIT_WRITES, "remote", "ls-remote")), "")
+        if what in ("push", "ls-remote"):
+            addresses = {self.repository_of(line) for args in (["--all"], ["--push", "--all"])
+                         for line in Tools.run(self, [*command[:3], "remote", "get-url", *args, "origin"]).out.splitlines()}
+            assert len(addresses) == 1 and None not in addresses, f"git {what} would go to {addresses}"
+            found = self.world._named(addresses.pop())
+            if found is None:
+                return Result(128, "", "ERROR: Repository not found.")
+            command = [str(found["bare"]) if word == "origin" else word for word in command]
+        do = lambda: Tools.run(self, command, text, folder, timeout)  # noqa: E731
+        if what in _GIT_WRITES or (what == "remote" and "add" in command):
+            return self.world.count(f"git {what}", do, lambda: Result(128, "", "fatal: the connection was closed"), in_doubt=what == "push")
+        return do()
+
+    def find(self, name: str) -> Optional[str]:
+        return self.world.programs.get(name)
+
+    def write(self, path, content, mode=0o644, new=False) -> None:
+        do = lambda: Tools.write(self, path, content, mode, new)  # noqa: E731
+        self.world.count(f"write {str(path).replace(str(self.world.home), '~')}", do, do, in_doubt=False)
+
+    def sleep(self, seconds: float) -> None:
+        self.world.pass_time()
+
+    def now(self) -> datetime:
+        return self.world.time
+
+    def mark(self) -> str:
+        return f"needs-human-setup-{self.world.number('mark'):016x}"
+
+
+def _base() -> Path:
+    """The folder that every test of this process starts with empty. It is always the same one, because absolute paths get into files of the instance:
+    so a home folder with some steps done can be kept and copied back."""
+    if not _FOLDERS:
+        parent = Path(os.path.realpath(tempfile.mkdtemp(prefix="nhctl-setup-")))
+        atexit.register(shutil.rmtree, parent, ignore_errors=True)
+        _FOLDERS.append(parent)
+    return _FOLDERS[0] / "base"
+
+
+_FOLDERS: list = []
+# (last step, whether with a bot) -> what the world had then.
+_KEPT: dict = {}
+
+
+def account(login: str, number: int, kind: str = "User") -> dict:
+    return {"login": login, "id": number, "node_id": f"U_{number}", "type": kind}
+
+
+class SetupCase(unittest.TestCase):
+    """A home folder with a world around it, and short ways to run the commands."""
+
+    ANSWERS = ("--set", "owner=alice", "--set", "repository=alice/inbox", "--set", "operator.bot=Operator", "--set", "timezone=Europe/Berlin")
+
+    def setUp(self):
+        self.base = _base()
+        shutil.rmtree(self.base, ignore_errors=True)
+        self.base.mkdir()
+        kept = {name: os.environ.pop(name, None) for name in (config.INSTANCE_DIR_ENV, config.STATE_DIR_ENV, "HOME")}
+        self.addCleanup(lambda: [os.environ.__setitem__(name, value) if value is not None else os.environ.pop(name, None) for name, value in kept.items()])
+        known = config.instance() if config._instance is not None else None
+        self.addCleanup(config.reset_instance, known)
+        self.world = World(self.base)
+        os.environ["HOME"] = str(self.world.home)
+        self.project_folder = self.world.home / "work" / "app"
+        self.project_folder.mkdir(parents=True)
+
+    def nhctl(self, *args: str) -> tuple:
+        """(exit code, output, errors)"""
+        out, err = io.StringIO(), io.StringIO()
+        config.reset_instance()
+        code = cli.main([str(arg) for arg in args], out=out, err=err, cwd=Path("/"), tools=self.world.tools())
+        return code, out.getvalue(), err.getvalue()
+
+    def plan(self, step: str, *options: str) -> tuple:
+        """(ID of the plan or None, output)"""
+        _code, out, _err = self.nhctl("setup", "plan", step, *options)
+        found = [line.split("\t")[1] for line in out.splitlines() if line.startswith("plan\t")]
+        return (found[0] if found else None), out
+
+    def apply(self, step: str, *options: str) -> tuple:
+        """Plans and applies a step. (exit code, output with errors)"""
+        known, out = self.plan(step, *options)
+        self.assertIsNotNone(known, out)
+        code, out, err = self.nhctl("setup", "apply", step, *options, "--yes", "--plan", known)
+        return code, out + err
+
+    def done(self, step: str, *options: str) -> str:
+        """Applies a step that has to be done afterwards."""
+        code, out = self.apply(step, *options)
+        self.assertEqual(code, 0, out)
+        return out
+
+    def report(self, step: str) -> dict:
+        _code, out, err = self.nhctl("setup", "status", step, "--json")
+        self.assertEqual(err, "")
+        return json.loads(out)["steps"][0]
+
+    def state(self, step: str) -> str:
+        return self.report(step)["state"]
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.world.folder), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    def snapshot(self) -> dict:
+        """Every file of the home folder with its content, and the world on GitHub."""
+        files = {}
+        for path in sorted(self.world.home.rglob("*")):
+            name = str(path.relative_to(self.world.home))
+            files[name] = os.readlink(path) if path.is_symlink() else path.read_bytes() if path.is_file() else None
+        return {"files": files, "repositories": copy.deepcopy(self.world.repositories), "boards": copy.deepcopy(self.world.boards)}
+
+    def settings(self) -> dict:
+        import yaml
+
+        return yaml.safe_load((self.world.folder / "config" / "instance.yaml").read_text(encoding="utf-8"))
+
+    def install_until(self, last: str, bot: bool = True) -> None:
+        """Every step up to this one, as the owner and the agent do them."""
+        steps = ("settings", "repository", "project", "labels", "board", "views", "workflows", "forms")
+        kept = next((step for step in reversed(steps[: steps.index(last) + 1]) if (step, bot) in _KEPT), None)
+        fresh = not self.world.journal and self.world.last["id"] == 5000
+        if kept and fresh:
+            self.restore(self.base.with_name(f"{kept}-{bot}"), _KEPT[kept, bot])
+            if kept == last:
+                return
+        answers = self.ANSWERS if bot else (*self.ANSWERS[:4], "--unset", "operator.bot")
+        orca = ("--orca-repo", "app", "--terminal-title", "app-main") if bot else ()
+        for step, options in (
+            ("settings", ("--folder", self.world.folder, *answers)),
+            ("repository", ()),
+            ("project", ("--key", "app", "--name", "App", "--folder", self.project_folder, *orca)),
+            ("labels", ()),
+            ("board", ()),
+            ("views", ()),
+            ("workflows", ()),
+            ("forms", ()),
+        ):
+            if kept and fresh and steps.index(step) <= steps.index(kept):
+                continue
+            if step == "workflows":
+                self.nhctl("setup", "confirm", "workflows", "--yes")
+            elif step == "views":
+                self.apply(step)
+                self.nhctl("setup", "confirm", "views", "--yes")
+            else:
+                self.done(step, *options)
+            self.assertEqual(self.state(step), "done", self.report(step))
+            if fresh:
+                _KEPT[step, bot] = self.keep(self.base.with_name(f"{step}-{bot}"))
+            if step == last:
+                return
+
+    def keep(self, folder: Path) -> dict:
+        """Copies the home folder and GitHub, and gives what `restore` needs with it."""
+        shutil.copytree(self.base, folder, symlinks=True)
+        return {name: copy.deepcopy(getattr(self.world, name)) for name in ("repositories", "boards", "last", "time")}
+
+    def restore(self, folder: Path, state: dict) -> None:
+        shutil.rmtree(self.base)
+        shutil.copytree(folder, self.base, symlinks=True)
+        for name, value in copy.deepcopy(state).items():
+            setattr(self.world, name, value)
+        self.world.journal, self.world.writes, self.world._late, self.world.stop = [], 0, [], None
+
+
+def encoded(text: str) -> str:
+    return base64.b64encode(text.encode()).decode()

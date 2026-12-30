@@ -224,16 +224,21 @@ class Instance:
         If the hourly and watch folders of the settings still counted, a script that only moves the state folder for a test
         would read and write the real ones.
         """
-        explicit = _explicit_state_dir()
-        if explicit is not None:
-            return explicit, explicit / HOURLY_DIR_NAME, explicit / WATCH_DIR_NAME
-        state_dir = self.state_dir or _default_state_dir()
-        return state_dir, self.hourly_dir or state_dir / HOURLY_DIR_NAME, self.watch_dir or state_dir / WATCH_DIR_NAME
+        return used_folders(self.state_dir, self.hourly_dir, self.watch_dir)
 
     def check_folders(self) -> None:
         """Raises NhctlError when one of the three folders belongs to another repository. Writes nothing."""
         for folder in self.folders():
             check_folder_owner(folder, self.repository)
+
+
+def used_folders(state_dir: Optional[Path], hourly_dir: Optional[Path], watch_dir: Optional[Path]) -> tuple:
+    """The three folders in use for these settings (Instance.folders)."""
+    explicit = _explicit_state_dir()
+    if explicit is not None:
+        return explicit, explicit / HOURLY_DIR_NAME, explicit / WATCH_DIR_NAME
+    state_dir = state_dir or _default_state_dir()
+    return state_dir, hourly_dir or state_dir / HOURLY_DIR_NAME, watch_dir or state_dir / WATCH_DIR_NAME
 
 
 # The keys that the settings file may have, in dotted form. `nhctl config check` reports any other key as a problem.
@@ -337,6 +342,15 @@ class Partial:
     fields: Mapping[str, Any]
     # Key -> what is wrong with it: a required value that is missing or still a placeholder, or any wrong value.
     problems: Mapping[str, str]
+    # The file as it was read.
+    data: Mapping[str, Any]
+
+    def raw(self, key: str) -> Any:
+        """What the file has under a dotted key, also when it is wrong."""
+        value: Any = self.data
+        for part in key.split("."):
+            value = value.get(part) if isinstance(value, Mapping) else None
+        return value
 
     def text(self) -> str:
         """All problems in one message."""
@@ -354,12 +368,12 @@ def load_instance(folder: Optional[Path] = None) -> Instance:
     return read_partial(folder or instance_folder().path).instance()
 
 
-def read_partial(root: Path) -> Partial:
-    """Reads the instance settings as far as they are filled in. NhctlError when there is no file that could be read."""
+def read_partial(root: Path, text: Optional[str] = None) -> Partial:
+    """Reads the instance settings as far as they are filled in. NhctlError when there is no file that could be read. With text, that
+    text is read instead of the file."""
     target = root / SETTINGS_PATH
     try:
-        with target.open(encoding="utf-8") as handle:
-            data = yaml.safe_load(handle)
+        data = yaml.safe_load(target.read_text(encoding="utf-8") if text is None else text)
     except FileNotFoundError:
         raise NhctlError(
             f"The instance settings {target} do not exist. See `nhctl setup status`, then copy "
@@ -412,7 +426,7 @@ def read_partial(root: Path) -> Partial:
         link_bare_numbers=reader.flag("link_bare_numbers", True),
         unknown_keys=reader.unknown(SETTING_KEYS),
     )
-    return Partial(root, fields, reader.problems)
+    return Partial(root, fields, reader.problems, data)
 
 
 def instance() -> Instance:

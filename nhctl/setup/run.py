@@ -1,0 +1,240 @@
+"""The list of the steps, and the commands status, plan, apply, adopt and confirm."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import dataclass
+from typing import Callable, Optional, TextIO
+
+from .. import checkup, config
+from ..errors import NhctlError
+from . import board, files, labels, local, repository
+from .base import BLOCKED, DONE, LEFT_OUT, TODO, UNKNOWN, Blocked, Report, Tools, plan_id
+from .context import Setup
+
+Look = Callable[[Setup, Optional[argparse.Namespace]], Report]
+
+
+@dataclass(frozen=True)
+class Step:
+    name: str
+    # What it is, for the list and the help.
+    text: str
+    look: Look
+    # Left out when the instance has no operator bot.
+    bot: bool = False
+
+
+STEPS = (
+    Step("install", "the link nhctl and its Python", local.look_install),
+    Step("system", "what this Mac needs", local.look_system),
+    Step("settings", "the files of the instance and the file that names its folder", local.look_settings),
+    Step("repository", "the issue repository, with the instance folder as its checkout", repository.look),
+    Step("project", "the projects and their agents in the Registry", local.look_project),
+    Step("labels", "the labels", labels.look),
+    Step("board", "the Projects board with its fields", board.look),
+    Step("views", "the views of the board", board.look_views),
+    Step("workflows", "the built-in workflows of the board", board.look_workflows),
+    Step("forms", "the issue forms", local.look_forms),
+)
+
+# What exists already and can be taken over -> the function. What a person confirms -> the function.
+ADOPT = {"repository": repository.adopt, "board": board.adopt}
+CONFIRM = {"views": board.confirm, "workflows": board.confirm}
+
+
+def step_named(name: str) -> Step:
+    return next(step for step in STEPS if step.name == name)
+
+
+def add_parsers(setup: argparse._SubParsersAction, run: Callable[..., None]) -> None:
+    """The subcommands of `nhctl setup`. run gives a parser its function."""
+    names = [step.name for step in STEPS]
+    status = setup.add_parser("status", help="how far the installation is: every step with its state, or one with all details; changes nothing; exits with 1 while something is left")
+    status.add_argument("step", nargs="?", choices=names)
+    status.add_argument("--json", action="store_true", help="print the result as one line of JSON")
+    run(status, show_status)
+    for name, text, function in (
+        ("plan", "what a step would change, with the ID of the plan; changes nothing", show_plan),
+        ("apply", "carry out the plan with this ID, and look again", apply_plan),
+    ):
+        command = setup.add_parser(name, help=text)
+        steps = command.add_subparsers(dest="step", metavar="<step>", required=True)
+        for step in STEPS:
+            parser = steps.add_parser(step.name, help=step.text)
+            _add_options(parser, step.name)
+            if name == "apply":
+                parser.add_argument("--yes", action="store_true", required=True, help="the owner has agreed to this plan")
+                what = parser.add_mutually_exclusive_group(required=True)
+                what.add_argument("--plan", metavar="ID", help="the ID that `plan` printed")
+                what.add_argument("--drop-change", action="store_true", help="forget a change of files that did not get to GitHub; the files stay as they are")
+                what.add_argument("--not-made", action="store_true", help="a person has looked: what setup started to make is certainly not there")
+            run(parser, function)
+    adopt = setup.add_parser("adopt", help="use something that exists already: its ID is what `plan` shows")
+    adopt.add_argument("what", choices=list(ADOPT))
+    adopt.add_argument("--id", required=True, dest="known_id", metavar="ID")
+    adopt.add_argument("--yes", action="store_true", required=True, help="the owner has looked at it, and it is the right one")
+    run(adopt, take_over)
+    confirm = setup.add_parser("confirm", help="note what a person has seen on a screen and no command can read")
+    confirm.add_argument("what", choices=list(CONFIRM))
+    confirm.add_argument("--yes", action="store_true", required=True, help="a person has seen it")
+    run(confirm, note_confirmation)
+
+
+def show_status(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
+    folder = checkup.folder_status()
+    setup = _setup(args, tools)
+    setup.github.kept = {}
+    reports = {step: examine(setup, step, None) for step in STEPS if args.step in (None, step.name)}
+    left = [step for step, report in reports.items() if report.state not in (DONE, LEFT_OUT)]
+    if args.json:
+        steps = [{"step": step.name, "text": step.text, "state": report.state, "facts": report.facts, "person": report.person,
+                  "changes": [action.as_json() for action in report.actions]} for step, report in reports.items()]
+        out.write(json.dumps({**folder, "steps": steps, "next": left[0].name if left else None}, ensure_ascii=False) + "\n")
+        return 1 if left else 0
+    out.write(f"version\t{folder['version']}\ntool\t{folder['tool_dir']}\ninstance\t{folder['instance_dir'] or '-'}\t{folder['source'] or '-'}\n")
+    for step, report in reports.items():
+        out.write(f"{step.name}\t{report.state}\t{step.text}\n")
+        if args.step or report.state not in (DONE, LEFT_OUT):
+            _write_report(out, report)
+    if left:
+        out.write(f"next\tnhctl setup plan {left[0].name}\n")
+    return 1 if left else 0
+
+
+def show_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
+    setup, step = _setup(args, tools), step_named(args.step)
+    setup.waits = True
+    setup.github.kept = {}
+    header, report = setup.header(), examine(setup, step, args)
+    for name, value in header.items():
+        out.write(f"{name}\t{value}\n")
+    out.write(f"{step.name}\t{report.state}\t{step.text}\n")
+    _write_report(out, report)
+    for number, action in enumerate(report.actions, 1):
+        out.write(f"{number}. {action.target}\n   now:   {action.before}\n   then:  {action.after}\n" + (f"   also:  {action.effect}\n" if action.effect else ""))
+        out.write("".join(f"      {line}\n" for line in action.detail))
+    if report.actions:
+        known = plan_id(step.name, header, report)
+        out.write(f"plan\t{known}\nnext\twhen the owner agrees: the same command with `apply` instead of `plan`, and --yes --plan {known}\n")
+    return 1 if report.state in (BLOCKED, UNKNOWN) else 0
+
+
+def apply_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
+    setup, step = _setup(args, tools), step_named(args.step)
+    if args.drop_change or args.not_made:
+        return _forget(setup, step, args, out)
+    setup.waits = True
+    setup.github.kept = {}
+    header, report = setup.header(), examine(setup, step, args)
+    if not report.actions:
+        out.write(f"{step.name}\t{report.state}\t{step.text}\n")
+        _write_report(out, report)
+        return 0 if report.state in (DONE, LEFT_OUT) else 1
+    now = plan_id(step.name, header, report)
+    if now != args.plan:
+        raise NhctlError(f"This is not the plan {args.plan} any more: something has changed since, or the options are others. Nothing was changed. Look at the present one: nhctl setup plan {step.name}")
+    setup.github.kept = None
+    for number, action in enumerate(report.actions, 1):
+        try:
+            action.check()
+            action.run()
+        except NhctlError as exc:
+            err.write(f"nhctl: {step.name}: stopped at {number} of {len(report.actions)}, {action.target}: {exc}\n")
+            left = "; ".join(item.target for item in report.actions[number - 1:])
+            err.write(f"nhctl: not done: {left}. Look again, then make a new plan: nhctl setup plan {step.name}\n")
+            return 1
+        out.write(f"{number}. done: {action.target}\n")
+    setup.forget()
+    setup.github.kept = {}
+    after = examine(setup, step, None)
+    out.write(f"{step.name}\t{after.state}\t{step.text}\n")
+    _write_report(out, after)
+    return 0 if after.state == DONE else 1
+
+
+def take_over(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
+    out.write(ADOPT[args.what](_setup(args, tools), args.known_id) + "\n")
+    return 0
+
+
+def note_confirmation(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
+    out.write(CONFIRM[args.what](_setup(args, tools), args.what) + "\n")
+    return 0
+
+
+def examine(setup: Setup, step: Step, options: Optional[argparse.Namespace]) -> Report:
+    """The report of one step. A change of files that did not get to GitHub comes first, and only its own step can finish it."""
+    try:
+        if step.bot and not setup.has_bot:
+            return Report(LEFT_OUT, ["this instance has no operator bot"])
+        problem, waiting = "", None
+        try:
+            waiting = setup.unfinished()
+        except Blocked as exc:
+            problem = str(exc)
+        if waiting is not None and waiting[0] == step.name:
+            return Report(TODO, [f"changed, and not on GitHub yet: {', '.join(waiting[1])}"], [], waiting[2])
+        report = step.look(setup, options)
+        if report.actions and waiting is not None:
+            problem = f"The change of {', '.join(waiting[1])} by the step {waiting[0]} is not on GitHub yet. First: nhctl setup plan {waiting[0]}"
+        return Report(BLOCKED, [problem]) if problem and (report.actions or options is not None) else report
+    except Blocked as exc:
+        return Report(BLOCKED, [str(exc)])
+    except NhctlError as exc:
+        return Report(UNKNOWN, [str(exc)])
+
+
+def _add_options(parser: argparse.ArgumentParser, step: str) -> None:
+    if step == "settings":
+        parser.add_argument("--folder", metavar="DIR", help="make this folder the instance of this user: its files, and the file that names it")
+        parser.add_argument("--set", action="append", metavar="KEY=VALUE", help="a value of the settings (can be repeated)")
+        parser.add_argument("--unset", action="append", metavar="KEY", help="take a value out (can be repeated)")
+    elif step == "project":
+        parser.add_argument("--key", help="key of a new project; without it, only the Registry is checked")
+        parser.add_argument("--name", help="name of the project")
+        parser.add_argument("--folder", metavar="DIR", help="folder in which its first agent works")
+        parser.add_argument("--repository", metavar="OWNER/NAME", help="repository of the project (optional)")
+        parser.add_argument("--engine", default="claude", help="engine of its first agent (default claude)")
+        parser.add_argument("--role", default="main", help="role of its first agent (default main)")
+        parser.add_argument("--orca-repo", metavar="NAME", help="name of the project in `orca repo list`")
+        parser.add_argument("--terminal-title", metavar="TITLE", help="title of the terminal of its first agent in Orca")
+    elif step == "board":
+        parser.add_argument("--title", help=f"title of a new board (default {board.TITLE})")
+
+
+def _setup(args: argparse.Namespace, tools: Optional[Tools]) -> Setup:
+    """The instance folder of this run. With `settings --folder`, that one."""
+    tools = tools or Tools()
+    if getattr(args, "step", None) == "settings" and getattr(args, "folder", None):
+        if args.instance:
+            raise NhctlError("Give either --instance or --folder. --folder also makes the folder the instance of this user.")
+        return Setup(tools, config.InstanceFolder(config.absolute_folder(args.folder, "--folder"), "--folder"))
+    try:
+        return Setup(tools, config.instance_folder())
+    except NhctlError as exc:
+        return Setup(tools, None, str(exc))
+
+
+def _forget(setup: Setup, step: Step, args: argparse.Namespace, out: TextIO) -> int:
+    """Takes back a note of setup, after a person has looked. Nothing else is changed."""
+    if args.drop_change:
+        noted = setup.record.publish
+        if noted is None or noted["step"] != step.name:
+            raise NhctlError(f"Setup has no unfinished change of the step {step.name}.")
+        files.drop_change(setup)
+        out.write(f"Forgotten: the change of {', '.join(noted['files'])}. Next: nhctl setup plan {step.name}\n")
+        return 0
+    if setup.record.making(step.name) is None:
+        raise NhctlError(f"Setup has not started to make anything in the step {step.name}.")
+    setup.record.forget_making(step.name)
+    out.write(f"Noted that nothing was made. Next: nhctl setup plan {step.name}\n")
+    return 0
+
+
+def _write_report(out: TextIO, report: Report) -> None:
+    for fact in report.facts:
+        out.write(f"   {fact}\n")
+    for text in report.person:
+        out.write(f"   -> {text}\n")

@@ -217,8 +217,11 @@ class Registry:
 
     @classmethod
     def load(cls, directory: Path) -> "Registry":
-        projects_doc = _read_yaml(directory / "projects.yaml")
-        agents_doc = _read_yaml(directory / "agents.yaml")
+        return cls.parse(read_document(directory / "projects.yaml"), read_document(directory / "agents.yaml"))
+
+    @classmethod
+    def parse(cls, projects_doc: dict, agents_doc: dict) -> "Registry":
+        """The Registry from the content of the two files."""
         projects = [_parse_project(raw) for raw in _list_of(projects_doc, "projects")]
         agents = [_parse_agent(raw) for raw in _list_of(agents_doc, "agents")]
         known = {project.key for project in projects} | {GLOBAL_PROJECT}
@@ -235,10 +238,10 @@ class Registry:
         return registry
 
 
-def _read_yaml(path: Path) -> dict:
+def read_document(path: Path, text: Optional[str] = None) -> dict:
+    """The content of a Registry file. With text, that text is read instead of the file."""
     try:
-        with path.open(encoding="utf-8") as handle:
-            data = yaml.safe_load(handle)
+        data = yaml.safe_load(path.read_text(encoding="utf-8") if text is None else text)
     except OSError as exc:
         raise NhctlError(f"Could not read the Registry file: {path} ({exc.strerror})") from None
     except (yaml.YAMLError, ValueError):

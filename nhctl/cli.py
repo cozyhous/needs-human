@@ -19,6 +19,8 @@ from .errors import NhctlError, PolicyError
 from .github import GitHubRest
 from .labels import AGENT_STATUSES, CLOSE_REASONS, PRIORITIES, RELAY_OUTCOMES, TYPES
 from .registry import Registry
+from .setup import run as setup_run
+from .setup.base import Tools
 
 # An issue number. It is parsed after the settings have been read (_run).
 NUMBER_HELP = "issue number (12 or <repository name>#12); numbers of other repositories are refused"
@@ -362,13 +364,13 @@ def build_parser() -> argparse.ArgumentParser:
     settings_render.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="value of a slot (can be repeated)")
     settings_render.set_defaults(handler=None, settings=_config_render)
 
-    setup = groups.add_parser("setup", help="show the state of the installation")
-    setup_commands = setup.add_subparsers(dest="command", metavar="<command>", required=True)
-    setup_status = setup_commands.add_parser(
-        "status", help="where the tool folder and the instance folder are, and which files are missing; also runs without an instance; exits with 1 when something is missing"
+    setup = groups.add_parser(
+        "setup",
+        help="set needs-human up step by step",
+        description="Looks at an installation, plans its steps and carries them out (docs/manual/en/setup.md). GitHub is used with the owner's gh login.",
     )
-    setup_status.add_argument("--json", action="store_true", help="print the result as one line of JSON")
-    setup_status.set_defaults(handler=None, settings=_setup_status)
+    setup_commands = setup.add_subparsers(dest="command", metavar="<command>", required=True)
+    setup_run.add_parsers(setup_commands, lambda command, function: command.set_defaults(handler=None, setup=function))
     return parser
 
 
@@ -381,6 +383,7 @@ def main(
     rest_factory: Optional[Callable[[], GitHubRest]] = None,
     board_factory: Optional[Callable[[], Board]] = None,
     updater: Optional[update.Updater] = None,
+    tools: Optional[Tools] = None,
 ) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -393,6 +396,8 @@ def main(
     with config.use_instance(args.instance):
         if args.version:
             return _print_version(out)
+        if getattr(args, "setup", None):
+            return _run_settings(lambda: args.setup(args, out, err, tools), err)
         return _run(args, out, err, cwd, registry, rest_factory, board_factory, updater)
 
 
@@ -409,7 +414,7 @@ def _run(
     if getattr(args, "standalone", False):
         return _self_update(args, out, err, updater)
     if getattr(args, "settings", None):
-        return _run_settings(args, out, err)
+        return _run_settings(lambda: args.settings(args, out, err), err)
     update.print_behind_notice(err, updater)
     context: Optional[commands.Context] = None
     try:
@@ -478,13 +483,16 @@ def _warn_unknown_keys(err: TextIO) -> None:
         err.write(f"nhctl: the instance settings have keys that this version does not know ({', '.join(keys)}). They are ignored.\n")
 
 
-def _run_settings(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+def _run_settings(command: Callable[[], Optional[int]], err: TextIO) -> int:
     """The commands config and setup. They run without the App token."""
     try:
-        return args.settings(args, out, err) or 0
+        return command() or 0
     except NhctlError as exc:
         err.write(f"nhctl: {exc}\n")
         return exc.exit_code
+    except KeyboardInterrupt:
+        err.write("nhctl: interrupted.\n")
+        return 130
 
 
 def _config_show(args: argparse.Namespace, out: TextIO, err: TextIO) -> None:
@@ -525,23 +533,6 @@ def _config_check(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
         return 1
     out.write(f"No problems: {folder.path}\n")
     return 0
-
-
-def _setup_status(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
-    status = checkup.folder_status()
-    if args.json:
-        out.write(json.dumps(status, ensure_ascii=False) + "\n")
-    else:
-        out.write(f"version\t{status['version']}\ntool\t{status['tool_dir']}\ninstance\t{status['instance_dir'] or '-'}\t{status['source'] or '-'}\n")
-        for name in status["missing"]:
-            out.write(f"missing\t{name}\n")
-        if status["problem"]:
-            out.write(f"problem\t{status['problem']}\n")
-        elif status["missing"]:
-            out.write("next\tcopy the examples in templates/instance/ and fill them in (docs/manual/en/setup.md)\n")
-        else:
-            out.write("next\tcheck the content with nhctl config check\n")
-    return 1 if status["problem"] or status["missing"] else 0
 
 
 def _config_render(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:

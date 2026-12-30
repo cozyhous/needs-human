@@ -1,0 +1,192 @@
+"""Running other programs, steps, actions and the ID of a plan."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
+
+from .. import config, former
+from ..errors import NhctlError
+from ..github import HttpResponse, urllib_transport
+
+# The states of a step. A step for a person cannot be done by a command: the text says where to click and how to see that it is done.
+DONE = "done"
+TODO = "to do"
+PERSON = "for a person"
+BLOCKED = "blocked"
+LEFT_OUT = "left out"
+UNKNOWN = "unknown"
+
+# Seconds that a program may take.
+TIMEOUT = 60.0
+# What the programs that setup starts do not get from the environment: it would choose another instance, folder or repository.
+_REMOVED = ("NHCTL_", "NH_", "GIT_")
+_REMOVED_NAMES = ("GH_REPO", "GH_HOST", *former.VARIABLES, *former.SCRIPT_VARIABLES)
+
+# Addresses that are nobody's business, and long tokens. A webhook address is a secret.
+_ADDRESS_RE = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s\"'<>]+", re.IGNORECASE)
+# The ID of a commit is not one of them.
+_TOKEN_RE = re.compile(r"(?<![\w+=-])(?![0-9a-f]{40}(?![\w+=-]))[\w+=-]{36,}", re.ASCII)
+_KNOWN_ADDRESS_RE = re.compile(r"https://github\.com/[\w./#?=-]*")
+
+
+class Blocked(NhctlError):
+    """A step cannot go on, because something before it is missing or is not as expected."""
+
+
+class Changed(NhctlError):
+    """The target of an action is not as it was when the plan was made. Nothing was changed."""
+
+
+class Uncertain(NhctlError):
+    """A request was sent and no answer came. Whether it had an effect has to be looked at."""
+
+
+@dataclass(frozen=True)
+class Result:
+    code: int
+    out: str
+    err: str
+
+
+@dataclass
+class Action:
+    """One write whose result the next look can see."""
+
+    # What is changed: an ID or a real path, never only a name.
+    target: str
+    before: str
+    after: str
+    run: Callable[[], None]
+    # Reads the target again right before the write. Raises Changed when it is not as before.
+    check: Callable[[], None]
+    # What else happens with it.
+    effect: str = ""
+    # The new content of a file: the difference, or all of it.
+    detail: Sequence[str] = ()
+
+    def as_json(self) -> dict:
+        return {"target": self.target, "before": self.before, "after": self.after, "effect": self.effect, "detail": list(self.detail)}
+
+
+@dataclass
+class Report:
+    """What a step found, and what `apply` would do about it."""
+
+    state: str
+    facts: list = field(default_factory=list)
+    # What a person does, with how to see that it is done.
+    person: list = field(default_factory=list)
+    actions: list = field(default_factory=list)
+
+    @classmethod
+    def of(cls, facts: list, actions: list, person: Sequence[str] = ()) -> "Report":
+        """The state follows from what is left."""
+        return cls(TODO if actions else PERSON if person else DONE, list(facts), list(person), list(actions))
+
+
+class Tools:
+    """The only place where setup starts other programs, writes files, waits or makes up a mark. Tests replace it."""
+
+    def __init__(self, instance_dir: Optional[Path] = None):
+        self.instance_dir = instance_dir
+
+    @property
+    def tool_dir(self) -> Path:
+        """The checkout of the tool. No instance may lie in it."""
+        return config.TOOL_DIR
+
+    def environment(self) -> dict:
+        """The environment for other programs. NHCTL_STATE_DIR stays when this command itself was started with it: a trial has it for
+        everything or for nothing."""
+        env = {name: value for name, value in os.environ.items() if not name.startswith(_REMOVED) and name not in _REMOVED_NAMES}
+        if self.instance_dir is not None:
+            env[config.INSTANCE_DIR_ENV] = str(self.instance_dir)
+        if config.STATE_DIR_ENV in os.environ:
+            env[config.STATE_DIR_ENV] = os.environ[config.STATE_DIR_ENV]
+        return env
+
+    def run(self, command: Sequence[str], text: Optional[str] = None, folder: Optional[Path] = None, timeout: float = TIMEOUT) -> Result:
+        """Starts a program and waits for it. Uncertain when it did not end in time, NhctlError when it could not be started."""
+        # Programs in a folder that is gone fail with texts that nobody understands.
+        cwd = str(folder) if folder is not None else str(Path.home())
+        try:
+            done = subprocess.run(list(command), input=text if text is not None else "", capture_output=True, text=True, check=False,
+                                  timeout=timeout, cwd=cwd, env=self.environment())
+        except OSError:
+            raise NhctlError(f"Could not run {os.path.basename(command[0])}.") from None
+        except subprocess.TimeoutExpired:
+            raise Uncertain(f"{os.path.basename(command[0])} did not end within {timeout:.0f} seconds.") from None
+        return Result(done.returncode, done.stdout, done.stderr)
+
+    def find(self, name: str) -> Optional[str]:
+        """The path of a program in PATH."""
+        return shutil.which(name)
+
+    def request(self, method: str, url: str, headers: Mapping[str, str], data: Optional[bytes]) -> HttpResponse:
+        """A call to GitHub as the App."""
+        return urllib_transport(method, url, headers, data)
+
+    def write(self, path: Path, content: bytes, mode: int = 0o644, new: bool = False) -> None:
+        """Writes a file in one replace. With new, it fails when something is there already, also a broken link."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle, temp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+        try:
+            with os.fdopen(handle, "wb") as out:
+                out.write(content)
+                out.flush()
+                os.fsync(out.fileno())
+            os.chmod(temp, mode)
+            if new:
+                os.link(temp, path)
+            else:
+                os.replace(temp, path)
+        finally:
+            if os.path.lexists(temp):
+                os.unlink(temp)
+
+    def sleep(self, seconds: float) -> None:
+        time.sleep(seconds)
+
+    def now(self) -> datetime:
+        return datetime.now(timezone.utc)
+
+    def mark(self) -> str:
+        """The random name by which setup finds again what it is making."""
+        return f"needs-human-setup-{secrets.token_hex(8)}"
+
+    def repository_of(self, address: str) -> Optional[str]:
+        """owner/name for an address of a repository on GitHub, otherwise None."""
+        found = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?", address.strip())
+        return found.group(1) if found else None
+
+
+def cleaned(text: str, secrets_known: Iterable[str] = ()) -> str:
+    """The output of another program for a message: one line, without addresses other than those of github.com and without long tokens."""
+    for secret in secrets_known:
+        if secret:
+            text = text.replace(secret, "...")
+    text = _ADDRESS_RE.sub(lambda found: found.group(0) if _KNOWN_ADDRESS_RE.fullmatch(found.group(0).rstrip(".,;:)")) else "<address>", text)
+    kept = []
+    for word in re.split(r"(\s+)", text.strip()):
+        known = _KNOWN_ADDRESS_RE.fullmatch(word.rstrip(".,;:)"))
+        kept.append(word if known else _TOKEN_RE.sub("<...>", word))
+    return re.sub(r"\s+", " ", "".join(kept))[:400]
+
+
+def plan_id(step: str, setup_values: Mapping[str, Any], report: Report) -> str:
+    """The ID of a plan: the hash of everything that the plan shows, and of the instance that it is for."""
+    text = json.dumps({"step": step, "for": dict(setup_values), "facts": report.facts, "person": report.person,
+                       "actions": [action.as_json() for action in report.actions]}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
