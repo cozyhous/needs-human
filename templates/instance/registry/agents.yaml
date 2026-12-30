@@ -1,0 +1,78 @@
+# Example of the agent Registry
+#
+# Copy this file to registry/agents.yaml in the instance folder and fill it in. "example" is the pilot project: replace it with the key of your
+# project, and in terminal_title with the title that the terminal has in Orca.
+#
+# Agent IDs look like <project key>:<engine>:<role>. A bot that belongs to no project uses global.
+# The same role keeps its ID when the model or the session changes. Session IDs and terminal handles do not go in here.
+# description says in one line what the agent does (role and area). The operator bot reads it to choose an agent for a work request
+# (nhctl agents).
+#
+# permissions: what the agent may do in the issue repository (docs/design.md "States and transitions", "Credentials and write paths")
+#   create   create issues with their labels. They start as status:open, work requests as status:ready
+#   comment  comment
+#   edit     edit the title and body of an open issue (nhctl issue edit), and withdraw a Decision or Approval that the owner was never
+#            asked about (nhctl issue withdraw). Only for the agent that filed it and the operator bot
+#   accept   accept work requests that were sent to the agent, or to no agent in particular (nhctl request accept). The operator bot can
+#            also accept one that was sent to another agent, as long as no other agent has accepted it. When the work is done, resolve
+#            closes the request with its result
+#   triage   change the status to open, discussing or needs-human, and that of a work request to needs-human, or back to in-progress when
+#            the agent accepted it. On a closed Discussion, Review or work request this also reopens the issue. Change project, priority
+#            and blocking. The operator bot can also set work requests to draft and ready, and any of them to in-progress
+#   resolve  close a Discussion or Review, or a work request that the agent accepted, as status:resolved. The operator bot can close
+#            every work request
+#   relay    record the owner's decision on a Decision or Approval with the owner's words, or that the owner canceled it or marked it as a
+#            duplicate, and close it (nhctl decision relay)
+#   register turn the answers in an issue form into labels, as a part of board sync
+#   sync     sync labels and the board (nhctl board sync). It adds issues to the board and follows what the owner did on the board or by
+#            closing an issue: it changes labels, closes and reopens issues, and asks for a missing decision record
+#   route    choose the agent that receives a work request (nhctl request route). The coordinator session of a project can do this for
+#            its own project without this permission
+#   read     read only
+# The owner decides. When the owner explicitly answers or instructs an agent, the agent does as it was told. If that settles a Decision
+# or Approval, relay records the owner's words on the owner's behalf, and the issue is Decided, or Resolved when the owner canceled it
+# or marked it as a duplicate. No agent settles a decision without the owner's instruction.
+
+version: 1
+
+agents:
+  # The coordinator session of the project. It avoids duplicate work, links the to-do documents, guides the other sessions and does the
+  # write-back.
+  - id: "example:claude:main"
+    project: "example"
+    engine: claude
+    role: main
+    description: Coordinates and assigns work, checks merges, reports to the owner
+    orca:
+      workspace: main             # a key of orca.workspaces in registry/projects.yaml
+      terminal_title: example-main
+    permissions: [create, comment, edit, accept, triage, resolve, relay]
+    write_back: true              # writes a decision into an issue of the project repository, only when the owner asked for it
+
+  # A session for one area. It files its own questions for the owner.
+  - id: "example:claude:api"
+    project: "example"
+    engine: claude
+    role: api
+    description: APIs and contracts
+    orca:
+      workspace: api
+      terminal_title: example-api
+    permissions: [create, comment, edit, accept, triage, resolve, relay]
+
+  # The operator bot. It has no workspace, so it gives this ID to nhctl with --agent. The name of the bot in Orca is operator.bot in
+  # config/instance.yaml. If it had another ID before, add aliases: ["<former ID>"].
+  - id: "global:claude:operator"
+    project: global
+    engine: claude
+    role: operator
+    description: Runs the issue repository. Registers issues, syncs labels and the board, delivers to sessions, suggests priorities, follows up on old open issues
+    permissions: [create, comment, edit, accept, triage, resolve, relay, register, sync, route]
+
+  # A bot that only reads, for example for a weekly report
+  # - id: "global:codex:reporter"
+  #   project: global
+  #   engine: codex
+  #   role: reporter
+  #   description: Writes the weekly report. Only reads issues
+  #   permissions: [read]

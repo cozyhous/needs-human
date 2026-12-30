@@ -1,0 +1,87 @@
+# Example of the project Registry
+#
+# Copy this file to registry/projects.yaml in the instance folder and fill it in. "example" is the pilot project: replace it with the
+# key of your project, and under orca with the names and paths that Orca shows.
+# It holds the project keys, their repositories, and the Orca project with its workspaces. The rules are in docs/design.md.
+# - Values that change on every run, such as session IDs and terminal handles, do not go in here. When the operator bot delivers
+#   something, it finds the session with `orca terminal list --json` (docs/design.md "Finding a running session").
+# - Every instance has the project needs-human (issues about nhctl itself). Its key can be changed. Exactly one project must have the
+#   operator bot as its coordinator.
+# - When you add a project, also create its label (project:<key>) and an option of the board field Project with the name in
+#   board_option (<key>), and make the issue forms again: they get board_option as a choice (docs/manual/en/setup.md "Adding a project").
+
+version: 1
+
+projects:
+  - key: "example"
+    name: "Example"
+    label: "project:example"     # the label that decides
+    board_option: "example"      # the option of the board field Project
+    coordinator: "example:claude:main"  # the coordinator session: takes work requests that name no receiving agent, and assigns them
+
+    # Where a conclusion is written, and by which agent, but only when the owner explicitly asks for that in the decision
+    # (docs/design.md "Leaving conclusions in the project repository"). It is not a normal step. Decisions stay in the issue repository.
+    write_back:
+      repository: <org>/<project repository>
+      writer: "example:claude:main"  # the agent that writes such a decision into an issue of the project repository
+      labels: true                   # whether it adds labels there. Follow the rules of that repository
+
+    repositories:
+      - name: <org>/<project repository>
+        role: App, API, infrastructure and documents
+        write_back: true          # may be written to when the owner asks
+        # How far to go with a new issue without asking the owner (optional). report (default) only tells the owner, pr hands it to the
+        # coordinator session, which may go as far as opening a pull request
+        # new_issues: report
+        # GitHub logins whose pull requests the merge audit looks at (optional). Without it, all of them. For a repository in which
+        # other people merge their own pull requests
+        # merge_audit_authors: [<GitHub login of the owner>]
+        # Pull requests that the merge audit does not report even when they were merged without an approval on record (optional, none by
+        # default). This gives no right to merge. Every changed file must match paths and none may match except_paths, and it must be
+        # clear that the condition holds
+        # merge_audit_exceptions:
+        #   - paths: ["docs/**/*.md"]
+        #     except_paths: ["docs/planning/**"]
+        #     condition: Documents that need no outside review
+      - name: <org>/<other repository>
+        role: Something that others maintain, such as an engine
+        write_back: false
+
+    # Repositories in which this project waits for a fix (optional, none by default). The operator bot does not write there. When
+    # something is fixed, it has the waiting work continued. What the project is waiting for right now is not written here
+    # (docs/manual/en/setup.md step 10, "Fixes in upstream repositories").
+    # upstreams:
+    #   - repository: <org>/<engine>
+    #     fixed_when: [pr_merged, issue_completed]   # the default. Also release (it is in a release) and pin_changed (a pinned revision changed)
+    #     handoff_to: "example:claude:main"          # the agent that gets it. Without it, the coordinator
+    #     note: What one has to know when working with this repository
+    #   - repository: <org>/<platform>
+    #     fixed_when: [release]
+    #     # The revision of another repository that is pinned in a file (required for pin_changed). The first group of pattern is the revision
+    #     pin: {repository: <org>/<db>, file: Cargo.toml, pattern: '^db-engine\s*=.*?\brev\s*=\s*"([0-9a-f]{40})"'}
+
+    orca:
+      repo: "example"            # displayName in `orca repo list`
+      root: /Users/<user>/work/example
+      # The workspaces in which agents live. orca.workspace in registry/agents.yaml names one of these keys.
+      workspaces:
+        main: /Users/<user>/work/example
+        api: /Users/<user>/orca/workspaces/example/api
+
+  # Issues about nhctl itself: the tool, tests (smoke tests, permissions), the rules for running it, and decisions about the tool.
+  # Conclusions are not written to another repository, so there is no write_back. The operator bot takes care of it. It has no agents
+  # and no workspaces of its own.
+  - key: "needs-human"
+    name: "needs-human"
+    label: "project:needs-human"
+    board_option: "needs-human"
+    coordinator: "global:claude:operator"  # the operator bot receives the work requests about nhctl itself
+
+    repositories:
+      - name: <GitHub login of the owner>/<issue repository>
+        role: Records of decisions, reviews and approvals
+        write_back: false
+
+    orca:
+      repo: "needs-human"
+      root: /Users/<user>/work/needs-human

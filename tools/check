@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""Run every local check. Run it before you push and before you merge.
+
+  tools/check [--available-python]
+
+1. The tests, on the oldest supported Python and on the newest one installed. Test classes run in parallel. A skipped
+   test counts as not checked.
+2. The scripts that run with the Python that macOS ships (3.9) compile with it.
+3. No private information in the files (tools/check_private.py). Private words need a word list; without one, the
+   result says that they were skipped.
+4. The links between the documents (tools/check_links.py).
+5. The Korean manuals against the English ones (tools/check_manuals.py). Differences are only warnings here.
+
+Step 3 runs first. When it finds something, the other steps do not run: their output could show it. They work on a new
+copy of the files, without those that git ignores: a local file or an old cache of Python cannot make a check pass. A
+link that leads out of the copy is refused before anything opens it. The tests do not see the settings of Python in the
+environment (PYTHONPATH and the others) or the packages that belong to the user only: they find modules in the copy, in
+Python itself and in its site-packages.
+When everything passes and the copy is exactly the tree of the commit, the hash of the tree is recorded in the git folder.
+The pre-push hook (tools/hooks/pre-push) refuses a tree without that record.
+
+The copy is made in the temporary folder (TMPDIR), and the temporary folder of the tests is in the copy. Nothing starts when
+TMPDIR or the checkout lies in the user's own instance, state or login folders (tools/own_folders.py), or when such a folder
+lies in the checkout and git does not ignore the files there: the tests could read them in the copy.
+Paths in the output are those of the repository, not of the copy.
+
+  --available-python  accept missing Python versions and skipped tests, for contributors who have one Python or another
+                      system than macOS. The result lists them as NOT CHECKED, and nothing is recorded
+
+No network, no Keychain, no instance: on macOS the tests run in a sandbox (tests/__init__.py). They need the packages
+cryptography and PyYAML.
+Exit codes: 0 all passed, 1 something failed or could not be checked.
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Dict, List, NamedTuple, Optional, Tuple
+
+sys.dont_write_bytecode = True
+# No cache is read either. Python compares only the time and the size of a source file with its cache.
+sys.pycache_prefix = os.devnull
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import check_links  # noqa: E402 - found through the path above
+import check_manuals  # noqa: E402
+import check_private  # noqa: E402
+import own_folders  # noqa: E402
+
+OLDEST = 11
+SYSTEM_PYTHON = Path("/usr/bin/python3")
+SYSTEM_VERSION = "3.9"
+# Folders to search besides PATH. An agent's PATH may leave them out.
+PYTHON_FOLDERS = ("/opt/homebrew/bin", "/usr/local/bin")
+# What runs with the system Python: the watch scripts and the tools here.
+SYSTEM_SCRIPTS = ("skills/*/scripts/*.py", "tools/*.py", "tools/check", "tools/hooks/pre-push")
+CLASS_TIMEOUT = 900
+KEPT_RECORDS = 200
+
+_COMPILE = "import sys\nfor name in sys.argv[1:]:\n    compile(open(name, encoding='utf-8').read(), name, 'exec')\nprint('%d.%d' % sys.version_info[:2])"
+# The copy comes first in the search path, whatever the settings of Python say.
+_LIST = """
+import collections, json, os, pathlib, sys, unittest
+sys.path.insert(0, os.getcwd())
+loader = unittest.TestLoader()
+classes, suites = collections.Counter(), [loader.discover("tests", top_level_dir=".")]
+while suites:
+    for item in suites.pop():
+        if isinstance(item, unittest.TestSuite):
+            suites.append(item)
+        else:
+            classes[f"{type(item).__module__}.{type(item).__qualname__}"] += 1
+if loader.errors:
+    sys.exit("\\n".join(loader.errors))
+loaded = {os.path.realpath(module.__file__) for module in list(sys.modules.values()) if getattr(module, "__file__", None)}
+left_out = [str(path) for path in sorted(pathlib.Path("tests").rglob("test*.py")) if os.path.realpath(path) not in loaded]
+if left_out:
+    sys.exit("not loaded, perhaps because of a missing __init__.py: " + ", ".join(left_out))
+print(json.dumps(dict(sorted(classes.items()))))
+"""
+# Prints the counts from the result itself. The summary of unittest is for people: it may be colored, and a test can
+# print a line that looks like it.
+_RUN = """
+import json, os, sys, unittest
+sys.path.insert(0, os.getcwd())
+result = unittest.main(module=None, argv=["unittest", sys.argv[1]], exit=False).result
+sys.stderr.flush()
+print("\\n" + sys.argv[2] + json.dumps([result.testsRun, len(result.skipped)]), file=sys.__stdout__, flush=True)
+sys.exit(not result.wasSuccessful())
+"""
+_COUNTS = "needs-human counts: "
+_VERSION = "import sys, cryptography, yaml; print('%d.%d' % sys.version_info[:2])"
+
+
+class ClassResult(NamedTuple):
+    version: str
+    name: str
+    # Without the skipped ones.
+    tests: int
+    skipped: int
+    # Output of a failed run. Empty when it passed.
+    failure: str
+
+
+def find_pythons(folders: List[str]) -> Dict[int, str]:
+    """Minor version -> path of python3.N, for every supported version in the folders. Only the names are read."""
+    found: Dict[int, str] = {}
+    for folder in folders:
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            match = re.fullmatch(r"python3\.(\d+)", name)
+            if match and int(match.group(1)) >= OLDEST and os.access(os.path.join(folder, name), os.X_OK):
+                # Absolute, because the tests start in another folder.
+                found.setdefault(int(match.group(1)), os.path.abspath(os.path.join(folder, name)))
+    return found
+
+
+def choose_pythons(installed: Dict[int, str]) -> Tuple[Dict[int, str], List[str]]:
+    """(versions to test, what is missing): the oldest supported version and the newest one installed."""
+    chosen, missing = {}, []
+    for minor in sorted({OLDEST, max(installed, default=OLDEST)}):
+        path = installed.get(minor)
+        version = _version(path) if path else ""
+        if path is None:
+            missing.append(f"Python 3.{minor} is not installed")
+        elif not version:
+            missing.append(f"Python 3.{minor} ({path}) does not run or has no cryptography and PyYAML in its site-packages")
+        elif version != f"3.{minor}":
+            missing.append(f"{path} is Python {version}, not 3.{minor}")
+        else:
+            chosen[minor] = path
+    if len(installed) == 1 and OLDEST in installed:
+        missing.append(f"no Python newer than 3.{OLDEST} is installed")
+    return chosen, missing
+
+
+def list_tests(root: Path, python: str, environment: Dict[str, str]) -> Dict[str, int]:
+    """Test class -> number of tests, as `python -m unittest discover -s tests -t .` finds them."""
+    result = subprocess.run([python, "-c", _LIST], cwd=root, env=environment, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if result.returncode != 0 or not result.stdout:
+        raise RuntimeError(f"the tests do not load with {python}\n{result.stdout}{result.stderr}")
+    # A test module may print while it is imported; the list is the last line.
+    return json.loads(result.stdout.splitlines()[-1])
+
+
+def run_class(root: Path, python: str, environment: Dict[str, str], version: str, name: str, expected: int) -> ClassResult:
+    command = [python, "-c", _RUN, name, _COUNTS]
+    try:
+        result = subprocess.run(command, cwd=root, env=environment, capture_output=True, text=True, timeout=CLASS_TIMEOUT, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return ClassResult(version, name, 0, 0, f"no result within {CLASS_TIMEOUT} seconds")
+    last = result.stdout.rstrip("\n").rpartition("\n")[2]
+    tests, skipped = json.loads(last[len(_COUNTS):]) if last.startswith(_COUNTS) else (0, 0)
+    failure = ""
+    if result.returncode != 0:
+        failure = f"exit code {result.returncode}\n{result.stdout}{result.stderr}"
+    elif tests != expected:
+        failure = f"ran {tests} tests instead of {expected}"
+    return ClassResult(version, name, max(tests - skipped, 0), skipped, failure)
+
+
+def run_tests(root: Path, pythons: Dict[int, str], environment: Dict[str, str]) -> Tuple[bool, List[str]]:
+    """(whether all passed, what was skipped). Test classes run in parallel, because one module takes most of the time."""
+    passed = True
+    skipped: List[str] = []
+    counts = {f"3.{minor}": 0 for minor in pythons}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(2, os.cpu_count() or 2)) as pool:
+        jobs = []
+        for minor, path in pythons.items():
+            try:
+                classes = list_tests(root, path, environment)
+            except RuntimeError as exc:
+                print(f"--- {_shown(str(exc), root)}")
+                passed = False
+                continue
+            jobs += [pool.submit(run_class, root, path, environment, f"3.{minor}", name, count) for name, count in classes.items()]
+        for job in concurrent.futures.as_completed(jobs):
+            result = job.result()
+            counts[result.version] += result.tests
+            if result.skipped:
+                skipped.append(f"{result.skipped} skipped test(s) of {result.name} on Python {result.version}")
+            if result.failure:
+                passed = False
+                print(f"--- {result.name} on Python {result.version} failed\n{_shown(result.failure, root)}")
+    for version, count in sorted(counts.items()):
+        print(f"tests on Python {version}: {count}")
+    return passed and all(counts.values()), sorted(skipped)
+
+
+def check_system_python(root: Path, python: Path) -> Tuple[Optional[str], Optional[str]]:
+    """(what went wrong, what could not be checked). Both None when the scripts compile with the Python of macOS."""
+    names = sorted(str(path.relative_to(root)) for pattern in SYSTEM_SCRIPTS for path in root.glob(pattern))
+    try:
+        result = subprocess.run([str(python), "-I", "-c", _COMPILE, *names], cwd=root, capture_output=True, text=True)
+    except OSError:
+        return None, f"{python} is missing, so the scripts were not compiled with Python {SYSTEM_VERSION}"
+    if result.returncode != 0:
+        return result.stderr.strip() or f"{python} does not run", None
+    version = result.stdout.strip()
+    print(f"scripts for the system Python: {len(names)} compile with {python} ({version})")
+    return None, None if version == SYSTEM_VERSION else f"{python} is Python {version}, so the scripts were not compiled with {SYSTEM_VERSION}"
+
+
+def record(repository: check_private.Repository, tree: str) -> None:
+    path = repository.record_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    known = path.read_text(encoding="utf-8").split() if path.is_file() else []
+    kept = [*(item for item in known if item != tree), tree][-KEPT_RECORDS:]
+    path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+
+def check_copy(root: Path, available_python: bool) -> Tuple[List[str], List[str]]:
+    """Steps 1, 2, 4 and 5 in a copy of the repository: (what failed, what could not be checked but may be left out)."""
+    failures: List[str] = []
+    skipped: List[str] = []
+    if check_links.main(root, skipped=()) != 0:
+        failures.append("links")
+    if check_manuals.main([], root) != 0:
+        failures.append("manuals")
+    problem, unchecked = check_system_python(root, SYSTEM_PYTHON)
+    failures += [problem] if problem else []
+    left_out = skipped if available_python else failures
+    left_out += [unchecked] if unchecked else []
+    folders = [*os.environ.get("PATH", "").split(os.pathsep), *PYTHON_FOLDERS]
+    pythons, missing = choose_pythons(find_pythons(folders))
+    (left_out if pythons else failures).extend(missing)
+    if pythons:
+        # In the copy: when the checkout lies in the folder of an agent, the tests may open nothing around their own files.
+        temporary = root / "tmp"
+        temporary.mkdir(exist_ok=True)
+        passed, skipped_tests = run_tests(root, pythons, {**_environment(), **dict.fromkeys(own_folders.TEMPORARY_VARIABLES, str(temporary))})
+        failures += [] if passed else ["tests"]
+        left_out += skipped_tests
+    return failures, skipped
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--available-python", action="store_true")
+    options = parser.parse_args()
+    started = time.monotonic()
+    try:
+        repository = _open_repository()
+    except check_private.CheckError as exc:
+        print(f"check: failed before anything was checked: {exc}")
+        return 1
+    copy = Path(os.path.realpath(tempfile.mkdtemp(prefix="needs-human-check-")))
+    try:
+        if check_private.main([]) != 0:
+            print("check: failed. Private information was found or could not be checked, so the other checks did not run")
+            return 1
+        names = repository.copy_to(copy)
+        # Compared before the tests write their caches to the copy.
+        tree = repository.tree("HEAD") if repository.kind("HEAD") else ""
+        committed = bool(tree) and repository.is_tree(tree, copy, names)
+        failures, skipped = check_copy(copy, options.available_python)
+    except (check_private.CheckError, OSError) as exc:
+        print(f"check: failed, and nothing was recorded: {exc}")
+        return 1
+    finally:
+        shutil.rmtree(copy, ignore_errors=True)
+
+    for item in skipped:
+        print(f"NOT CHECKED: {item}")
+    for item in failures:
+        print(f"FAILED: {item}")
+    seconds = int(time.monotonic() - started)
+    if failures:
+        print(f"check: failed after {seconds} s")
+        return 1
+    if skipped:
+        print(f"check: passed in {seconds} s with parts not checked, so nothing was recorded")
+    elif not committed:
+        print(f"check: passed in {seconds} s. The files are not exactly those of the commit, so nothing was recorded")
+        print("Commit first. When git status shows no change, git ls-files -v shows the files whose changes it hides")
+    else:
+        record(repository, tree)
+        print(f"check: passed in {seconds} s. Recorded tree {tree}")
+    return 0
+
+
+def _open_repository() -> check_private.Repository:
+    """The checkout. An error when a file that is read, copied or made by the checks would be among the user's own files."""
+    own = own_folders.find(ROOT)
+    problem = own_folders.problem_at_start(own, ROOT)
+    if problem:
+        raise check_private.CheckError(problem)
+    repository = check_private.Repository(ROOT)
+    problem = own_folders.problem_with_files(own, ROOT, repository.files())
+    if problem:
+        raise check_private.CheckError(problem)
+    return repository
+
+
+def _environment() -> Dict[str, str]:
+    """The environment of the tests and of the processes they start. A path to other modules, such as the working folder,
+    could make a commit pass that lacks them. The tests start in the copy, so the user's own folders have absolute paths."""
+    kept = {name: value for name, value in os.environ.items() if not name.startswith("PYTHON") or name == "PYTHONDONTWRITEBYTECODE"}
+    return {**kept, **own_folders.absolute_settings(), "PYTHONNOUSERSITE": "1"}
+
+
+def _shown(text: str, copy: Path) -> str:
+    """Paths of the repository instead of those of the copy, which is gone when somebody reads them."""
+    return text.replace(str(copy), str(ROOT))
+
+
+def _version(python: str) -> str:
+    """The version that a file called python3.N really has. Empty when it does not run or lacks a package."""
+    try:
+        return subprocess.run([python, "-c", _VERSION], env=_environment(), capture_output=True, text=True, timeout=60).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+if __name__ == "__main__":
+    sys.exit(main())

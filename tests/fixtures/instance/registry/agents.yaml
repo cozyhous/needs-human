@@ -1,0 +1,22 @@
+version: 1
+agents:
+  - id: "app:claude:main"
+    project: app
+    description: Coordinates and assigns work
+    orca: {workspace: main, terminal_title: app-main}
+    permissions: [create, comment, edit, accept, triage, resolve, relay]
+  - id: "app:claude:api"
+    project: app
+    description: APIs and contracts
+    permissions: [create, comment, edit, accept, triage, resolve, relay]
+  - id: "2000:claude:main"
+    project: "2000"
+    orca: {workspace: main}
+    permissions: [create, comment, edit, accept, triage, resolve, relay]
+  - id: "global:claude:operator"
+    project: global
+    aliases: ["global:claude:legacy"]
+    permissions: [create, comment, edit, accept, triage, resolve, relay, register, sync, route]
+  - id: "global:codex:reporter"
+    project: global
+    permissions: [read]

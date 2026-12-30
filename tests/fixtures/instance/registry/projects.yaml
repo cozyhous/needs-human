@@ -1,0 +1,18 @@
+# Registry of the instance used by the tests. tests/helpers.py builds the same projects and agents in memory.
+version: 1
+projects:
+  - key: app
+    label: "project:app"
+    board_option: app
+    coordinator: "app:claude:main"
+    repositories:
+      - {name: example-org/app, role: the app}
+    orca: {workspaces: {main: /nonexistent/w/app}}
+  - key: "2000"
+    label: "project:2000"
+    board_option: "2000"
+    orca: {workspaces: {main: /nonexistent/w/2000}}
+  - key: tooling
+    label: "project:tooling"
+    board_option: tooling
+    coordinator: "global:claude:operator"

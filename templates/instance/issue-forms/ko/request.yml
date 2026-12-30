@@ -1,0 +1,87 @@
+name: 작업 요청
+description: 오너가 맡기는 작업. 운영 봇이 받을 에이전트에게 보내고, 받은 에이전트가 진행해 결과를 남깁니다
+labels: ["type:request", "status:draft"]
+projects: ["{{BOARD}}"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        에이전트에게 맡길 작업을 등록합니다. 초안(Draft)으로 적어도 됩니다. 운영 봇이 프로젝트를 확인하고 아래 구조로 다듬어 Ready 로 둔 뒤, 받을 에이전트를 골라 보냅니다. 다듬으며 해석을 더했으면 그 부분만 오너에게 묻습니다.
+        - 받은 에이전트는 이 이슈에서 받았다고 알리고(In Progress), 질문·PR·결과를 이 이슈에 남긴 뒤 Resolved 로 닫습니다.
+        - 구현 세부 사항은 프로젝트 저장소의 이슈·PR 에 둡니다. 여기에는 요청, 진행, 결과의 링크를 둡니다.
+        - 키, 고객 데이터 같은 회사 비밀은 적지 않습니다.
+  - type: dropdown
+    id: project
+    attributes:
+      label: 프로젝트
+      description: 모르면 비워 둡니다. 운영 봇이 내용으로 정하거나 묻습니다.
+      options: {{PROJECT_OPTIONS}}
+    validations:
+      required: false
+  - type: input
+    id: receiver
+    attributes:
+      label: 받을 에이전트
+      description: registry/agents.yaml 의 Agent ID. 비우면 운영 봇이 맡은 일과 지금 작업을 보고 고르거나 프로젝트 조율 세션에 보냅니다.
+      placeholder: "<프로젝트>:<엔진>:<역할>"
+    validations:
+      required: false
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 우선순위
+      description: "P0 즉시, P1 이번 주기 안, P2 다음 주기까지, P3 여유 있을 때"
+      options:
+        - P0
+        - P1
+        - P2
+        - P3
+      default: 2
+    validations:
+      required: true
+  - type: textarea
+    id: task
+    attributes:
+      label: 할 일
+      description: 무엇을 해 달라는지. 초안이어도 됩니다.
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: 배경
+      description: 왜 필요한지, 관련 사실과 제약. 없으면 비워 둡니다.
+    validations:
+      required: false
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 기준
+      description: 무엇이 되면 끝인지. 확인 방법이 있으면 함께 적습니다.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 범위와 제외
+      description: 하지 않을 것, 건드리지 않을 곳. 없으면 비워 둡니다.
+    validations:
+      required: false
+  - type: textarea
+    id: related
+    attributes:
+      label: 관련 이슈·PR
+      description: 프로젝트 저장소 이슈·PR, 이 저장소의 다른 이슈
+      placeholder: |
+        - https://github.com/<org>/<repo>/pull/<번호>
+        - https://github.com/<org>/<repo>/issues/<번호>
+        - {{REPO_NAME}}#<번호>
+    validations:
+      required: false
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: 비밀 정보
+      options:
+        - label: 키, 고객 데이터 같은 회사 비밀을 적지 않았습니다.
+          required: true

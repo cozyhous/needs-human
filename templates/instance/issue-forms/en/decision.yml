@@ -1,0 +1,107 @@
+name: Decision
+description: A technical, product or policy choice that the owner has to make
+labels: ["type:decision", "status:open"]
+assignees: ["{{OWNER}}"]
+projects: ["{{BOARD}}"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        File a question that the owner has to decide. When everything needed for the decision is here, set it to `status:needs-human` right after filing it.
+        - The operator bot turns the answers for project, priority and Blocking into labels. From then on the labels count.
+        - The owner decides. When the owner answers an agent outside GitHub, that agent records the owner's words with `nhctl decision relay`. Agents add arguments and a recommendation.
+        - Do not write down secrets such as keys or customer data.
+  - type: dropdown
+    id: project
+    attributes:
+      label: Project
+      options: {{PROJECT_OPTIONS}}
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: "P0 now, P1 in this cycle, P2 by the next cycle, P3 when there is time"
+      options:
+        - P0
+        - P1
+        - P2
+        - P3
+    validations:
+      required: true
+  - type: dropdown
+    id: blocking
+    attributes:
+      label: Blocking
+      description: Whether work in progress stops when the decision is late
+      options:
+        - Does not block
+        - Blocks work
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Question to decide
+      description: The question for the owner, in one or two sentences
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: Background
+      description: Why this has to be decided now, with the facts and limits that matter
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options
+      description: Each option with its advantages and disadvantages
+      placeholder: |
+        - A: ...
+          - For: ...
+          - Against: ...
+        - B: ...
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommendation and reason
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: What a delay would block
+      description: Work or dates that wait for the decision, or "nothing"
+    validations:
+      required: true
+  - type: textarea
+    id: related
+    attributes:
+      label: Related issues and PRs
+      description: Issues and pull requests of the project repository, and other issues in this repository. If the conclusion should also go into an issue of the project repository, name that one too.
+      placeholder: |
+        - https://github.com/<org>/<repo>/pull/<number>
+        - https://github.com/<org>/<repo>/issues/<number>
+        - {{REPO_NAME}}#<number>
+    validations:
+      required: false
+  - type: input
+    id: origin
+    attributes:
+      label: Requested by
+      description: Agent ID from registry/agents.yaml, or "owner" when the owner files this
+      placeholder: "app:claude:main"
+    validations:
+      required: true
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I have not written down any secrets such as keys or customer data.
+          required: true

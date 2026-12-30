@@ -1,0 +1,167 @@
+#!/bin/sh
+# The launcher of nhctl.
+# It can be called through a symbolic link such as ~/.local/bin/nhctl, and follows the link to find the repository.
+#
+# The Python is chosen in this order: NHCTL_PYTHON, /opt/homebrew/bin/python3, python3 on PATH. It must be 3.11 or later and have
+# cryptography and PyYAML. When that one does not work, nhctl looks for another python3.N in /opt/homebrew/bin and then in the
+# folder of the python3 on PATH, and prints a notice to stderr after the command has finished. When NHCTL_PYTHON is set, nhctl
+# does not try another one.
+#
+# Normally a single exec does everything. If a shell stayed around as the parent of Python, a caller that stops nhctl after a
+# time limit would only stop the shell, and Python would go on running. The price: when the default Python ends after the exec (a
+# damaged library, or a broken file that the shell reads as a script), that goes unnoticed and its result is the result of nhctl.
+set -eu
+
+script=$0
+while [ -L "$script" ]; do
+  target=$(readlink "$script")
+  case $target in
+    /*) script=$target ;;
+    *) script=$(dirname "$script")/$target ;;
+  esac
+done
+root=$(cd "$(dirname "$script")/.." && pwd -P)
+
+homebrew=/opt/homebrew/bin
+if [ -n "${NHCTL_PYTHON:-}" ]; then
+  python=$NHCTL_PYTHON
+elif [ -x "$homebrew/python3" ]; then
+  python=$homebrew/python3
+else
+  python=python3
+fi
+
+# problem(): None when this Python works, otherwise (arguments for pip install, reason). It uses only old syntax and ASCII, so that
+# earlier versions can read it too. The working directory is taken off the module path: a file such as yaml.py in it would be
+# imported and look as if the package were missing.
+check='
+import os, sys
+sys.path = [path for path in sys.path if path]
+
+def problem():
+    if sys.version_info < (3, 11):
+        return "", "Python %d.%d" % tuple(sys.version_info[:2])
+    try:
+        import yaml
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding
+    except Exception as exc:
+        import sysconfig
+        marker = os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED")
+        managed = sys.prefix == sys.base_prefix and os.path.exists(marker)
+        packages = "cryptography PyYAML"
+        reason = " ".join(str(exc).split())[:200] or type(exc).__name__
+        return "--break-system-packages " + packages if managed else packages, reason
+'
+
+# Runs nhctl. The arguments are the path of the repository, 1 when the search is over, the notice to write after the command, and
+# then the arguments of nhctl. When this Python does not work, this file is run again to search for one before the command starts.
+# An error while nhctl itself is imported is shown as it is.
+start='
+root, searched, notice = sys.argv[1:4]
+found = problem()
+if found and searched:
+    sys.exit("nhctl: %s: %s" % (sys.executable, found[1]))
+if found:
+    os.environ["_NHCTL_FIND_PYTHON"] = "1"
+    os.execv("/bin/sh", ["/bin/sh", os.path.join(root, "bin", "nhctl")] + sys.argv[4:])
+sys.path.insert(0, root)
+from nhctl.cli import main
+try:
+    sys.exit(main(sys.argv[4:]))
+finally:
+    if notice:
+        sys.stderr.write(notice + "\n")
+'
+
+if [ -z "${_NHCTL_FIND_PYTHON:-}" ] && command -v "$python" >/dev/null 2>&1; then
+  # bash exits when exec fails. This makes it go on to the search below instead.
+  shopt -s execfail 2>/dev/null || :
+  command exec "$python" -c "$check$start" "$root" "" "" "$@" || :
+fi
+unset _NHCTL_FIND_PYTHON
+
+# From here on, only when the chosen Python does not work.
+
+# What usable() reads: ok when this Python works, otherwise one line each for no, the command that installs the packages (empty when
+# that would not help) and the reason. The argument is the path of this Python. The command is quoted, so that it can be copied and
+# run as it is.
+report='
+found = problem()
+if found:
+    import shlex
+    packages, reason = found
+    print("no")
+    print(shlex.quote(sys.argv[1]) + " -m pip install " + packages if packages else "")
+    print(reason)
+else:
+    print("ok")
+'
+newline='
+'
+install=
+tried=
+
+# usable <python>: 0 when it works. Otherwise 1, with the reason in reason and the command that installs its packages in fix.
+usable() {
+  result=$({ "$1" -c "$check$report" "$1" </dev/null; } 2>/dev/null) || result=
+  fix=
+  case $result in
+    ok) return 0 ;;
+    "no$newline"*)
+      result=${result#*"$newline"}
+      fix=${result%%"$newline"*}
+      reason=${result#*"$newline"}
+      ;;
+    *) reason="does not run" ;;
+  esac
+  [ -n "$install" ] || install=$fix
+  tried="$tried$newline  $1: $reason"
+  return 1
+}
+
+# is_shim <executable>: 0 when it is a shim of a version manager (pyenv, asdf, mise), or when its links lead through one.
+is_shim() {
+  path=$1
+  while :; do
+    folder=$(CDPATH= cd -P "$(dirname "$path")" && pwd -P) || return 0
+    case $folder/ in */shims/*) return 0 ;; esac
+    [ -L "$path" ] || return 1
+    target=$(readlink "$path")
+    case $target in
+      /*) path=$target ;;
+      *) path=$folder/$target ;;
+    esac
+  done
+}
+
+python=$(command -v "$python" || printf '%s\n' "$python")
+if usable "$python"; then
+  exec "$python" -c "$check$start" "$root" 1 "" "$@"
+fi
+
+if [ -n "${NHCTL_PYTHON:-}" ]; then
+  summary="The interpreter specified by NHCTL_PYTHON does not work, and nhctl will not try another one."
+else
+  summary="No usable Python interpreter found."
+  why="The default Python does not work ($python: $reason)."
+  repair=${fix:-"install Python 3.11 or later again, with cryptography and PyYAML."}
+  other=$(command -v python3 || :)
+  other=${other%/*}
+  [ "$other" != "$homebrew" ] || other=
+  for dir in "$homebrew" "$other"; do
+    [ -n "$dir" ] || continue
+    minor=99
+    while [ "$minor" -ge 11 ]; do
+      candidate=$dir/python3.$minor
+      minor=$((minor - 1))
+      if [ -x "$candidate" ] && ! is_shim "$candidate" && usable "$candidate"; then
+        exec "$candidate" -c "$check$start" "$root" 1 "nhctl: ran with $candidate. $why How to repair it: $repair" "$@"
+      fi
+    done
+  done
+fi
+
+[ -n "$install" ] || install="Python 3.11 or later. Then run it with -m pip install cryptography PyYAML."
+printf '%s\n' "nhctl: $summary It must be 3.11 or later and have cryptography and PyYAML." "Install: $install" "Checked:$tried" >&2
+exit 1

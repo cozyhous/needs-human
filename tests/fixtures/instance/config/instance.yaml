@@ -1,0 +1,18 @@
+# Settings of the instance used by the tests. The names differ from every real or suggested name on purpose, so that a
+# name written into the code by mistake makes a test fail.
+version: 1
+owner: example-owner
+repository: example-owner/example-inbox
+board:
+  owner: example-owner
+  number: 7
+github_app:
+  slug: example-nh
+  app_id: "1000"
+  installation_id: "2000"
+  keychain:
+    service: example-nh-key
+    account: example-owner
+operator:
+  agent_id: global:claude:operator
+  bot: Operator

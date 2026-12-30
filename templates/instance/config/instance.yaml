@@ -1,0 +1,76 @@
+# Example of the instance settings
+#
+# Copy this file to config/instance.yaml in the instance folder and fill it in. Keep the instance folder apart from the tool folder.
+# Everything that differs between installations goes in here. nhctl and the scripts of the skills read it.
+# `nhctl config show` shows the values, `nhctl config check` also checks that they fit the Registry and the issue forms.
+# No secrets such as keys, tokens or webhook URLs. Of the App's private key, only the name of its Keychain item.
+# How to get the values, and in which order: docs/manual/en/setup.md
+# The names of your projects and bots, incidents and past decisions belong in a document of the instance (for example
+# config/instance-notes.md), not in the documents of the tool. Link it from here.
+
+version: 1
+
+# The language of the texts that nhctl writes into issues: en or ko. It reads both, whatever is set here. The output of nhctl is always
+# in English.
+language: en
+
+# GitHub login of the owner. Decision records and the closing of a Decision or Approval count when they come from this account, and it is
+# mentioned when a decision is requested.
+owner: <GitHub login of the owner>                          # for example alice
+
+# The repository with the issues (owner/name). Keep it private. Issues are written <repository name>#<number>.
+repository: <GitHub login of the owner>/<issue repository>  # for example alice/inbox
+
+# Whether a bare #number in a body or comment means an issue of this repository (optional). Set it to false when issues were transferred
+# from another repository, so that their old numbers are not read as the new issues.
+link_bare_numbers: true
+
+# The Projects board of the owner's account: https://github.com/users/<owner>/projects/<number>
+board:
+  owner: <GitHub login of the owner>              # for example alice
+  number: <board number>                          # for example 1
+
+# The GitHub App that is installed on the issue repository only (Issues: read and write). App ID and Installation ID are no secrets.
+github_app:
+  slug: <app-slug>                                # last part of https://github.com/settings/apps/<app-slug>. Comments appear as <app-slug>[bot]
+  app_id: "<App ID>"                              # under About on the General page of the App settings
+  installation_id: "<Installation ID>"            # the number at the end of the installation page's address, .../installations/<number>
+  keychain:                                       # the macOS Keychain item with the App's private key (PEM in base64)
+    service: needs-human-app-key
+    account: <GitHub login of the owner>
+
+# The operator bot. It runs the Orca automations (webhook, hourly check) and takes care of the issue repository.
+operator:
+  agent_id: global:claude:operator                # the ID of the operator bot in registry/agents.yaml
+  bot: <Orca bot name>                            # the name for orca automations create --bot
+  language: English                               # the language in which the operator bot writes (optional), by its English name. The
+                                                  # default follows language above
+
+# Paths on this machine (optional), as absolute paths. ~ is replaced by the home folder. nhctl knows the tool folder and the instance folder.
+# A folder serves one issue repository only. With two or more instances, give each its own state_dir and keep the other two inside it.
+paths:
+  state_dir: ~/.local/state/needs-human           # baseline of board sync and records in progress. NHCTL_STATE_DIR comes first. This is the
+                                                  # default, unless XDG_STATE_HOME names another place for ~/.local/state
+  hourly_dir: ~/.local/state/needs-human/operator-hourly  # results of the precheck of the hourly check. Default: <state_dir>/operator-hourly
+  watch_dir: ~/.local/state/needs-human/watch     # state and results of the operator bot's watches. Default: <state_dir>/watch
+
+# The branch of the tool repository that nhctl self-update follows (optional). The instance repository always follows main.
+update:
+  tool_branch: release
+
+# The operator bot's watches (optional). The numbers are the defaults, so only the ones that you change have to be here. How to turn the
+# watches on: docs/manual/en/setup.md step 10.
+watch:
+  request:
+    unaccepted_minutes: 120                       # report a work request that was sent but not accepted for this many minutes
+    stale_days: 3                                 # report a work request in progress that did not change for this many days
+  decision:
+    grace_minutes: 20                             # wait this many minutes after the operator bot recorded a decision, it may still be working on it
+  question:
+    answer_minutes: 120                           # deliver the owner's question again when the agent has not answered it for this many minutes
+    escalate_minutes: 45                          # notify the owner when there is still no answer this many minutes after that
+  agent_wait:
+    idle_minutes: 30                              # report a session that asked the owner something and has been idle for longer than this
+    # The watch uses a regular expression to detect questions for the owner in the last message of a session. The built-in one knows
+    # questions in English and in Korean. Replace it only when your sessions ask in another language, as here in Spanish
+    # question_pattern: '\?|(?i:\bpor favor (?:confirma|responde)\b)'

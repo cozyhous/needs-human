@@ -1,0 +1,944 @@
+[
+ {
+  "case": "issue create --type decision --project app --priority P1 --title 제목 --body 본문 --related 1,3 --blocked-by 2 --blocking",
+  "writes": [
+   [
+    "create_issue",
+    "제목",
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRelated  example-inbox#1, example-inbox#3\n\n---\n\n본문\n",
+    [
+     "type:decision",
+     "project:app",
+     "status:open",
+     "priority:P1",
+     "blocking"
+    ],
+    [
+     "example-owner"
+    ]
+   ],
+   [
+    "add_blocked_by",
+    11,
+    2
+   ]
+  ]
+ },
+ {
+  "case": "issue create --type discussion --project app --priority P1 --title 제목 --body 본문 --related 1,3 --blocked-by 2 --blocking",
+  "writes": [
+   [
+    "create_issue",
+    "제목",
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRelated  example-inbox#1, example-inbox#3\n\n---\n\n본문\n",
+    [
+     "type:discussion",
+     "project:app",
+     "status:open",
+     "priority:P1",
+     "blocking"
+    ],
+    []
+   ],
+   [
+    "add_blocked_by",
+    11,
+    2
+   ]
+  ]
+ },
+ {
+  "case": "issue create --type review --project app --priority P1 --title 제목 --body 본문 --related 1,3 --blocked-by 2 --blocking",
+  "writes": [
+   [
+    "create_issue",
+    "제목",
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRelated  example-inbox#1, example-inbox#3\n\n---\n\n본문\n",
+    [
+     "type:review",
+     "project:app",
+     "status:open",
+     "priority:P1",
+     "blocking"
+    ],
+    []
+   ],
+   [
+    "add_blocked_by",
+    11,
+    2
+   ]
+  ]
+ },
+ {
+  "case": "issue create --type approval --project app --priority P1 --title 제목 --body 본문 --related 1,3 --blocked-by 2 --blocking",
+  "writes": [
+   [
+    "create_issue",
+    "제목",
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRelated  example-inbox#1, example-inbox#3\n\n---\n\n본문\n",
+    [
+     "type:approval",
+     "project:app",
+     "status:open",
+     "priority:P1",
+     "blocking"
+    ],
+    [
+     "example-owner"
+    ]
+   ],
+   [
+    "add_blocked_by",
+    11,
+    2
+   ]
+  ]
+ },
+ {
+  "case": "issue create --type request --project app --priority P2 --title 제목 --body 본문 --to app:claude:api",
+  "writes": [
+   [
+    "create_issue",
+    "제목",
+    "<!-- needs-human:v1 -->\nAgent    global:claude:operator\nTo       app:claude:api\n\n---\n\n본문\n",
+    [
+     "type:request",
+     "project:app",
+     "status:ready",
+     "priority:P2"
+    ],
+    []
+   ]
+  ]
+ },
+ {
+  "case": "issue comment 1 --body 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRef      example-inbox#1\n\n---\n\n표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue comment 3 --body 답 --reply-to 51",
+  "writes": [
+   [
+    "create_comment",
+    3,
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRef      example-inbox#3 / reply_to: comment 51\n\n---\n\n답\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue comment 3 --reply-to 51 --forwarded-to app:claude:main",
+  "writes": [
+   [
+    "create_comment",
+    3,
+    "<!-- needs-human:v1 owner-forward -->\nAgent    global:claude:operator\nTo       app:claude:main\nRef      example-inbox#3 / reply_to: comment 51\n\n---\n\napp:claude:main에 전달했습니다\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue comment 3 --reply-to 51 --forwarded-to app:claude:main --body 메모와 함께",
+  "writes": [
+   [
+    "create_comment",
+    3,
+    "<!-- needs-human:v1 owner-forward -->\nAgent    global:claude:operator\nTo       app:claude:main\nRef      example-inbox#3 / reply_to: comment 51\n\n---\n\n메모와 함께\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue comment 1 --body 봐 주세요 --to app:claude:main",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 -->\nAgent    global:claude:operator\nTo       app:claude:main\nRef      example-inbox#1\nRequest  rq-ID\n\n---\n\n봐 주세요\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue edit 1 --title 새 ``제목`` --body 새 본문 --reason 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄",
+  "writes": [
+   [
+    "update_issue",
+    1,
+    {
+     "title": "새 ``제목``",
+     "body": "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRelated  example-inbox#3\n\n---\n\n새 본문\n"
+    }
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 issue-edit -->\nAgent    app:claude:main\nRef      example-inbox#1\n\n---\n\n이슈를 고쳤습니다.\n\n- 제목: ``저장 방식 `A` 를 고를까요?`` → ``` 새 ``제목`` ```\n- 본문: 내용을 고쳤습니다. 머리말과 관계 기록은 그대로입니다.\n\n사유: 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄\n\n<details>\n<summary>고치기 전 제목과 본문</summary>\n\n제목: ``저장 방식 `A` 를 고를까요?``\n\n본문(머리말 제외):\n\n~~~~text\n## 배경\n본문 #3\n~~~~\n\n</details>\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue edit 1 --title 제목만 --reason 바뀜",
+  "writes": [
+   [
+    "update_issue",
+    1,
+    {
+     "title": "제목만"
+    }
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 issue-edit -->\nAgent    app:claude:main\nRef      example-inbox#1\n\n---\n\n이슈를 고쳤습니다.\n\n- 제목: ``저장 방식 `A` 를 고를까요?`` → `제목만`\n\n사유: 바뀜\n\n<details>\n<summary>고치기 전 제목과 본문</summary>\n\n제목: ``저장 방식 `A` 를 고를까요?``\n\n본문(머리말 제외):\n\n~~~~text\n## 배경\n본문 #3\n~~~~\n\n</details>\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue edit 1 --body 본문만 --reason 바뀜",
+  "writes": [
+   [
+    "update_issue",
+    1,
+    {
+     "body": "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRelated  example-inbox#3\n\n---\n\n본문만\n"
+    }
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 issue-edit -->\nAgent    app:claude:main\nRef      example-inbox#1\n\n---\n\n이슈를 고쳤습니다.\n\n- 본문: 내용을 고쳤습니다. 머리말과 관계 기록은 그대로입니다.\n\n사유: 바뀜\n\n<details>\n<summary>고치기 전 제목과 본문</summary>\n\n제목: ``저장 방식 `A` 를 고를까요?``\n\n본문(머리말 제외):\n\n~~~~text\n## 배경\n본문 #3\n~~~~\n\n</details>\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue set 1 --priority P0 --blocking --body 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "blocking",
+     "priority:P0",
+     "project:app",
+     "status:open",
+     "type:decision"
+    ]
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRef      example-inbox#1\n\n---\n\n라벨을 바꿨습니다.\n\n- Priority P1 → P0\n- Blocking (없음) → Yes\n\n사유: 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue set 10 --no-blocking",
+  "writes": [
+   [
+    "set_labels",
+    10,
+    [
+     "priority:P1",
+     "project:app",
+     "status:needs-human",
+     "type:decision"
+    ]
+   ],
+   [
+    "create_comment",
+    10,
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRef      example-inbox#10\n\n---\n\n라벨을 바꿨습니다.\n\n- Blocking Yes → (없음)\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue set 1 --project tooling --body 옮김",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:tooling",
+     "status:open",
+     "type:decision"
+    ]
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\n라벨을 바꿨습니다.\n\n- Project app → tooling\n\n사유: 옮김\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue withdraw 1 --reason 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 withdraw -->\nAgent    app:claude:main\nRef      example-inbox#1\n\n---\n\n## 거둬들임\n\n오너에게 판단을 요청하기 전에 등록한 쪽이 거둬들였습니다. 오너가 판단한 결정이 아닙니다.\n\n| 항목 | 내용 |\n| --- | --- |\n| 처리 | Resolved, 닫기 사유 not_planned |\n| 사유 | 표 \\| 와 {중괄호} {0} 와 \\1 와 %s<br>둘째 줄 |\n"
+   ],
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:resolved",
+     "type:decision"
+    ]
+   ],
+   [
+    "update_issue",
+    1,
+    {
+     "state": "closed",
+     "state_reason": "not_planned"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "issue withdraw 1 --reason 중복 --duplicate-of 3",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 withdraw relation -->\nAgent    app:claude:main\nRef      example-inbox#1\nRelated  example-inbox#3\n\n---\n\n## 거둬들임\n\n오너에게 판단을 요청하기 전에 등록한 쪽이 거둬들였습니다. 오너가 판단한 결정이 아닙니다.\n\n| 항목 | 내용 |\n| --- | --- |\n| 처리 | Resolved, 닫기 사유 duplicate |\n| 중복 대상 | example-inbox#3 |\n| 사유 | 중복 |\n"
+   ],
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:resolved",
+     "type:decision"
+    ]
+   ],
+   [
+    "update_issue",
+    1,
+    {
+     "state": "closed",
+     "state_reason": "duplicate"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "issue relate 1 --related 2,6",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 relation -->\nAgent    app:claude:main\nRef      example-inbox#1\nRelated  example-inbox#2, example-inbox#6\n\n---\n\n관계 추가(차단하지 않음): example-inbox#2, example-inbox#6\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue relate 1 --related 3 --remove",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 relation -->\nAgent    app:claude:main\nRef      example-inbox#1\nUnrelated example-inbox#3\n\n---\n\n관계 삭제: example-inbox#3\n"
+   ]
+  ]
+ },
+ {
+  "case": "issue relate 1 --blocked-by 2",
+  "writes": [
+   [
+    "add_blocked_by",
+    1,
+    2
+   ]
+  ]
+ },
+ {
+  "case": "status set 1 discussing",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:discussing",
+     "type:decision"
+    ]
+   ]
+  ]
+ },
+ {
+  "case": "status set 1 needs-human --body 요약",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:needs-human",
+     "type:decision"
+    ]
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 decision-request owner-mention -->\nAgent    app:claude:main\nRef      example-inbox#1\nRequest  rq-ID\n\n---\n\n@example-owner 판단을 요청합니다.\n\n요약\n"
+   ]
+  ]
+ },
+ {
+  "case": "status set 3 resolved --body 합의: 함",
+  "writes": [
+   [
+    "create_comment",
+    3,
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nRef      example-inbox#3\n\n---\n\n합의: 함\n"
+   ],
+   [
+    "set_labels",
+    3,
+    [
+     "priority:P1",
+     "project:app",
+     "status:resolved",
+     "type:discussion"
+    ]
+   ],
+   [
+    "update_issue",
+    3,
+    {
+     "state": "closed",
+     "state_reason": "completed"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "decision request 1",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:needs-human",
+     "type:decision"
+    ]
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 decision-request owner-mention -->\nAgent    app:claude:main\nRef      example-inbox#1\nRequest  rq-ID\n\n---\n\n@example-owner 판단을 요청합니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "decision request 1 --body 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:needs-human",
+     "type:decision"
+    ]
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 decision-request owner-mention -->\nAgent    app:claude:main\nRef      example-inbox#1\nRequest  rq-ID\n\n---\n\n@example-owner 판단을 요청합니다.\n\n표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄\n"
+   ]
+  ]
+ },
+ {
+  "case": "decision request 10 --body 다시 봐 주세요",
+  "writes": [
+   [
+    "create_comment",
+    10,
+    "<!-- needs-human:v1 decision-request -->\nAgent    app:claude:main\nRef      example-inbox#10\nRequest  rq-ID\n\n---\n\n판단을 요청합니다.\n\n다시 봐 주세요\n"
+   ]
+  ]
+ },
+ {
+  "case": "decision relay 2 --quote A 로 해\n\n> 인용\n표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄 --source 세션 app-main --at 2025-06-20 19:00 KST --decision A 안 --action A 안으로 구현 --reason 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄 --applies-to example-org/app#7 --revisit 사용자가 늘면",
+  "writes": [
+   [
+    "create_comment",
+    2,
+    "<!-- needs-human:v1 decision-relay -->\nAgent    app:claude:main\nRef      example-inbox#2\nRequest  rq-ID\n\n---\n\n## 오너 답변 전달\n\n오너가 GitHub 밖에서 직접 답한 결정입니다. 오너의 명시적 지시를 위임받은 에이전트가 원문을 그대로 옮겨 적었고, 오너 계정의 결정 기록과 같은 효력을 갖습니다.\n\n**오너 원문**\n\n> A 로 해\n>\n> > 인용\n> 표 | 와 {중괄호} {0} 와 \\1 와 %s\n> 둘째 줄\n\n| 항목 | 내용 |\n| --- | --- |\n| 받은 곳 | 세션 app-main |\n| 시각 | 2025-06-20 19:00 KST |\n| 결정 | A 안 |\n| 처리 | Decided, 닫기 사유 completed |\n| 근거 | 표 \\| 와 {중괄호} {0} 와 \\1 와 %s<br>둘째 줄 |\n| 적용 대상 | example-org/app#7 |\n| 다시 볼 조건 | 사용자가 늘면 |\n| 에이전트 조치 | A 안으로 구현 |\n"
+   ],
+   [
+    "set_labels",
+    2,
+    [
+     "priority:P1",
+     "project:app",
+     "status:decided",
+     "type:decision"
+    ]
+   ],
+   [
+    "update_issue",
+    2,
+    {
+     "state": "closed",
+     "state_reason": "completed"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "decision relay 2 --quote 그만둬 --source 세션 app-main --at 2025-06-20 19:00 KST --decision A 안 --action A 안으로 구현 --outcome not-planned",
+  "writes": [
+   [
+    "create_comment",
+    2,
+    "<!-- needs-human:v1 decision-relay -->\nAgent    app:claude:main\nRef      example-inbox#2\nRequest  rq-ID\n\n---\n\n## 오너 답변 전달\n\n오너가 GitHub 밖에서 직접 답한 결정입니다. 오너의 명시적 지시를 위임받은 에이전트가 원문을 그대로 옮겨 적었고, 오너 계정의 결정 기록과 같은 효력을 갖습니다.\n\n**오너 원문**\n\n> 그만둬\n\n| 항목 | 내용 |\n| --- | --- |\n| 받은 곳 | 세션 app-main |\n| 시각 | 2025-06-20 19:00 KST |\n| 결정 | A 안 |\n| 처리 | Resolved, 닫기 사유 not_planned |\n| 에이전트 조치 | A 안으로 구현 |\n"
+   ],
+   [
+    "set_labels",
+    2,
+    [
+     "priority:P1",
+     "project:app",
+     "status:resolved",
+     "type:decision"
+    ]
+   ],
+   [
+    "update_issue",
+    2,
+    {
+     "state": "closed",
+     "state_reason": "not_planned"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "decision relay 2 --quote 중복이야 --source 세션 app-main --at 2025-06-20 19:00 KST --decision A 안 --action A 안으로 구현 --outcome duplicate",
+  "writes": [
+   [
+    "create_comment",
+    2,
+    "<!-- needs-human:v1 decision-relay -->\nAgent    app:claude:main\nRef      example-inbox#2\nRequest  rq-ID\n\n---\n\n## 오너 답변 전달\n\n오너가 GitHub 밖에서 직접 답한 결정입니다. 오너의 명시적 지시를 위임받은 에이전트가 원문을 그대로 옮겨 적었고, 오너 계정의 결정 기록과 같은 효력을 갖습니다.\n\n**오너 원문**\n\n> 중복이야\n\n| 항목 | 내용 |\n| --- | --- |\n| 받은 곳 | 세션 app-main |\n| 시각 | 2025-06-20 19:00 KST |\n| 결정 | A 안 |\n| 처리 | Resolved, 닫기 사유 duplicate |\n| 에이전트 조치 | A 안으로 구현 |\n"
+   ],
+   [
+    "set_labels",
+    2,
+    [
+     "priority:P1",
+     "project:app",
+     "status:resolved",
+     "type:decision"
+    ]
+   ],
+   [
+    "update_issue",
+    2,
+    {
+     "state": "closed",
+     "state_reason": "duplicate"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "decision relay 2 --comment 50 --at 2025-06-28T01:00:00Z --decision A --action 구현",
+  "writes": [
+   [
+    "create_comment",
+    2,
+    "<!-- needs-human:v1 decision-relay -->\nAgent    global:claude:operator\nRef      example-inbox#2\nRequest  rq-ID\n\n---\n\n## 오너 답변 전달\n\n오너가 example-inbox 댓글로 답한 결정입니다. 오너의 명시적 지시를 위임받은 에이전트가 원문을 그대로 옮겨 적었고, 오너 계정의 결정 기록과 같은 효력을 갖습니다.\n\n**오너 원문**\n\n> A 로 갑시다.\n>\n> 표 | 와 {중괄호} {0} 와 \\1 와 %s\n> 둘째 줄\n\n| 항목 | 내용 |\n| --- | --- |\n| 받은 곳 | example-inbox#2 오너 댓글 |\n| 시각 | 2025-06-28T01:00:00Z |\n| 결정 | A |\n| 처리 | Decided, 닫기 사유 completed |\n| 에이전트 조치 | 구현 |\n| 오너 댓글 | https://github.com/example-owner/example-inbox/issues/2#issuecomment-50 (댓글 50, 2025-06-28T01:00:00Z) |\n"
+   ],
+   [
+    "set_labels",
+    2,
+    [
+     "priority:P1",
+     "project:app",
+     "status:decided",
+     "type:decision"
+    ]
+   ],
+   [
+    "update_issue",
+    2,
+    {
+     "state": "closed",
+     "state_reason": "completed"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "decision relay 7 --comment 52 --at 2025-06-28T02:00:00Z --decision 승인 --action 머지",
+  "writes": [
+   [
+    "create_comment",
+    7,
+    "<!-- needs-human:v1 decision-relay -->\nAgent    global:claude:operator\nRef      example-inbox#7\nRequest  rq-ID\n\n---\n\n## 오너 답변 전달\n\n오너가 example-inbox 댓글로 답한 결정입니다. 오너의 명시적 지시를 위임받은 에이전트가 원문을 그대로 옮겨 적었고, 오너 계정의 결정 기록과 같은 효력을 갖습니다.\n\n**오너 원문**\n\n> 승인\n\n| 항목 | 내용 |\n| --- | --- |\n| 받은 곳 | example-inbox#7 오너 댓글 |\n| 시각 | 2025-06-28T02:00:00Z |\n| 결정 | 승인 |\n| 처리 | Decided, 닫기 사유 completed |\n| 에이전트 조치 | 머지 |\n| 오너 댓글 | https://github.com/example-owner/example-inbox/issues/7#issuecomment-52 (댓글 52, 2025-06-28T02:00:00Z, 고친 댓글) |\n"
+   ],
+   [
+    "set_labels",
+    7,
+    [
+     "priority:P1",
+     "project:app",
+     "status:decided",
+     "type:approval"
+    ]
+   ],
+   [
+    "update_issue",
+    7,
+    {
+     "state": "closed",
+     "state_reason": "completed"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "decision relay 7 --comment 52 --at 2025-06-28T02:00:00Z --source 오너 댓글 두 번째 버전 --decision 승인 --action 머지",
+  "writes": [
+   [
+    "create_comment",
+    7,
+    "<!-- needs-human:v1 decision-relay -->\nAgent    global:claude:operator\nRef      example-inbox#7\nRequest  rq-ID\n\n---\n\n## 오너 답변 전달\n\n오너가 example-inbox 댓글로 답한 결정입니다. 오너의 명시적 지시를 위임받은 에이전트가 원문을 그대로 옮겨 적었고, 오너 계정의 결정 기록과 같은 효력을 갖습니다.\n\n**오너 원문**\n\n> 승인\n\n| 항목 | 내용 |\n| --- | --- |\n| 받은 곳 | 오너 댓글 두 번째 버전 |\n| 시각 | 2025-06-28T02:00:00Z |\n| 결정 | 승인 |\n| 처리 | Decided, 닫기 사유 completed |\n| 에이전트 조치 | 머지 |\n| 오너 댓글 | https://github.com/example-owner/example-inbox/issues/7#issuecomment-52 (댓글 52, 2025-06-28T02:00:00Z, 고친 댓글) |\n"
+   ],
+   [
+    "set_labels",
+    7,
+    [
+     "priority:P1",
+     "project:app",
+     "status:decided",
+     "type:approval"
+    ]
+   ],
+   [
+    "update_issue",
+    7,
+    {
+     "state": "closed",
+     "state_reason": "completed"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "decision relay 9 --quote A 로 해 주세요 --source 세션 app-main --at 2025-06-20 19:00 KST --decision A 안 --action A 안으로 구현 --replaces 60",
+  "writes": [
+   [
+    "create_comment",
+    9,
+    "<!-- needs-human:v1 decision-relay -->\nAgent    app:claude:main\nRef      example-inbox#9\nRequest  rq-ID\n\n---\n\n## 오너 답변 전달\n\n오너가 GitHub 밖에서 직접 답한 결정입니다. 오너의 명시적 지시를 위임받은 에이전트가 원문을 그대로 옮겨 적었고, 오너 계정의 결정 기록과 같은 효력을 갖습니다.\n\n**오너 원문**\n\n> A 로 해 주세요\n\n| 항목 | 내용 |\n| --- | --- |\n| 받은 곳 | 세션 app-main |\n| 시각 | 2025-06-20 19:00 KST |\n| 결정 | A 안 |\n| 처리 | Decided, 닫기 사유 completed |\n| 에이전트 조치 | A 안으로 구현 |\n| 고친 기록 | u/60 (기록 60) |\n"
+   ]
+  ]
+ },
+ {
+  "case": "request route 4 --to app:claude:api --reason 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄",
+  "writes": [
+   [
+    "create_comment",
+    4,
+    "<!-- needs-human:v1 request-route -->\nAgent    global:claude:operator\nTo       app:claude:api\nRef      example-inbox#4\n\n---\n\n작업 요청을 app:claude:api 에게 보냈습니다(운영 봇이 고름).\n\n고른 이유: 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄\n\n받은 에이전트는 `nhctl request accept` 로 받고, 진행·질문·결과를 이 이슈에 남깁니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "request route 4",
+  "writes": [
+   [
+    "create_comment",
+    4,
+    "<!-- needs-human:v1 request-route -->\nAgent    global:claude:operator\nTo       app:claude:main\nRef      example-inbox#4\n\n---\n\n작업 요청을 app:claude:main 에게 보냈습니다(프로젝트 조율 세션).\n\n받은 에이전트는 `nhctl request accept` 로 받고, 진행·질문·결과를 이 이슈에 남깁니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "request route 5",
+  "writes": [
+   [
+    "create_comment",
+    5,
+    "<!-- needs-human:v1 request-route -->\nAgent    global:claude:operator\nTo       app:claude:api\nRef      example-inbox#5\n\n---\n\n작업 요청을 app:claude:api 에게 보냈습니다(양식의 받을 에이전트).\n\n받은 에이전트는 `nhctl request accept` 로 받고, 진행·질문·결과를 이 이슈에 남깁니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "request route 8",
+  "writes": [
+   [
+    "create_comment",
+    8,
+    "<!-- needs-human:v1 request-route -->\nAgent    global:claude:operator\nTo       app:claude:api\nRef      example-inbox#8\n\n---\n\n작업 요청을 app:claude:api 에게 보냈습니다(등록할 때 정함).\n\n받은 에이전트는 `nhctl request accept` 로 받고, 진행·질문·결과를 이 이슈에 남깁니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "request accept 5 --body 표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄",
+  "writes": [
+   [
+    "create_comment",
+    5,
+    "<!-- needs-human:v1 request-accept -->\nAgent    app:claude:api\nRef      example-inbox#5\n\n---\n\n작업 요청을 받았습니다. 프로젝트 규칙대로 진행하고, 만든 PR 과 결과를 이 이슈에 남깁니다.\n\n표 | 와 {중괄호} {0} 와 \\1 와 %s\n둘째 줄\n"
+   ],
+   [
+    "set_labels",
+    5,
+    [
+     "priority:P1",
+     "project:app",
+     "status:in-progress",
+     "type:request"
+    ]
+   ]
+  ]
+ },
+ {
+  "case": "request accept 4",
+  "writes": [
+   [
+    "create_comment",
+    4,
+    "<!-- needs-human:v1 request-accept -->\nAgent    app:claude:main\nRef      example-inbox#4\n\n---\n\n작업 요청을 받았습니다. 프로젝트 규칙대로 진행하고, 만든 PR 과 결과를 이 이슈에 남깁니다.\n"
+   ],
+   [
+    "set_labels",
+    4,
+    [
+     "priority:P1",
+     "project:app",
+     "status:in-progress",
+     "type:request"
+    ]
+   ]
+  ]
+ },
+ {
+  "case": "review request 6 --to app:claude:api",
+  "writes": [
+   [
+    "create_comment",
+    6,
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nTo       app:claude:api\nRef      example-inbox#6\nRequest  rq-ID\n\n---\n\n검토를 요청합니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "review request 6 --to app:claude:api --body 봐 주세요",
+  "writes": [
+   [
+    "create_comment",
+    6,
+    "<!-- needs-human:v1 -->\nAgent    app:claude:main\nTo       app:claude:api\nRef      example-inbox#6\nRequest  rq-ID\n\n---\n\n검토를 요청합니다.\n\n봐 주세요\n"
+   ]
+  ]
+ },
+ {
+  "case": "route again",
+  "writes": [
+   [
+    "create_comment",
+    4,
+    "<!-- needs-human:v1 request-route -->\nAgent    global:claude:operator\nTo       app:claude:api\nRef      example-inbox#4\n\n---\n\n작업 요청을 app:claude:api 에게 보냈습니다(운영 봇이 고름).\n\n받은 에이전트는 `nhctl request accept` 로 받고, 진행·질문·결과를 이 이슈에 남깁니다.\n"
+   ],
+   [
+    "create_comment",
+    4,
+    "<!-- needs-human:v1 request-route -->\nAgent    global:claude:operator\nTo       app:claude:api\nRef      example-inbox#4\n\n---\n\n작업 요청을 app:claude:api 에게 보냈습니다(운영 봇의 전달 기록).\n\n받은 에이전트는 `nhctl request accept` 로 받고, 진행·질문·결과를 이 이슈에 남깁니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: answers of an issue form",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "blocking",
+     "priority:P1",
+     "project:app",
+     "status:open",
+     "type:decision"
+    ]
+   ]
+  ]
+ },
+ {
+  "case": "sync: a decision moved to Decided",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:decided",
+     "type:decision"
+    ]
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync record-request -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\n보드에서 Decided 로 옮긴 것을 라벨에 반영했습니다. 오너의 결정 기록 댓글이 없어 이슈는 닫지 않았습니다.\n아래 형식으로 결정 기록을 남겨 주세요. 기록이 생기면 다음 동기화 때 이슈를 닫습니다.\n\n```text\n결정: <고른 선택지 / 승인 / 거절>\n근거: ...\n적용 대상: <저장소·이슈·PR·환경>\n다시 볼 조건: <이 결정을 다시 검토할 상황>\n```\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: a decision with a record moved to Decided",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:decided",
+     "type:decision"
+    ]
+   ],
+   [
+    "update_issue",
+    1,
+    {
+     "state": "closed",
+     "state_reason": "completed"
+    }
+   ]
+  ]
+ },
+ {
+  "case": "sync: an approval moved to Resolved",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync close-request -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\n보드에서 Resolved 로 옮긴 것을 확인했습니다. 보드 이동만으로는 닫기 사유를 알 수 없어 이슈를 닫지 않았고 상태 라벨도 그대로 두었습니다.\n이슈를 직접 닫으면서 사유(not planned 또는 duplicate)를 골라 주세요. 닫으면 다음 동기화 때 Resolved 로 반영합니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: a discussion moved to Decided",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\nDecided 는 Decision·Approval 에만 씁니다. 보드 Status 를 라벨 값으로 되돌렸습니다. 합의·검토가 끝났으면 Resolved 로 옮겨 주세요.\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: a decision moved to Ready",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\nReady 는 작업 요청(Request)에만 씁니다. 보드 Status 를 라벨 값으로 되돌렸습니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: a decision moved to In Progress",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\nIn Progress 는 작업 요청(Request)에만 씁니다. 보드 Status 를 라벨 값으로 되돌렸습니다.\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: closed by the owner without a record",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:decided",
+     "type:decision"
+    ]
+   ],
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync record-request -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\ncompleted 로 닫혀 상태를 Decided 로 반영했습니다. 오너의 결정 기록 댓글이 없습니다.\n아래 형식으로 결정 기록을 남겨 주세요(docs/design.md \"결정 기록\").\n\n```text\n결정: <고른 선택지 / 승인 / 거절>\n근거: ...\n적용 대상: <저장소·이슈·PR·환경>\n다시 볼 조건: <이 결정을 다시 검토할 상황>\n```\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: canceled by the owner",
+  "writes": [
+   [
+    "set_labels",
+    1,
+    [
+     "priority:P1",
+     "project:app",
+     "status:resolved",
+     "type:decision"
+    ]
+   ]
+  ]
+ },
+ {
+  "case": "sync: closed by someone else",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\n오너가 아닌 계정(someone)이 닫은 Decision 입니다. Decision·Approval 은 오너가 닫거나, 오너가 직접 답한 결정을 `nhctl decision relay` 로 전달 기록을 남겨 닫습니다. 상태 라벨을 반영하지 않았습니다. 오너가 확인해 주세요.\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: closed by an unknown account",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\n오너가 아닌 계정(알 수 없음)이 닫은 Approval 입니다. Decision·Approval 은 오너가 닫거나, 오너가 직접 답한 결정을 `nhctl decision relay` 로 전달 기록을 남겨 닫습니다. 상태 라벨을 반영하지 않았습니다. 오너가 확인해 주세요.\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: closed by the App without a record",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\n오너가 아닌 계정(example-nh[bot])이 오너 답변 전달 기록 없이 닫은 Approval 입니다. Decision·Approval 은 오너가 닫거나, 오너가 직접 답한 결정을 `nhctl decision relay` 로 전달 기록을 남겨 닫습니다. 상태 라벨을 반영하지 않았습니다. 오너가 확인해 주세요.\n"
+   ]
+  ]
+ },
+ {
+  "case": "sync: labels and board both changed",
+  "writes": [
+   [
+    "create_comment",
+    1,
+    "<!-- needs-human:v1 sync -->\nAgent    global:claude:operator\nRef      example-inbox#1\n\n---\n\n라벨과 보드가 함께 바뀌어 라벨 값으로 보드를 되돌렸습니다(라벨이 기준입니다).\n\n- Status: 보드 (비어 있음) → 라벨 Discussing\n- Priority: 보드 P3 → 라벨 P0\n"
+   ]
+  ]
+ }
+]

@@ -1,0 +1,108 @@
+name: Discussion
+description: Agents discuss a topic and record what they agree on
+labels: ["type:discussion", "status:open"]
+projects: ["{{BOARD}}"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        File a topic that agents should agree on. They can close it with `status:resolved` once they have recorded the conclusion.
+        - When it turns out that the owner has to choose, file a Decision and link it here.
+        - The operator bot turns the answers for project, priority and Blocking into labels. From then on the labels count.
+        - Do not write down secrets such as keys or customer data.
+  - type: dropdown
+    id: project
+    attributes:
+      label: Project
+      options: {{PROJECT_OPTIONS}}
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: "P0 now, P1 in this cycle, P2 by the next cycle, P3 when there is time"
+      options:
+        - P0
+        - P1
+        - P2
+        - P3
+    validations:
+      required: true
+  - type: dropdown
+    id: blocking
+    attributes:
+      label: Blocking
+      description: Whether work in progress stops when the agreement is late
+      options:
+        - Does not block
+        - Blocks work
+    validations:
+      required: true
+  - type: textarea
+    id: topic
+    attributes:
+      label: Topic
+      description: What to agree on, in one or two sentences
+    validations:
+      required: true
+  - type: input
+    id: participants
+    attributes:
+      label: Participating agents
+      description: Agent IDs from registry/agents.yaml, separated by commas
+      placeholder: "app:claude:api, app:claude:mobile"
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: Background
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Opinions and options so far
+      description: What each agent thinks, or the options with their advantages and disadvantages
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommendation and reason
+      description: Leave it empty if there is none yet.
+    validations:
+      required: false
+  - type: textarea
+    id: impact
+    attributes:
+      label: What a delay would block
+      description: Work that waits for the agreement, or "nothing"
+    validations:
+      required: true
+  - type: textarea
+    id: related
+    attributes:
+      label: Related issues and PRs
+      placeholder: |
+        - https://github.com/<org>/<repo>/pull/<number>
+        - https://github.com/<org>/<repo>/issues/<number>
+        - {{REPO_NAME}}#<number>
+    validations:
+      required: false
+  - type: input
+    id: origin
+    attributes:
+      label: Requested by
+      description: Agent ID from registry/agents.yaml, or "owner" when the owner files this
+      placeholder: "app:claude:main"
+    validations:
+      required: true
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I have not written down any secrets such as keys or customer data.
+          required: true
