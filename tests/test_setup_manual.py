@@ -155,7 +155,7 @@ class ByHandTest(SetupCase):
         """The blocks of "Put the private key into the Keychain", line by line, and nothing else. Somebody has staged a file of their own meanwhile."""
         text = (MANUALS / "en" / "setup.md").read_text(encoding="utf-8")
         section = text[text.index("\n### Put the private key into the Keychain"):text.index("\n### Install it")]
-        status, address, log, difference, commit, show, push, first, adopt, second, apply, store = lines_of(section)
+        status, address, log, difference, on_main, staged, commit, show, push, first, adopt, second, apply, store = lines_of(section)
         (self.world.folder / "mine.txt").write_text("x", encoding="utf-8")
         self.git("add", "mine.txt")
 
@@ -168,6 +168,7 @@ class ByHandTest(SetupCase):
         self.assertEqual((fetch, follow(log).code, follow(log).out), ("git -C <instance-dir> fetch origin", 0, ""))
         self.assertEqual(follow(address).out.splitlines(), ["https://github.com/alice/inbox.git"])
         self.assertEqual([line for line in follow(difference).out.splitlines() if re.match(r"[+-]\w", line)], ["-timezone: Europe/Berlin", "+timezone: Europe/Paris"])
+        self.assertEqual((on_main, follow(staged).code), ('test "$(git -C <instance-dir> branch --show-current)" = main &&', 0))
         self.assertEqual(follow(commit).code, 0)
         self.assertRegex(follow(show).out, r"(?s)Fill in the settings.*config/instance.yaml .*1 file changed")
         # The push fails once. The same line does it the next time.
@@ -191,6 +192,79 @@ class ByHandTest(SetupCase):
         for command in (apply.replace("<ID of the plan>", plan), store.replace("<downloaded file>.pem", str(self.file)).replace("<App ID>", str(app["id"]))):
             code, out, err = self.nhctl(*shlex.split(command)[1:])
             self.assertEqual((code, err), (0, ""), out)
+
+
+class CommitBlockTest(unittest.TestCase):
+    """The blocks of setup.md that commit in the instance folder, as they are written, in both languages and both shells."""
+
+    def setUp(self):
+        self.home = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
+        self.folder = self.home / "in box"
+        shutil.copytree(ROOT / "templates" / "instance", self.folder, ignore=shutil.ignore_patterns("issue-forms", "prompts"))
+        self.environment = {"HOME": str(self.home), "PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null", **{f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "A"), ("EMAIL", "a@example.com"))}}
+        for command in (("init", "--quiet", "-b", "main"), ("add", "."), ("commit", "--quiet", "-m", "first")):
+            self.git(*command)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.folder), *args], capture_output=True, text=True, check=True, env=self.environment).stdout
+
+    def add(self, path, line="# x"):
+        file = self.folder / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text((file.read_text(encoding="utf-8") if file.exists() else "") + f"{line}\n", encoding="utf-8")
+
+    def each(self):
+        """(which block, a function that runs it)"""
+        for language in ("en", "ko"):
+            text = (MANUALS / language / "setup.md").read_text(encoding="utf-8")
+            for message in ("Fill in the settings", "Make the issue forms"):
+                block, = [block for block in re.findall(r"(?ms)^```bash\n(.*?)^```$", text) if message in block]
+                for shell in ("/bin/bash", "/bin/zsh"):
+                    with self.subTest(language=language, message=message, shell=shell):
+                        self.setUp()
+                        self.add("config/instance.yaml")
+                        if message == "Make the issue forms":
+                            self.add(".github/ISSUE_TEMPLATE/request.yml")
+                        command = block.replace("<instance-dir>", shlex.quote(str(self.folder)))
+                        yield message, lambda command=command, shell=shell: subprocess.run([shell, "-c", command], capture_output=True, text=True, timeout=60, check=False, env=self.environment)
+
+    def test_only_these_files(self):
+        for message, follow in self.each():
+            self.add("mine.txt")
+            self.git("add", "mine.txt")
+            self.assertIn(message, follow().stdout)
+            files = ["config/instance.yaml"] if message == "Fill in the settings" else [".github/ISSUE_TEMPLATE/request.yml", "config/instance.yaml"]
+            self.assertEqual((self.git("show", "--name-only", "--format=").split(), self.git("status", "--porcelain")), (files, "A  mine.txt\n"))
+
+    def test_other_branch(self):
+        for _message, follow in self.each():
+            self.git("switch", "--quiet", "-c", "main-test")
+            before = self.git("status", "--porcelain")
+            self.assertEqual((follow().stdout, self.git("log", "--format=%s"), self.git("status", "--porcelain")), ("", "first\n", before))
+
+    def test_something_is_staged_in_one_of_them(self):
+        """The file in the folder is as it was again, so only the index has the work of somebody else."""
+        for message, follow in self.each():
+            path = "registry/projects.yaml" if message == "Fill in the settings" else ".github/ISSUE_TEMPLATE/request.yml"
+            self.add(path, "# of somebody")
+            self.git("add", path)
+            (self.folder / path).unlink()
+            if message == "Fill in the settings":
+                (self.folder / path).write_text(self.git("show", "HEAD:" + path), encoding="utf-8")
+            staged = self.git("ls-files", "--stage")
+            self.assertEqual((follow().stdout, self.git("log", "--format=%s"), self.git("ls-files", "--stage")), ("", "first\n", staged))
+
+    def test_once_more_after_a_hook_has_refused_it(self):
+        for message, follow in self.each():
+            hook = self.folder / ".git" / "hooks" / "pre-commit"
+            hook.parent.mkdir(exist_ok=True)
+            hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            hook.chmod(0o755)
+            self.assertNotIn(message, follow().stdout)
+            hook.unlink()
+            self.assertIn(message, follow().stdout)
+            self.assertEqual(self.git("status", "--porcelain"), "")
 
 
 class FolderBlockTest(unittest.TestCase):

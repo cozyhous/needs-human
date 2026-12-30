@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 65f6220210dab9306043add87bdc25e0d9c2ec20216a09f175df4f01ace28911 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 87b6541b2a1b6cfc59db6db0cbbbbea7b496afc76da7019ce58439e6203822ed -->
 
 # needs-human 처음 구성하기
 
@@ -175,7 +175,7 @@ gh repo clone cozyhous/needs-human <tool-dir> -- --branch release &&
 
 - 이 문서의 `nhctl`은 모두 `<tool-dir>/bin/nhctl --instance <instance-dir>`로 바꿔 씁니다. `NHCTL_PYTHON`에는 먼저 있던 설치의 Python(그 도구 폴더의 `.venv/bin/python3`)을 넣습니다.
 - 설정의 `paths.state_dir`과 `github_app.keychain.service`에는 다른 데서 쓰지 않는 값을 넣고, `paths.hourly_dir`과 `paths.watch_dir`은 뺍니다.
-- 복사한 파일을 위와 같이 채우고 라벨부터 이어서 합니다. 6~10단계는 하지 않습니다. 에이전트와 운영 봇은 `--instance` 없이 `nhctl`을 부르므로 이 단계들은 먼저 있던 설치에서만 합니다. 운영 봇까지 있는 설치를
+- 복사한 파일을 위와 같이 채우고 라벨부터 이어서 합니다. 5단계에서는 `install.sh`를 빼고 거기 있는 "확인"부터 합니다. 6~10단계는 하지 않습니다. 에이전트와 운영 봇은 `--instance` 없이 `nhctl`을 부르므로 이 단계들은 먼저 있던 설치에서만 합니다. 운영 봇까지 있는 설치를
   하나 더 만들려면 다른 macOS 사용자를 씁니다.
 
 ### 라벨
@@ -340,17 +340,21 @@ git -C <instance-dir> fetch origin && git -C <instance-dir> log --oneline --left
 git -C <instance-dir> diff HEAD -- config/instance.yaml registry/projects.yaml registry/agents.yaml
 ```
 
-- 첫 줄은 `## main`으로 시작해야 합니다. 주소는 `<repo>`의 것 하나만 나와야 합니다.
+- 첫 줄은 `## main`이거나 그 뒤에 `...origin/main`이 붙은 것이어야 합니다. 이름이 더 길면 다른 브랜치입니다. 주소는 `<repo>`의 것 하나만 나와야 합니다.
 - `log`는 아무것도 출력하지 않아야 합니다. `>`로 시작하는 줄은 GitHub에 없는 커밋이고, `<`로 시작하는 줄은 여기에 없는 커밋입니다. 누구의 커밋인지 먼저 확인합니다.
 - diff에는 직접 채운 것만 있어야 합니다. 아무것도 없으면 다음 두 블록은 건너뜁니다.
 - `status`에 다른 파일이 나오면 그대로 둡니다. 다음 블록은 이 세 파일만 커밋합니다.
+- 이 세 파일 가운데 하나라도 `status`의 첫 칸에 글자가 있으면(`M `이나 `MM`) 스테이징해 둔 내용이 있는 것입니다. 위의 diff에는 나오지 않고, 커밋하면 사라집니다. `git -C <instance-dir> diff --cached`로
+  봅니다. 직접 한 것이면 `git -C <instance-dir> restore --staged <파일>`로 스테이징을 취소합니다. 파일의 내용은 그대로 남습니다. 직접 한 것이 아니면 먼저 물어봅니다.
 
 ```bash
-git -C <instance-dir> commit --only -m "Fill in the settings" -- config/instance.yaml registry/projects.yaml registry/agents.yaml &&
+test "$(git -C <instance-dir> branch --show-current)" = main &&
+  git -C <instance-dir> diff --cached --quiet -- config/instance.yaml registry/projects.yaml registry/agents.yaml &&
+  git -C <instance-dir> commit --only -m "Fill in the settings" -- config/instance.yaml registry/projects.yaml registry/agents.yaml &&
   git -C <instance-dir> show --stat HEAD
 ```
 
-새 커밋이 나옵니다. 이 파일들만 들어 있으면 push합니다. push가 실패하면 원인을 고치고 이 줄만 다시 실행합니다.
+이 블록은 `main`이고 이 파일들에 스테이징해 둔 내용이 없을 때만 커밋합니다. 아무것도 나오지 않으면 둘 중 하나가 맞지 않아 커밋하지 않은 것입니다. 커밋했으면 새 커밋이 나옵니다. 이 파일들만 들어 있으면 push합니다. push가 실패하면 원인을 고치고 이 줄만 다시 실행합니다.
 
 ```bash
 git -C <instance-dir> push origin <새 커밋의 SHA>:refs/heads/main
@@ -392,7 +396,8 @@ App 페이지에서 Install App → 오너 계정 → **Only select repositories
 
 ## 5. nhctl 설치
 
-2단계에서 `install.sh`를 실행했습니다. 언제든 다시 실행해도 됩니다. 이미 맞는 것은 그대로 둡니다.
+2단계에서 `install.sh`를 실행했습니다. 언제든 다시 실행해도 됩니다. 이미 맞는 것은 그대로 둡니다. [설치를 하나 더 만들 때](#설치를-하나-더-만들-때)는 실행하지 않습니다. 링크가 첫 설치의 것이기 때문입니다. 아래의
+"확인"부터 합니다.
 
 ```bash
 <tool-dir>/install.sh
@@ -440,8 +445,18 @@ nhctl projects
 - `config check`는 설정, Registry, 양식이 서로 맞는지 봅니다. 모르는 설정 키, 빈 이슈를 막지 않는 `config.yml`, 오너가 담당자가 아닌
   Decision·Approval 양식, 다른 저장소가 쓰는 상태 폴더도 알립니다.
 
-- 이제 `config/instance.yaml`을 양식과 함께 커밋해 `main`에 push합니다. 추적하는 파일에 커밋하지 않은 변경이 남아 있으면 `nhctl self-update`가 인스턴스 폴더의
-  갱신을 거절하고, 그 때문에 운영 봇이 매시간 깨어납니다.
+이제 `config/instance.yaml`을 양식과 함께 커밋합니다. 추적하는 파일에 커밋하지 않은 변경이 남아 있으면 `nhctl self-update`가 인스턴스 폴더의
+갱신을 거절하고, 그 때문에 운영 봇이 매시간 깨어납니다. 4단계처럼 무엇이 바뀌었는지 먼저 봅니다(`status`, `log`, `diff`). 이 블록의 조건은 4단계의 블록과 같습니다.
+
+```bash
+test "$(git -C <instance-dir> branch --show-current)" = main &&
+  git -C <instance-dir> diff --cached --quiet -- config/instance.yaml .github/ISSUE_TEMPLATE &&
+  git -C <instance-dir> add -N -- .github/ISSUE_TEMPLATE &&
+  git -C <instance-dir> commit --only -m "Make the issue forms" -- config/instance.yaml .github/ISSUE_TEMPLATE &&
+  git -C <instance-dir> show --stat HEAD
+```
+
+새 커밋에 이 파일들만 들어 있으면 4단계처럼 push합니다: `git -C <instance-dir> push origin <새 커밋의 SHA>:refs/heads/main`
 
 확인: `config check`가 0으로 끝나고, `nhctl projects`에 `<key>`와 `needs-human`이 나오고(`example`은 없어야 합니다), `git -C <instance-dir> status --short`가 아무것도 출력하지 않습니다.
 GitHub는 기본 브랜치의 양식만 보여 줍니다. push한 뒤 New issue 페이지에 양식 다섯 개가 보입니다. 쓰기 권한이 있는 사람, 곧 오너에게는 관리자용이라고 표시된 빈 이슈 항목이 남아 있을 수
@@ -940,7 +955,7 @@ Ready로 시작합니다. 받을 에이전트는 Ready일 때 `nhctl request acc
    권한(`[create, comment, edit, accept, triage, resolve, relay]`)을 적습니다. 세션 하나를 `coordinator`와 `write_back.writer`로 정합니다. 세션이 하나뿐인 프로젝트는 그 세션이 둘을 다 맡으므로 세션을 더 만들
    필요가 없습니다.
 3. 라벨 `project:<key>`를 만듭니다(2단계의 명령). 보드의 웹 페이지에서 Project 필드에 옵션을 더합니다. 옵션 이름은 프로젝트의 `board_option` 값, 곧 `project:`를 뺀 `<key>`입니다.
-4. 이슈 양식을 다시 만듭니다(5단계의 "이슈 양식 만들기"). `nhctl config check`가 양식의 선택지를 Registry와 비교합니다.
+4. 이슈 양식을 다시 만듭니다(5단계의 "이슈 양식 만들기". 끝에 있는 커밋은 하지 않습니다. 5번에서 함께 커밋합니다). `nhctl config check`가 양식의 선택지를 Registry와 비교합니다.
 5. 이 변경을 이슈 저장소에 PR로 올려 머지합니다. 그 뒤 운영 봇이 `nhctl self-update`를 실행합니다. 인스턴스 폴더의 브랜치에서 고쳤으면 먼저 `main`으로
    되돌립니다. 다른 브랜치에 있는 폴더는 self-update가 거절합니다.
 6. 전역 지침에서 needs-human 절의 적용 대상에 프로젝트를 더합니다.

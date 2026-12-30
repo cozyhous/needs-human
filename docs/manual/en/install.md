@@ -185,7 +185,7 @@ nhctl setup plan automations --with agent-wait
 ```
 
 - All automations are made **turned off**. The last step turns them on.
-- **Before `confirm webhook`:** open the automation in Orca, click **Copy URL**, and paste the address into the page of the App (General, Webhook URL). Check Active and click Save changes. Then, under
+- **Before `confirm webhook`:** in Orca, open the automation with the name, the bot and the ID that `status webhook` shows, click **Copy URL**, and paste the address into the page of the App (General, Webhook URL). Check Active and click Save changes. Then, under
   Permissions & events, check Issues and Issue comment under Subscribe to events, and click Save changes. The address is a secret: everybody who has it can start runs. Do not paste it anywhere else, also not into a
   chat with an agent.
 - `--with agent-wait` is optional. It has a question filed that waits in a session for a long time.
@@ -249,7 +249,8 @@ The steps `watches`, `bot`, `connectors`, `webhook`, `automations` and `trial` a
 | something exists already that setup did not make | Look at it. When it is the right one, for example from an installation by hand: `nhctl setup adopt <what> --id <ID> --yes` with the ID that it shows. Otherwise choose another name in the settings |
 | setup started to make something and cannot find it | The request may still be on its way. Look at the place that it names, a few minutes later. Only when it is certainly not there: run the command that `status` shows. It ends with `--not-made <mark> --yes` and forgets only this one try |
 | Orca has no automation with this ID any more | When somebody deleted it on purpose: run the command that `status` shows. It ends with `--not-made <ID> --yes` and forgets only this ID. It also prints the next command, which makes a new one (for the check for waiting sessions: `nhctl setup plan automations --with agent-wait`). Or take over another one with `adopt`. A new webhook automation has a new address |
-| an automation is not tried yet | It was made or taken over after the trial had passed, so it is off, or nobody knows whether it works. Turn off the other scheduled automations in Orca, as `nhctl setup status trial` says, then begin another trial: `nhctl setup plan trial --new`. It turns on all of them at its end |
+| an automation is not tried yet | It was made or taken over after the trial had passed, so it is off, or nobody knows whether it works. `nhctl setup status trial` says what comes first: a step that is not done, or other scheduled automations to turn off in Orca. Then begin another trial: `nhctl setup plan trial --new`. It turns on all of them at its end |
+| this instance has another automation or bot than when the trial began | The trial only tries what was there when it began. Cancel it (`nhctl setup plan trial --cancel`, then the `apply` that it shows) and begin another one. While a trial is open, `adopt` does not take over a bot or an automation |
 | this command asks for something else than the change that was begun | Finish the change first: plan the step without options. The plan shows all of it. Or forget it with `--drop-change --yes` |
 | a change is not on GitHub yet, and the branch went on | Bring the instance folder and GitHub together with git. Then plan the step again. When the change is not needed any more: `apply` with `--drop-change --yes`. It only forgets the note. The files stay as they are |
 | a file has changes that are not committed | Commit them or take them back, then plan again |

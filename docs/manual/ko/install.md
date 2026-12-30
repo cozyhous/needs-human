@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 ed93f95159a9cf0c30a6b140688a686859323bdc5f43e74bd36aa0dc0f8375d7 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 64b6f82b252b7135d353b371510b1930551ca73b86e72267f3a3c4d2d2b07eab -->
 
 # 명령으로 needs-human 설치하기
 
@@ -187,7 +187,7 @@ nhctl setup plan automations --with agent-wait
 ```
 
 - 자동화는 모두 **꺼진 상태로** 만듭니다. 마지막 단계에서 켭니다.
-- **`confirm webhook` 전에:** Orca에서 자동화를 열어 **Copy URL**을 누르고, 그 주소를 App 페이지(General, Webhook URL)에 붙여 넣습니다. Active를 켜고 Save changes를 누릅니다. 이어서 Permissions & events의
+- **`confirm webhook` 전에:** Orca에서 `status webhook`이 알려 주는 이름, 봇, ID의 자동화를 열어 **Copy URL**을 누르고, 그 주소를 App 페이지(General, Webhook URL)에 붙여 넣습니다. Active를 켜고 Save changes를 누릅니다. 이어서 Permissions & events의
   Subscribe to events에서 Issues와 Issue comment를 고르고 Save changes를 누릅니다. 이 주소는 비밀입니다. 아는 사람은 누구나 실행을 시작할 수 있습니다. 다른 곳에는, 에이전트와의 대화에도 붙여 넣지
   않습니다.
 - `--with agent-wait`은 넣지 않아도 됩니다. 세션에서 오래 답을 기다리는 질문을 이슈로 등록하게 하는 자동화입니다.
@@ -251,7 +251,8 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 | setup이 만들지 않은 것이 이미 있다 | 무엇인지 봅니다. 손으로 설치할 때 만든 것처럼 맞는 것이면, 나온 ID로 `nhctl setup adopt <대상> --id <ID> --yes`를 실행합니다. 아니면 설정에서 다른 이름을 고릅니다 |
 | setup이 만들기 시작한 것을 찾을 수 없다 | 요청이 아직 처리되는 중일 수 있습니다. 몇 분 뒤에 알려 준 곳을 봅니다. 확실히 없을 때만 `status`가 알려 준 명령을 실행합니다. `--not-made <표시> --yes`로 끝나고, 그때 만들려던 것 하나만 잊습니다 |
 | 그 ID의 자동화가 Orca에 더는 없다 | 일부러 지웠으면 `status`가 알려 준 명령을 실행합니다. `--not-made <ID> --yes`로 끝나고 그 ID만 잊습니다. 이어서 새로 만드는 명령도 알려 줍니다(기다리는 세션 점검은 `nhctl setup plan automations --with agent-wait`). 다른 자동화를 쓰려면 `adopt`로 넘겨받습니다. webhook 자동화를 새로 만들면 주소도 새로 생깁니다 |
-| 아직 시험하지 않은 자동화가 있다 | 최종 점검을 통과한 뒤에 만들었거나 넘겨받은 것입니다. 꺼져 있거나, 켜져 있어도 제대로 동작하는지 확인한 적이 없습니다. `nhctl setup status trial`이 알려 주는 대로 Orca에서 다른 예약 자동화를 끄고, `nhctl setup plan trial --new`로 점검을 다시 시작합니다. 마지막에 모두 다시 켜집니다 |
+| 아직 시험하지 않은 자동화가 있다 | 최종 점검을 통과한 뒤에 만들었거나 넘겨받은 것입니다. 꺼져 있거나, 켜져 있어도 제대로 동작하는지 확인한 적이 없습니다. 먼저 할 일은 `nhctl setup status trial`이 알려 줍니다. 끝나지 않은 단계가 있거나, Orca에서 꺼야 할 다른 예약 자동화가 있을 수 있습니다. 그다음 `nhctl setup plan trial --new`로 점검을 다시 시작합니다. 마지막에 모두 다시 켜집니다 |
+| 최종 점검을 시작할 때와 자동화나 봇이 다르다 | 최종 점검은 시작할 때 있던 것만 시험합니다. 취소하고(`nhctl setup plan trial --cancel`, 이어서 나오는 `apply`) 새로 시작합니다. 최종 점검이 끝나기 전에는 `adopt`로 봇이나 자동화를 넘겨받을 수 없습니다 |
 | 이 명령이 시작해 둔 변경과 다른 것을 요청한다 | 시작한 변경을 먼저 끝냅니다. 옵션 없이 그 단계를 plan하면 변경 전체가 나옵니다. 필요 없으면 `--drop-change --yes`로 잊습니다 |
 | 변경이 아직 GitHub에 없고 브랜치는 더 나아갔다 | git으로 인스턴스 폴더와 GitHub를 맞춥니다. 그다음 그 단계를 다시 plan합니다. 그 변경이 더는 필요 없으면 `--drop-change --yes`를 붙여 `apply`합니다. 기록만 지우고 파일은 그대로 둡니다 |
 | 커밋하지 않은 변경이 있는 파일이 있다 | 커밋하거나 되돌린 뒤 다시 plan합니다 |

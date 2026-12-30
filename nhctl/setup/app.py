@@ -22,7 +22,7 @@ from ..registry import Registry
 from . import keychain
 from .base import PERSON, Blocked, Changed, Report, cleaned
 from .context import Setup
-from .files import SETTINGS, change_settings
+from .files import SETTINGS, change_settings, check_branch
 from .manifest import LocalServer
 from .yamltext import set_values
 
@@ -208,15 +208,18 @@ def _before(setup: Setup) -> Start:
     if waiting is not None:
         raise Blocked(f"The change of {', '.join(waiting[1])} by the step {waiting[0]} is not on GitHub yet. First: nhctl setup plan {waiting[0]}")
     setup.git.check_place(SETTINGS)
+    # The step app commits the ID of the App, and that works on this branch only.
+    check_branch(setup.git)
     # Stops when somebody else has changed the settings: the ID of the App could not be committed then.
     change_settings(setup, WHAT, "", {})
     return Start(_account(setup), (setup.path / SETTINGS).read_text(encoding="utf-8"), str(setup.git.head()))
 
 
 def _check_unchanged(setup: Setup, start: Start) -> None:
-    """Somebody may have chosen another App or another item of the Keychain while this command waited, or put the settings somewhere else."""
+    """Somebody may have chosen another App or another item of the Keychain while this command waited, put the settings somewhere else, or changed the branch."""
     try:
         setup.git.check_place(SETTINGS)
+        check_branch(setup.git)
     except NhctlError as exc:
         raise Changed(f"{exc} The key was not kept.") from None
     if (setup.path / SETTINGS).read_text(encoding="utf-8") != start.settings or setup.git.head() != start.commit:

@@ -170,7 +170,8 @@ def look_webhook(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
     missing = [event for event in app.EVENTS if event not in events]
     noted = setup.record.confirmed(WEBHOOK)
     if noted is None or any(noted.get(key) != value for key, value in about.items()):
-        person.append(f"In Orca, open the automation \"{found['name']}\" and click Copy URL. The address is a secret: paste it only on {page}, General, Webhook URL, never into a chat. "
+        check_only_one(setup, WEBHOOK)
+        person.append(f"In Orca, open the automation \"{found['name']}\" of the bot {bot['name']} (ID {found['id']}) and click Copy URL. The address is a secret: paste it only on {page}, General, Webhook URL, never into a chat. "
                       "Check Active, then click Save changes")
         missing = list(app.EVENTS)
     if missing:
@@ -185,6 +186,8 @@ def confirm_webhook(setup: Setup, what: str) -> str:
     found = Orca(setup.tools).automation(setup.record.id(WEBHOOK) or "")
     if found is None:
         raise Blocked(f"There is no automation for the webhook yet. First: nhctl setup plan {WEBHOOK}")
+    # With two of one name, nobody knows whose address was copied.
+    check_only_one(setup, WEBHOOK)
     events = app.about(setup).get("events") or []
     missing = [event for event in app.EVENTS if event not in events]
     if missing:
@@ -242,6 +245,13 @@ def step_of(what: str) -> str:
 def plan_command(what: str) -> str:
     """The command that makes an automation, also one that is only there when somebody asks for it."""
     return f"nhctl setup plan {step_of(what)}" + (f" --with {what}" if what == AGENT_WAIT else "")
+
+
+def check_only_one(setup: Setup, what: str) -> None:
+    """Blocked when another automation has the name of ours. A person finds it in Orca by its name."""
+    found = Orca(setup.tools).automation(setup.record.id(what) or "")
+    if found is not None:
+        _check_name(setup, KINDS[what], found["name"], found["id"])
 
 
 def the_bot(setup: Setup) -> Mapping[str, Any]:

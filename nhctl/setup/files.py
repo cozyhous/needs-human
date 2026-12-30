@@ -221,7 +221,7 @@ def publish(
     def check(path: str) -> None:
         if git.head() != start:
             raise Changed(f"{git.folder} is at another commit than when the plan was made.")
-        _check_branch(git)
+        check_branch(git)
         _check_file(git, path, {*known[path], *([noted["files"][path]] if noted else [])}, ())
 
     writes = [
@@ -275,7 +275,7 @@ def unfinished(setup: Any) -> Optional[tuple]:
     def check(path: str, allowed: Iterable[Optional[str]]) -> None:
         if git.head() != start:
             raise Changed(f"{git.folder} is at another commit than when the plan was made.")
-        _check_branch(git)
+        check_branch(git)
         _check_file(git, path, allowed, set(paths))
 
     writes = []
@@ -336,14 +336,9 @@ def _check_commit(setup: Any) -> None:
     noted, git = setup.record.publish, setup.git
     if noted is None or git.head() != noted["start"]:
         raise Changed(f"{git.folder} is at another commit than when the plan was made.")
-    _check_branch(git)
+    check_branch(git)
     for path, text in noted["files"].items():
         _check_file(git, path, {text}, set(noted["files"]))
-
-
-def _check_branch(git: Git) -> None:
-    if git.branch() != MAIN:
-        raise Changed(f"{git.folder} is on the branch {git.branch() or '(none)'} now. Setup works on {MAIN} only.")
 
 
 def _check_push(setup: Any, made: Optional[str]) -> str:
@@ -352,7 +347,7 @@ def _check_push(setup: Any, made: Optional[str]) -> str:
     commit = git.head()
     if noted is None or commit is None or commit != (made or commit) or not _is_ours(git, commit, noted):
         raise Changed(f"The last commit in {git.folder} is not the one of the plan. Nothing was pushed.")
-    _check_branch(git)
+    check_branch(git)
     check_addresses(setup)
     setup.check_repository()
     if git.remote_head() != noted["start"]:
@@ -362,7 +357,7 @@ def _check_push(setup: Any, made: Optional[str]) -> str:
 
 def _push(setup: Any, commit: str) -> None:
     git = setup.git
-    _check_branch(git)
+    check_branch(git)
     if git.head() != commit:
         raise Changed(f"There is another commit in {git.folder} since the last look. Nothing was pushed.")
     try:
@@ -383,6 +378,11 @@ def difference(old: Optional[str], new: str) -> list:
         return [fingerprint(new)]
     # The first two lines name the files. Every other line starts with a sign of its own.
     return [line for line in list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))[2:] if not line.startswith("@@")]
+
+
+def check_branch(git: Git) -> None:
+    if git.branch() != MAIN:
+        raise Changed(f"{git.folder} is on the branch {git.branch() or '(none)'} now. Setup works on {MAIN} only.")
 
 
 def drop_change(setup: Any) -> None:

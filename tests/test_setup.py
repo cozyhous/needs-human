@@ -196,6 +196,8 @@ class RefusalTest(SetupCase):
         self.assert_refused("settings", *folder, "--set", "timezone=Mars/Base", says="must be an IANA time zone")
         self.assert_refused("settings", *folder, "--set", "owner", says="takes key=value")
         self.assert_refused("settings", *folder, "--set", "repository=inbox", says="must look like owner/name")
+        self.assert_refused("settings", *folder, "--set", "timezone=UTC", "--set", "timezone=Asia/Seoul", says="timezone is given twice")
+        self.assert_refused("settings", *folder, "--set", "operator.bot=Operator", "--unset", "operator.bot", says="operator.bot is given twice, with --set and with --unset")
 
     def test_first_plan_says_what_it_is_for(self):
         """Before the first file is there: another repository, item or folder has to be seen now, not after it was used."""
@@ -228,6 +230,36 @@ class RefusalTest(SetupCase):
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn("belongs to another instance (/somewhere/else) and stays as it is", out)
         self.assertEqual(pointer.read_text(encoding="utf-8"), "/somewhere/else\n")
+
+    def test_folder_that_changes_right_before_a_file_names_it(self):
+        """Every command without --instance would work with what is there then."""
+        pointer = self.world.home / ".config" / "needs-human" / "instance"
+        other, before = self.world.home / "other", self.world.home / "before"
+
+        def link():
+            self.world.folder.rename(before)
+            self.world.folder.symlink_to(other)
+
+        def another_checkout():
+            self.world.folder.rename(before)
+            other.rename(self.world.folder)
+
+        def another_repository():
+            self.git("remote", "set-url", "origin", "https://github.com/alice/other.git")
+
+        def no_file():
+            (self.world.folder / "registry" / "agents.yaml").unlink()
+
+        for change, says in ((link, "leads to another place now"), (another_checkout, "has commits, but it is no instance|no instance"), (another_repository, "another place than alice/inbox"),
+                             (no_file, "registry/agents.yaml missing"), (lambda: pointer.write_text("/somewhere/else\n", encoding="utf-8"), "is there now")):
+            with self.subTest(says=says):
+                self.setUp()
+                self.install_until("project")
+                pointer.unlink()
+                subprocess.run(["git", "init", "--quiet", "-b", "main", str(other)], check=True)
+                subprocess.run(["git", "-C", str(other), "commit", "--quiet", "--allow-empty", "-m", "x"], check=True)
+                self.assert_stops("settings", "--folder", self.world.folder, says=says, change=change, late=True)
+                self.assertEqual(pointer.exists(), "is there now" in says)
 
     def test_folder_of_somebody_else(self):
         self.world.folder.mkdir()

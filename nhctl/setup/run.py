@@ -214,7 +214,10 @@ def _planned(setup: Setup, step: Step, args: argparse.Namespace) -> Optional[con
 
 
 def take_over(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
-    out.write(ADOPT[args.what](_setup(args, tools), args.known_id) + "\n")
+    setup = _setup(args, tools)
+    if args.what == orca.BOT or args.what in orca.KINDS:
+        trial.check_not_open(setup, args.what)
+    out.write(ADOPT[args.what](setup, args.known_id) + "\n")
     return 0
 
 

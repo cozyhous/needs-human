@@ -38,6 +38,10 @@ class Record:
         self._repository = repository
         self._data = self._read()
 
+    def now(self) -> "Record":
+        """The same notes, read again. Another command may have written to them since."""
+        return Record(self._tools, self._state_dir, self._repository)
+
     def id(self, what: str) -> Optional[str]:
         return self._data["ids"].get(what)
 

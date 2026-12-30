@@ -575,6 +575,19 @@ class WebhookTest(StepCase):
         self.apply("webhook")
         self.assertEqual(found["name"], twin["name"])
 
+    def test_two_with_the_name(self):
+        """The address of the other one would send the issues somewhere else, and a person sees only the names."""
+        found = self.make()
+        self.assert_person("webhook", f"of the bot Operator \\(ID {found['id']}\\) and click Copy URL")
+        twin = {**json.loads(json.dumps(found)), "id": "auto_7"}
+        self.world.connect()
+        self.world.automations.append(twin)
+        self.assert_refused("webhook", says=f"already: auto_7. .*The one of this instance is {found['id']}.*Rename or delete the other one in Orca")
+        self.confirm("webhook", says="already: auto_7")
+        twin["name"] = "mine"
+        self.confirm("webhook")
+        self.assertEqual(self.state("webhook"), "done")
+
     def test_change_after_the_plan(self):
         self.make()
         found = self.world.automations[0]

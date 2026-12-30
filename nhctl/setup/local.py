@@ -199,6 +199,14 @@ def _look_pointer(setup: Setup, wanted: bool) -> tuple:
     def check() -> None:
         if os.path.lexists(pointer):
             raise Changed(f"{pointer} is there now. Nothing was changed.")
+        for name in (SETTINGS, PROJECTS, AGENTS):
+            setup.git.check_place(name)
+        if setup.git.head() is not None:
+            _check_instance(setup)
+        elif any(not (path / name).is_file() for name in (SETTINGS, PROJECTS, AGENTS)):
+            raise Changed(f"The files of the instance are not in {path} any more. {pointer} was not made.")
+        if config.read_partial(path).fields["repository"] != setup.partial.fields["repository"]:
+            raise Changed(f"The settings in {path} name another repository than when the plan was made. {pointer} was not made.")
 
     return [], [Action(str(pointer), "missing", f"one line: {path}", lambda: setup.tools.write(pointer, f"{path}\n".encode(), new=True), check)]
 
@@ -316,8 +324,12 @@ def _changes(options: argparse.Namespace) -> dict:
         key, sep, text = item.partition("=")
         if not sep or not text.strip():
             raise Blocked(f"--set takes key=value: {item}")
+        if key in changes:
+            raise Blocked(f"{key} is given twice. Give it once, with the value that counts.")
         changes[key] = _typed(key, text.strip())
     for key in options.unset or ():
+        if key in changes:
+            raise Blocked(f"{key} is given twice, with --set and with --unset. Give it once.")
         changes[key] = None
     for key in changes:
         if key in MADE_BY:

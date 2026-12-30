@@ -556,6 +556,59 @@ class ChangedTest(TrialCase):
                 self.assert_stops("trial", says=says, change=change, late=True)
                 self.assertEqual(json.loads(self.notes().read_text(encoding="utf-8"))["state"], "open")
 
+    def test_another_one_is_taken_over(self):
+        """The trial is about the automations that the instance had when it began. It must not turn on one that is not used any more."""
+        self.delivered()
+        old = self.world.automation(HOURLY)
+        new = {**json.loads(json.dumps(old)), "id": "auto_7", "name": "mine"}
+        self.world.automations.append(new)
+        for what, known in ((HOURLY, "auto_7"), (WEBHOOK, "auto_7"), ("bot", old["bot"]["botId"])):
+            code, _out, err = self.nhctl("setup", "adopt", what, "--id", known, "--yes")
+            self.assertEqual(code, 1)
+            self.assertRegex(err, "is not over, and it uses the .* that is noted now. Nothing was noted. End it first: nhctl setup plan trial --cancel")
+        self.assert_at("others", "to do")
+        # However it got there.
+        record = self.notes().with_name("record.json")
+        data = json.loads(record.read_text(encoding="utf-8"))
+        data["ids"][HOURLY] = "auto_7"
+
+        def change():
+            record.write_text(json.dumps(data), encoding="utf-8")
+
+        self.assert_stops("trial", says="this instance has another hourly than when the trial began.*It was not turned on", change=change, late=True)
+        self.assert_at("webhook", "blocked", "End this trial and begin another one")
+        self.assertFalse(old["enabled"] or new["enabled"] or self.world.automation(AGENT_WAIT)["enabled"])
+        self.confirm(self.world.runs[0]["id"], says="this instance has another hourly")
+        self.assertEqual(self.go("--cancel")[0], 0)
+        self.assertEqual((self.on()[WEBHOOK], old["enabled"], new["enabled"]), (False, False, False))
+
+    def test_trial_that_somebody_cancels_meanwhile(self):
+        self.delivered()
+
+        def change():
+            self.notes().write_text(self.notes().read_text(encoding="utf-8").replace('"state": "open"', '"state": "cancelled"'), encoding="utf-8")
+
+        self.assert_stops("trial", says="Another command has gone on with the trial or has ended it. It was not turned on", change=change, late=True)
+        self.assertEqual((self.on()[HOURLY], json.loads(self.notes().read_text(encoding="utf-8"))["state"]), (False, "cancelled"))
+
+    def test_other_one_that_is_on_before_the_webhook(self):
+        """After a stop right before the first one. The webhook has to be alone, so nothing is turned on."""
+        def stopped():
+            self.world.meanwhile.append(("--enabled", lambda: setattr(self.world, "stop", (self.world.writes + 1, "before"))))
+            with self.assertRaises(Killed):
+                self.go()
+            self.world.stop = None
+
+        stopped()
+        self.assert_at("webhook", "to do", "is not on yet")
+        hourly = self.world.automation(HOURLY)
+        self.assert_stops("trial", says="is not as the trial left it.*It was not turned on", change=lambda: hourly.update(enabled=True), late=True)
+        self.assert_at("webhook", "blocked", "needs-human hourly sync. is not as the trial left it")
+        self.assertFalse(self.world.automation(WEBHOOK)["enabled"])
+        hourly["enabled"] = False
+        self.go()
+        self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: False, AGENT_WAIT: False})
+
     def test_webhook_that_was_changed(self):
         self.asked()
         self.world.automation(WEBHOOK)["prompt"] = "do something else"
@@ -611,6 +664,21 @@ class PassedTest(TrialCase):
             self.world.scheduled_run(name)
         self.done("trial")
         self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: True, AGENT_WAIT: True})
+
+    def test_new_one_beside_one_of_another_bot(self):
+        """Nobody is told to turn off what runs as another bot: the next trial could not turn it on again."""
+        self.pass_rest()
+        gone, hourly = self.world.automation(AGENT_WAIT), self.world.automation(HOURLY)
+        self.world.automations.remove(gone)
+        self.assertEqual(self.nhctl("setup", "apply", "automations", "--not-made", gone["id"], "--yes")[0], 0)
+        self.done("automations", "--with", "agent-wait")
+        ours, hourly["bot"]["botId"] = hourly["bot"]["botId"], "bot_other"
+        report = self.report("trial")
+        self.assertEqual(report["state"], "for a person")
+        self.assertRegex(" ".join(report["person"]), "the steps before it are not done: automations. First: nhctl setup status automations")
+        self.assertNotIn("--disabled", str(report))
+        hourly["bot"]["botId"] = ours
+        self.assertIn("--disabled", str(self.report("trial")))
 
     def test_another_one(self):
         self.pass_rest()

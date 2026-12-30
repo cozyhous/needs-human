@@ -32,7 +32,7 @@ from . import app, health
 from .base import BLOCKED, DONE, PERSON, TODO, WAITING, Action, Blocked, Changed, Report, cleaned
 from .context import Setup
 from .making import LOOKS, PAUSE, forget, in_making
-from .orca import AGENT_WAIT, HOURLY, WEBHOOK, Orca, found_fields, the_bot
+from .orca import AGENT_WAIT, BOT, HOURLY, WEBHOOK, Orca, check_only_one, found_fields, the_bot
 
 WHAT = "trial"
 DELIVERY = "delivery"
@@ -106,7 +106,7 @@ def look(setup: Setup, options: Optional[argparse.Namespace], left: Callable[[],
         setup.check_installed()
         return _look_open(setup, notes, bool(options is not None and options.no_ping))
     if notes.state == PASSED and not new:
-        return _look_passed(setup, notes)
+        return _look_passed(setup, notes, left)
     facts = [f"the last one was cancelled at {notes.data['ended_at']}"] if notes.state == CANCELLED else []
     waiting = left()
     if waiting:
@@ -115,6 +115,13 @@ def look(setup: Setup, options: Optional[argparse.Namespace], left: Callable[[],
         return Report(TODO, [*facts, "a decision goes the whole way once: agent, owner, operator bot, agent"])
     setup.check_installed()
     return _look_new(setup, notes, options, facts)
+
+
+def check_not_open(setup: Setup, what: str) -> None:
+    """Blocked while a trial is open: it goes on with the bot and the automations that it began with, and with no other ones."""
+    notes = Notes(setup)
+    if notes.state == OPEN:
+        raise Blocked(f"The trial that started at {notes.data['started_at']} is not over, and it uses the {what} that is noted now. Nothing was noted. End it first: nhctl setup plan {WHAT} --cancel, and then the apply command that it shows.")
 
 
 def confirm(setup: Setup, run: Optional[str]) -> str:
@@ -166,7 +173,7 @@ def _look_new(setup: Setup, notes: Notes, options: argparse.Namespace, facts: li
     return Report(TODO, [*facts, f"{agent.id} files the decision. Its session: \"{session['title']}\"", "the others stay off for now: " + ", ".join(f"\"{item['name']}\"" for what, item in ours.items() if what != WEBHOOK)], [], [action])
 
 
-def _look_passed(setup: Setup, notes: Notes) -> Report:
+def _look_passed(setup: Setup, notes: Notes, left: Callable[[], list]) -> Report:
     """What the owner turns on or off after a trial is their business. An automation with another ID was in no trial."""
     now = {item["id"]: item for item in Orca(setup.tools).automations()}
     states = [f"\"{entry['name']}\" is {_on(now.get(entry['id']))}" for entry in notes.data["automations"].values()]
@@ -175,6 +182,10 @@ def _look_passed(setup: Setup, notes: Notes) -> Report:
     if not untried:
         return Report(DONE, [*facts, f"to do it once more: {again}"])
     facts += [f"not tried yet: \"{(now.get(known) or {}).get('name', what)}\" ({known}), made or taken over since then, is {_on(now.get(known))}" for what, known in untried]
+    waiting = left()
+    if waiting:
+        # What is not in order there may be another bot or an automation of somebody else. So nothing is said about turning anything off yet.
+        return Report(PERSON, facts, [f"The new one has to be tried, and the steps before it are not done: {', '.join(waiting)}. First: nhctl setup status {waiting[0]}"])
     on = [f"\"{item['name']}\" ({item['id']})" for what, item in _ours(setup, Orca(setup.tools)).items() if what != WEBHOOK and item.get("enabled")]
     before = f"First turn off these in Orca, because the trial begins with the webhook alone: {', '.join(on)} (orca automations edit <ID> --disabled). The trial turns them on again at its end. Then: " if on else ""
     return Report(PERSON, facts, [f"Try the whole way once more, with the new one: the trial turns it on. {before}{again}"])
@@ -258,18 +269,23 @@ class _Seen:
 def _webhook_on(setup: Setup, notes: Notes, seen: _Seen, no_ping: bool) -> _Stage:
     """1: the automation is on and nothing else of ours, and GitHub reaches it."""
     entry, now = notes.data["automations"][WEBHOOK], _ours_now(notes, Orca(setup.tools))
-    if now[WEBHOOK] is not None and not now[WEBHOOK].get("enabled") and not notes.seen_on(WEBHOOK):
-        return _Stage(1, f"1 webhook: \"{entry['name']}\" is not on yet", TODO, actions=[_on_action(setup, notes, WEBHOOK)])
+    began_with, noted = {BOT: notes.data["bot"], **{what: item["id"] for what, item in notes.data["automations"].items()}}, setup.record.now()
+    replaced = [what for what, known in began_with.items() if noted.id(what) != known]
+    if replaced:
+        return _Stage(1, f"1 webhook: this instance has another {', '.join(replaced)} than when the trial began, so the trial would try and turn on what is not used any more. End this trial and begin another one.", BLOCKED)
     edited = [notes.data["automations"][what]["name"] for what, item in now.items() if item is not None and _hash(item) != notes.data["automations"][what]["as"]]
     if edited:
         return _Stage(1, f"1 webhook: \"{', '.join(edited)}\" has other settings than when the trial began, so what was agreed to is not what would run. Put them back (nhctl setup plan automations, or webhook, shows the difference), "
                          f"or end this trial and begin another one.", BLOCKED)
+    due = now[WEBHOOK] is not None and not now[WEBHOOK].get("enabled") and not notes.seen_on(WEBHOOK)
     # What the trial has turned on, stage 8 looks at.
     others = [what for what in now if what != WEBHOOK and not notes.turned_on(what)]
-    changed = [notes.data["automations"][what]["name"] for what, wanted in ((WEBHOOK, True), *((what, notes.data["automations"][what]["before"]) for what in others))
+    changed = [notes.data["automations"][what]["name"] for what, wanted in ((WEBHOOK, not due), *((what, notes.data["automations"][what]["before"]) for what in others))
                if now[what] is None or bool(now[what].get("enabled")) != wanted]
     if changed:
         return _Stage(1, f"1 webhook: \"{', '.join(changed)}\" is not as the trial left it. Somebody has turned it on or off, or deleted it.", BLOCKED)
+    if due:
+        return _Stage(1, f"1 webhook: \"{entry['name']}\" is not on yet", TODO, actions=[_on_action(setup, notes, WEBHOOK)])
     if "calls" not in notes.data:
         return _Stage(1, "1 webhook: it is on", TODO, actions=[Action(str(notes.path), "the calls that GitHub has made so far are not noted", "they are noted, so that a later one can be told from them",
                                                                     lambda: _note_on(setup, notes, WEBHOOK), lambda: None)])
@@ -287,9 +303,10 @@ def _webhook_on(setup: Setup, notes: Notes, seen: _Seen, no_ping: bool) -> _Stag
     facts = "1 webhook: it is on. No ping was sent again yet"
     if pings:
         facts = f"1 webhook: it is on, but the ping that was sent again got the answer {pings[0]['status_code']}"
+        check_only_one(setup, WEBHOOK)
     page = f"{app.page(setup)}/advanced"
     return _Stage(1, facts, PERSON, person=[
-        *([f"Compare the address on {app.page(setup)}, General, Webhook URL, with Copy URL of the automation \"{entry['name']}\" in Orca. Only you look at it: it is a secret. Paste it again when it differs, and save"] if pings else []),
+        *([f"Compare the address on {app.page(setup)}, General, Webhook URL, with Copy URL of the automation \"{entry['name']}\" (ID {entry['id']}) in Orca. Only you look at it: it is a secret. Paste it again when it differs, and save"] if pings else []),
         f"Open {page}, Recent Deliveries. Open the one with ping and click Redeliver. Then: nhctl setup plan {WHAT}",
         f"When no ping is listed any more (GitHub keeps them for three days): nhctl setup plan {WHAT} --no-ping"])
 
@@ -466,9 +483,8 @@ def _on_action(setup: Setup, notes: Notes, what: str) -> Action:
     entry = notes.data["automations"][what]
 
     def check() -> None:
-        if what != WEBHOOK:
-            # The owner has agreed to this one because the whole way worked: with these automations, this answer and this session.
-            _check_stage(setup, notes, 8, "It was not turned on.")
+        # The owner has agreed to the others because the whole way worked: with these automations, this answer and this session.
+        _check_stage(setup, notes, 1 if what == WEBHOOK else 8, "It was not turned on.")
         now = _ours_now(notes, Orca(setup.tools))[what]
         if now is None or _hash(now) != entry["as"] or (now.get("enabled") and not notes.turned_on(what)):
             raise Changed(f"The automation {entry['id']} is not as it was when the trial began. Nothing was changed.")
@@ -478,6 +494,8 @@ def _on_action(setup: Setup, notes: Notes, what: str) -> Action:
 
 def _check_stage(setup: Setup, notes: Notes, number: int, stays: str) -> None:
     """Looks at everything of the trial once more, right before a change. This stage has to be the one that is to be done."""
+    if Notes(setup).data != notes.data:
+        raise Changed(f"Another command has gone on with the trial or has ended it. {stays}")
     stage = _stages(setup, notes, _Seen(setup, notes), False)[-1]
     if (stage.number, stage.state) != (number, TODO):
         raise Changed(f"The trial is not as it was when the plan was made: {stage.fact.rstrip('.')}. {stays}")

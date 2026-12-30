@@ -151,6 +151,31 @@ class MakeTest(AppCase):
                 self.world.browser = lambda url: self.fail("the browser was opened")
                 self.refuses("app", says=says)
 
+    def test_other_branch(self):
+        """At the same commit, so no text differs. The ID of the App could not be committed there."""
+        file, text = self.world.folder / "config" / "instance.yaml", (self.world.folder / "config" / "instance.yaml").read_bytes()
+        self.git("switch", "--quiet", "-c", "mine")
+        made = self.app_there("another")
+        self.world.browser = lambda url: self.fail("the browser was opened")
+        for args in (("app",), ("app", "--manual"), ("import-key", self.file, "--app-id", made["id"])):
+            self.refuses(*args, says="is on the branch mine now. Setup works on main only")
+        self.git("switch", "--quiet", "main")
+
+        def browser(url):
+            self.git("switch", "--quiet", "mine")
+            self.world.make_app(url)
+
+        self.world.browser = browser
+        err = self.refuses("app", says="is on the branch mine now.*The key was not kept")
+        self.assertIn("nhctl setup import-key <that file> --app-id <App ID>", err)
+        self.assertEqual((file.read_bytes(), self.world.keychain, len(self.world.apps)), (text, {}, 2))
+        # Back on main, the App that was made gets another key and is used.
+        self.git("switch", "--quiet", "main")
+        found = next(item for item in self.world.apps.values() if item is not made)
+        self.file.write_bytes(self.world.app_key(found))
+        self.assertEqual(self.nhctl("setup", "import-key", self.file, "--app-id", found["id"])[0], 0)
+        self.finish()
+
     def test_commit_that_comes_while_the_browser_waits(self):
         def browser(url):
             self.git("commit", "--quiet", "--allow-empty", "-m", "mine")

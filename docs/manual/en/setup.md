@@ -177,7 +177,7 @@ gh repo clone cozyhous/needs-human <tool-dir> -- --branch release &&
 
 - Wherever this page says `nhctl`, use `<tool-dir>/bin/nhctl --instance <instance-dir>`, with `NHCTL_PYTHON` set to the Python of the first installation (`.venv/bin/python3` in its tool folder).
 - In the settings, choose a `paths.state_dir` and a `github_app.keychain.service` that nobody else uses, and leave out `paths.hourly_dir` and `paths.watch_dir`.
-- Fill in the copied files as above, and go on with the labels. Leave out steps 6 to 10: they are only for the first installation, because the agents and the operator bot call `nhctl` without `--instance`. For a second
+- Fill in the copied files as above, and go on with the labels. In step 5, leave out `install.sh` and begin with the check there. Leave out steps 6 to 10: they are only for the first installation, because the agents and the operator bot call `nhctl` without `--instance`. For a second
   installation with an operator bot, use another macOS user.
 
 ### Labels
@@ -347,17 +347,21 @@ git -C <instance-dir> fetch origin && git -C <instance-dir> log --oneline --left
 git -C <instance-dir> diff HEAD -- config/instance.yaml registry/projects.yaml registry/agents.yaml
 ```
 
-- The first line has to begin with `## main`. The address has to be the one of `<repo>`, and only that one.
+- The first line has to be `## main`, alone or with `...origin/main` after it. A longer name is another branch. The address has to be the one of `<repo>`, and only that one.
 - `log` has to print nothing. A line with `>` is a commit that GitHub does not have, and a line with `<` is one that is missing here. Find out first whose they are.
 - The difference may only have what you have filled in. When there is none, leave out the next two blocks.
 - When `status` names other files, they stay as they are: the next block takes only these three.
+- When one of these three has a letter in the first column of `status` (`M ` or `MM`), something of it is staged, and the difference above does not show it. The commit would drop it. Look at it with
+  `git -C <instance-dir> diff --cached`. When it is yours, take it out of the index with `git -C <instance-dir> restore --staged <file>`. The file itself stays as it is. When it is not yours, ask first.
 
 ```bash
-git -C <instance-dir> commit --only -m "Fill in the settings" -- config/instance.yaml registry/projects.yaml registry/agents.yaml &&
+test "$(git -C <instance-dir> branch --show-current)" = main &&
+  git -C <instance-dir> diff --cached --quiet -- config/instance.yaml registry/projects.yaml registry/agents.yaml &&
+  git -C <instance-dir> commit --only -m "Fill in the settings" -- config/instance.yaml registry/projects.yaml registry/agents.yaml &&
   git -C <instance-dir> show --stat HEAD
 ```
 
-This shows the new commit. When only these files are in it, push it. When the push fails, correct the reason and run only this line again.
+The block commits only on `main`, and only when nothing of these files is staged. When it prints nothing, one of the two is not so, and there is no new commit. Otherwise it shows the new commit. When only these files are in it, push it. When the push fails, correct the reason and run only this line again.
 
 ```bash
 git -C <instance-dir> push origin <SHA of the new commit>:refs/heads/main
@@ -399,7 +403,8 @@ Check:
 
 ## 5. Installing nhctl
 
-You ran `install.sh` in step 2. You can run it again at any time: what is right already stays as it is.
+You ran `install.sh` in step 2. You can run it again at any time: what is right already stays as it is. For [a second installation](#a-second-installation), do not run it: the link belongs to the first one. Go on with the
+check below.
 
 ```bash
 <tool-dir>/install.sh
@@ -451,8 +456,18 @@ nhctl projects
 - `config check` tells whether the settings, the Registry and the forms agree. It also reports unknown settings, a `config.yml` that allows blank
   issues, a Decision or Approval form that does not assign the owner, and a state folder that belongs to another repository.
 
-- Now commit `config/instance.yaml` together with the forms and push both to `main`. `nhctl self-update` refuses an instance folder that has
-  changes in tracked files, and then the operator bot is woken every hour.
+Now commit `config/instance.yaml` together with the forms. `nhctl self-update` refuses an instance folder that has
+changes in tracked files, and then the operator bot is woken every hour. Look at the changes first, as in step 4 (`status`, `log`, `diff`). This block has the same conditions as the one there:
+
+```bash
+test "$(git -C <instance-dir> branch --show-current)" = main &&
+  git -C <instance-dir> diff --cached --quiet -- config/instance.yaml .github/ISSUE_TEMPLATE &&
+  git -C <instance-dir> add -N -- .github/ISSUE_TEMPLATE &&
+  git -C <instance-dir> commit --only -m "Make the issue forms" -- config/instance.yaml .github/ISSUE_TEMPLATE &&
+  git -C <instance-dir> show --stat HEAD
+```
+
+When only these files are in the new commit, push it as in step 4: `git -C <instance-dir> push origin <SHA of the new commit>:refs/heads/main`.
 
 Check: `config check` ends with 0, `nhctl projects` lists `<key>` and `needs-human` (and no `example`), and `git -C <instance-dir> status --short` prints nothing. GitHub
 shows only forms on the default branch. After the push, the New issue page shows five forms. To you and to others with write access it may still offer a blank
@@ -1005,7 +1020,7 @@ the commands of step 5 read that checkout. Write the forms there too: use its pa
    uses that session for both, so you do not need an extra one.
 3. Create the label `project:<key>` (command in step 2). On the web page of the board, add an option to the field Project. Its name is the `board_option` of the project,
    which is `<key>` without `project:`.
-4. Make the issue forms again (step 5, "Making the issue forms"). `nhctl config check` compares their choices with the Registry.
+4. Make the issue forms again (step 5, "Making the issue forms", without the commit at its end: that comes with item 5). `nhctl config check` compares their choices with the Registry.
 5. Open a pull request with these changes in the issue repository and merge it. Then the operator bot runs `nhctl self-update`. If you worked on a branch
    in the instance folder, switch it back to `main` first: self-update refuses a folder on another branch.
 6. Add the project to the scope of the needs-human section in the global instructions.

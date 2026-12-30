@@ -88,7 +88,7 @@ commands exactly as printed.
 | `watches` | if there is a list, go through it with the owner, entry by entry. What is on it is never reported again |
 | `skills`, `rules` | first set `paths.rules_files`. Afterwards check that the agents really read this file: Claude Code reads `~/.claude/CLAUDE.md`, Codex reads `~/.codex/AGENTS.md`, and each of them may take in another file. Running sessions do not have the new section |
 | `bot` | the owner makes the bot in the Orca app |
-| `webhook`, `automations` | run them in an ordinary terminal or session. In a chat of a bot, Orca would tie the automation to that chat. For `webhook` the owner copies the address from Orca to the page of the App: say twice that it is a secret. Then `confirm webhook` |
+| `webhook`, `automations` | run them in an ordinary terminal or session. In a chat of a bot, Orca would tie the automation to that chat. For `webhook` the owner copies the address from Orca to the page of the App: give them the name, the bot and the ID of the automation as `status` prints them, and say twice that the address is a secret. Then `confirm webhook` |
 | `trial` | see below |
 
 ## The final check
