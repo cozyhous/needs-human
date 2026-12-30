@@ -45,8 +45,7 @@ def look(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
         else:
             what = f"{len(issues)} issues would count as handled and would not be reported any more"
         facts.append(f"{name}: {'no baseline yet' if state == 'none' else f'{path} is damaged'}. {what[0].upper()}{what[1:]}")
-        if issues:
-            facts.append(f"{name}: the list covers the newest {found['limit']} {'work requests' if name == 'request' else 'issues'} at most, as the watch itself. Look for older ones that still wait in the browser")
+        facts.append(f"{name}: only the newest {found['limit']} {'work requests' if name == 'request' else 'issues'} are read, here and by the watch itself. When the repository has more, look in the browser for older ones that still wait")
         lines = [_line(entry) for entry in issues]
         if (issues or state == "damaged") and not restart:
             facts += [f"   {line}" for line in lines] if options is not None else []

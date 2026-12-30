@@ -327,6 +327,32 @@ class RefusalTest(SetupCase):
         self.assertEqual((code, [what for what in self.world.journal if what.startswith("gh")]), (1, ["gh POST repos/alice/inbox/labels"]), err)
         self.assertIn("logged in as bob, but the owner in the settings is alice", err)
 
+    def test_login_that_changes_before_the_repository_is_made(self):
+        """GitHub makes it in the account of the login, whatever the plan says."""
+        self.world.accounts["bob"] = {**self.world.accounts["alice"], "login": "bob", "id": 1003}
+        self.done("settings", "--folder", self.world.folder, *self.ANSWERS)
+        self.assert_stops("repository", says="logged in as bob, but the owner in the settings is alice", change=lambda: setattr(self.world, "login", "bob"), late=True)
+        self.assertEqual(self.world.repositories, {})
+        self.world.login = "alice"
+        self.assert_stops("repository", says="The account alice is another one than when the plan was made. Nothing was made", change=lambda: self.world.accounts["alice"].update(id=1009), late=True)
+        self.assertEqual(self.world.repositories, {})
+
+    def test_login_that_changes_with_the_request(self):
+        """The last moment that no look can cover: what GitHub has made then is not used."""
+        self.world.accounts["bob"] = {**self.world.accounts["alice"], "login": "bob", "id": 1003}
+        self.done("settings", "--folder", self.world.folder, *self.ANSWERS)
+        self.world.meanwhile.append(("POST user/repos", lambda: setattr(self.world, "login", "bob")))
+        code, out = self.apply("repository")
+        self.assertEqual(code, 1)
+        self.assertRegex(out, r"GitHub has made the repository bob/inbox \(ID \d+\), not alice/inbox.*nothing was written into it")
+        self.assertEqual((self.world.main("bob/inbox"), self.settings().get("repository_id")), (None, None))
+        self.world.login = "alice"
+        mark = re.search(r"nhctl setup apply repository --not-made (\S+) --yes", out).group(1)
+        self.assertIn(f"--not-made {mark} --yes", self.plan("repository")[1])
+        self.assertEqual(self.nhctl("setup", "apply", "repository", "--not-made", mark, "--yes")[0], 0)
+        self.done("repository")
+        self.assertEqual(self.settings()["repository_id"], self.world.repository()["id"])
+
     def test_label_that_somebody_makes_again(self):
         """With the same values, but it is another label."""
         self.install_until("project")
@@ -660,6 +686,63 @@ class FileTest(SetupCase):
         self.git("switch", "--quiet", "main")
         self.done("settings")
 
+    def test_other_options_after_a_stop(self):
+        """What the plan shows is what gets to GitHub, so another wish does not go on with the change that was begun."""
+        for what in ("git commit", "git push"):
+            with self.subTest(what=what):
+                self.setUp()
+                self.interrupt(what, BEFORE)
+                known, out = self.plan("settings", "--set", "timezone=UTC")
+                self.assertIsNone(known)
+                self.assertRegex(out, r"asks for something else \(--set timezone=UTC\) than that one did \(--set timezone=Asia/Seoul\). Finish it first: nhctl setup plan settings. Or.* --drop-change --yes")
+                self.assertNotIn("+timezone: UTC", out)
+                for options in ((), self.CHANGE):
+                    known, out = self.plan("settings", *options)
+                    self.assertRegex(out, r"(?s)config/instance.yaml:\n.*-timezone: Europe/Berlin\n.*\+timezone: Asia/Seoul\n", "the whole change, also what is written already")
+                code, _out, err = self.nhctl("setup", "apply", "settings", "--set", "timezone=UTC", "--yes", "--plan", known)
+                self.assertEqual((code, self.world.main()), (1, self.start), err)
+                self.done("settings", *self.CHANGE)
+                self.assertIn("timezone: Asia/Seoul", self.world.on_github(SETTINGS))
+                self.done("settings", "--set", "timezone=UTC")
+
+    def test_header_of_a_change_that_goes_on(self):
+        """The first lines of the plan name the item and the folders of the change that is carried out."""
+        self.CHANGE = ("--set", "github_app.keychain.service=other-key")
+        self.interrupt("git commit", BEFORE)
+        self.assertIn("other-key", self.plan("settings")[1].partition("\nsettings\t")[0])
+
+    def test_branch_that_changes_after_a_stop(self):
+        """The files that are not written yet are written on main only, and on the commit of the plan."""
+        for change, says in ((lambda: self.git("switch", "--quiet", "-c", "mine"), "is on the branch mine now"), (lambda: self.git("commit", "--quiet", "--allow-empty", "-m", "mine"), "is at another commit than when the plan was made")):
+            with self.subTest(says=says):
+                self.setUp()
+                known, _out = self.plan("settings", *self.CHANGE)
+                # The change is noted first, then the file is written.
+                self.world.stop = (self.world.writes + 2, BEFORE)
+                with self.assertRaises(Killed):
+                    self.nhctl("setup", "apply", "settings", *self.CHANGE, "--yes", "--plan", known)
+                self.world.stop = None
+                self.assertIn("not written yet", self.plan("settings")[1])
+                text = self.file.read_text(encoding="utf-8")
+                self.assert_stops("settings", says=says, change=change, late=True)
+                self.assertEqual((self.file.read_text(encoding="utf-8"), self.git("status", "--porcelain"), self.world.main()), (text, "", self.start))
+
+    def test_folder_that_leads_elsewhere_after_the_plan(self):
+        """A folder on the way, or the instance folder itself, is another one now."""
+        other = self.world.home / "other"
+
+        def move(place):
+            place.rename(self.world.home / "before")
+            place.symlink_to(other)
+
+        for place, says in ((self.world.folder / "config", "is a link or no folder"), (self.world.folder, "leads to another place now")):
+            with self.subTest(place=place):
+                self.setUp()
+                subprocess.run(["cp", "-R", str(place), str(other)], check=True)
+                text = {path: path.read_bytes() for path in other.rglob("*") if path.is_file() and ".git" not in path.parts}
+                self.assert_stops("settings", *self.CHANGE, says=says, change=lambda place=place: move(place), late=True)
+                self.assertEqual({path: path.read_bytes() for path in text}, text)
+
     def test_other_branch_right_before_the_first_write(self):
         self.assert_stops("settings", *self.CHANGE, says="is on the branch mine now. Setup works on main only", change=lambda: self.git("switch", "--quiet", "-c", "mine"), late=True)
         self.assertEqual(self.git("status", "--porcelain"), "")
@@ -782,7 +865,7 @@ class Interruption:
                     # The stop was before the request. Only a person can see that, and says so.
                     mark = re.search(r"\(mark (\S+)\)", out).group(1)
                     self.assertNotIn(mark, repr([self.world.repositories, self.world.boards, self.world.automations, self.world.issues]))
-                    self.assertEqual(self.nhctl("setup", "apply", step, "--not-made", "--yes")[0], 0)
+                    self.assertEqual(self.nhctl("setup", "apply", step, "--not-made", mark, "--yes")[0], 0)
                     continue
                 if known is None:
                     self.assertNotRegex(out, r"(?m)^\w+\t(blocked|unknown)\t", out)
@@ -894,17 +977,17 @@ class LostRequestTest(SetupCase):
                 self.world.sleeps = 0
                 known, out = self.plan(step)
                 self.assertIsNone(known)
-                self.assertIn(f"apply {step} --not-made --yes", out)
+                mark = re.search(rf"nhctl setup apply {step} --not-made (\S+) --yes", out).group(1)
                 self.assertGreaterEqual(self.world.sleeps, 5)
                 self.assertIn("cannot find it", self.report(step)["facts"][0])
-                self.assertEqual(self.nhctl("setup", "apply", step, "--not-made", "--yes")[0], 0)
+                self.assertEqual(self.nhctl("setup", "apply", step, "--not-made", mark, "--yes")[0], 0)
                 self.done(step)
                 self.assertEqual((len(self.world.repositories), len(self.world.boards)), (1, step == "board"))
 
 
 class CommandTest(SetupCase):
     def test_apply_needs_the_plan_and_a_yes(self):
-        for args in (["settings"], ["settings", "--yes"], ["settings", "--plan", "x"], ["settings", "--yes", "--plan", "x", "--not-made"], ["nothing", "--yes", "--plan", "x"]):
+        for args in (["settings"], ["settings", "--yes"], ["settings", "--plan", "x"], ["settings", "--yes", "--plan", "x", "--not-made", "x"], ["settings", "--yes", "--not-made"], ["nothing", "--yes", "--plan", "x"]):
             with self.subTest(args=args), self.assertRaises(SystemExit), open(os.devnull, "w", encoding="utf-8") as out:
                 import contextlib
 

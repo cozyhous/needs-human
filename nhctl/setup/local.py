@@ -13,7 +13,7 @@ from .. import checkup, config
 from ..errors import NhctlError
 from ..registry import Registry, read_document
 from . import board, github, labels
-from .base import DONE, TODO, Action, Blocked, Changed, Report, check_inside, fingerprint
+from .base import DONE, TODO, Action, Blocked, Changed, Report, fingerprint
 from .context import MADE_BY, Setup
 from .files import SETTINGS, change_settings, check_addresses, difference, publish
 from .yamltext import add_entry, set_values
@@ -125,9 +125,12 @@ def look_settings(setup: Setup, options: Optional[argparse.Namespace]) -> Report
 
 
 def planned_settings(setup: Setup, options: argparse.Namespace) -> Optional[config.Partial]:
-    """The settings as they are after this plan. None when they cannot be read: then the step says why."""
+    """The settings as they are after this plan. None when they cannot be read: then the step says why. A plan that goes on with an unfinished
+    change makes what that one says, whatever the options are."""
     try:
-        return config.read_partial(setup.path, _new_settings(setup, _changes(options))[1])
+        waiting = setup.unfinished()
+        text = setup.record.publish["files"][SETTINGS] if waiting is not None and waiting[0] == "settings" else _new_settings(setup, _changes(options))[1]
+        return config.read_partial(setup.path, text)
     except (NhctlError, OSError, ValueError):
         return None
 
@@ -250,7 +253,7 @@ def _make_files(setup: Setup, changes: Mapping[str, Any]) -> list:
         raise Blocked(f"{path} has files that are not of an instance ({', '.join(foreign[:5])}). Choose an empty folder.")
     _check_place(setup, path)
     for name in MADE_FILES:
-        check_inside(path, name)
+        setup.git.check_place(name)
     settings = path / SETTINGS
     old, new, example = _new_settings(setup, changes)
     _check_changes(setup, changes, old, new)
@@ -280,7 +283,7 @@ def _make_files(setup: Setup, changes: Mapping[str, Any]) -> list:
 def _file_action(setup: Setup, target: Path, old: Optional[str], new: str, after: str, example: Optional[str] = None) -> Action:
     """example: a new file is shown as its difference from this text."""
     def check() -> None:
-        check_inside(setup.path, str(target.relative_to(setup.path)))
+        setup.git.check_place(str(target.relative_to(setup.path)))
         now = target.read_text(encoding="utf-8") if target.is_file() else None
         if now != old or (now is None and os.path.lexists(target)):
             raise Changed(f"{target} is not as it was when the plan was made. Nothing was changed.")

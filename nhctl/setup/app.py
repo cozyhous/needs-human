@@ -207,13 +207,18 @@ def _before(setup: Setup) -> Start:
     waiting = setup.unfinished()
     if waiting is not None:
         raise Blocked(f"The change of {', '.join(waiting[1])} by the step {waiting[0]} is not on GitHub yet. First: nhctl setup plan {waiting[0]}")
+    setup.git.check_place(SETTINGS)
     # Stops when somebody else has changed the settings: the ID of the App could not be committed then.
     change_settings(setup, WHAT, "", {})
     return Start(_account(setup), (setup.path / SETTINGS).read_text(encoding="utf-8"), str(setup.git.head()))
 
 
 def _check_unchanged(setup: Setup, start: Start) -> None:
-    """Somebody may have chosen another App or another item of the Keychain while this command waited."""
+    """Somebody may have chosen another App or another item of the Keychain while this command waited, or put the settings somewhere else."""
+    try:
+        setup.git.check_place(SETTINGS)
+    except NhctlError as exc:
+        raise Changed(f"{exc} The key was not kept.") from None
     if (setup.path / SETTINGS).read_text(encoding="utf-8") != start.settings or setup.git.head() != start.commit:
         raise Changed(f"Somebody has changed {setup.path / SETTINGS} while this command ran. It stays as it is now, and the key was not kept. Look at it with git first.")
 

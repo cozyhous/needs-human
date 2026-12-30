@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 969b99faa6a789fdc1915d0da1bf583ad2fb5ed4e92775fb4f8ae56d39699940 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 ed93f95159a9cf0c30a6b140688a686859323bdc5f43e74bd36aa0dc0f8375d7 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -249,8 +249,10 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 | 나오는 말 | 할 일 |
 | --- | --- |
 | setup이 만들지 않은 것이 이미 있다 | 무엇인지 봅니다. 손으로 설치할 때 만든 것처럼 맞는 것이면, 나온 ID로 `nhctl setup adopt <대상> --id <ID> --yes`를 실행합니다. 아니면 설정에서 다른 이름을 고릅니다 |
-| setup이 만들기 시작한 것을 찾을 수 없다 | 요청이 아직 처리되는 중일 수 있습니다. 몇 분 뒤에 알려 준 곳을 봅니다. 확실히 없을 때만 `--not-made --yes`를 붙여 그 단계를 `apply`합니다 |
-| 그 ID의 자동화가 Orca에 더는 없다 | 일부러 지웠으면 `--not-made --yes`를 붙여 그 단계를 `apply`합니다. 적어 둔 ID만 지웁니다. 그다음 다시 plan하면 새로 만듭니다. 다른 자동화를 쓰려면 `adopt`로 넘겨받습니다. 이때 webhook 주소가 새로 생깁니다 |
+| setup이 만들기 시작한 것을 찾을 수 없다 | 요청이 아직 처리되는 중일 수 있습니다. 몇 분 뒤에 알려 준 곳을 봅니다. 확실히 없을 때만 `status`가 알려 준 명령을 실행합니다. `--not-made <표시> --yes`로 끝나고, 그때 만들려던 것 하나만 잊습니다 |
+| 그 ID의 자동화가 Orca에 더는 없다 | 일부러 지웠으면 `status`가 알려 준 명령을 실행합니다. `--not-made <ID> --yes`로 끝나고 그 ID만 잊습니다. 이어서 새로 만드는 명령도 알려 줍니다(기다리는 세션 점검은 `nhctl setup plan automations --with agent-wait`). 다른 자동화를 쓰려면 `adopt`로 넘겨받습니다. webhook 자동화를 새로 만들면 주소도 새로 생깁니다 |
+| 아직 시험하지 않은 자동화가 있다 | 최종 점검을 통과한 뒤에 만들었거나 넘겨받은 것입니다. 꺼져 있거나, 켜져 있어도 제대로 동작하는지 확인한 적이 없습니다. `nhctl setup status trial`이 알려 주는 대로 Orca에서 다른 예약 자동화를 끄고, `nhctl setup plan trial --new`로 점검을 다시 시작합니다. 마지막에 모두 다시 켜집니다 |
+| 이 명령이 시작해 둔 변경과 다른 것을 요청한다 | 시작한 변경을 먼저 끝냅니다. 옵션 없이 그 단계를 plan하면 변경 전체가 나옵니다. 필요 없으면 `--drop-change --yes`로 잊습니다 |
 | 변경이 아직 GitHub에 없고 브랜치는 더 나아갔다 | git으로 인스턴스 폴더와 GitHub를 맞춥니다. 그다음 그 단계를 다시 plan합니다. 그 변경이 더는 필요 없으면 `--drop-change --yes`를 붙여 `apply`합니다. 기록만 지우고 파일은 그대로 둡니다 |
 | 커밋하지 않은 변경이 있는 파일이 있다 | 커밋하거나 되돌린 뒤 다시 plan합니다 |
 | Keychain 항목에 다른 키가 있다 | 누구의 키인지 알 수 없어 그대로 둡니다. 다른 이름을 고릅니다: `nhctl setup plan settings --set github_app.keychain.service=<이름>` |

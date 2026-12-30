@@ -7,15 +7,18 @@ import json
 import re
 import shlex
 from dataclasses import dataclass
-from typing import Any, Callable, Optional, TextIO
+from typing import Any, Callable, Mapping, Optional, TextIO
 
 from .. import checkup, config
 from ..errors import NhctlError
 from . import agents, app, board, files, health, labels, local, orca, repository, trial, watches
 from .base import BLOCKED, DONE, LEFT_OUT, TODO, UNKNOWN, Blocked, Report, Tools, plan_id
 from .context import Setup
+from .making import forget
 
 Look = Callable[[Setup, Optional[argparse.Namespace]], Report]
+# Options that say what goes into the files of the instance, with what they are when nobody gives them.
+_ASKS = {"set": None, "unset": None, "key": None, "name": None, "repository": None, "engine": "claude", "role": "main", "orca_repo": None, "terminal_title": None, "title": None}
 
 
 @dataclass(frozen=True)
@@ -82,7 +85,7 @@ def add_parsers(setup: argparse._SubParsersAction, run: Callable[..., None]) -> 
                 what = parser.add_mutually_exclusive_group(required=True)
                 what.add_argument("--plan", metavar="ID", help="the ID that `plan` printed")
                 what.add_argument("--drop-change", action="store_true", help="forget a change of files that did not get to GitHub; the files stay as they are")
-                what.add_argument("--not-made", action="store_true", help="a person has looked: what setup started to make, or an automation that it has made, is certainly not there")
+                what.add_argument("--not-made", metavar="ID", help="a person has looked: what `status` cannot find under this mark or ID is certainly not there")
             run(parser, function)
     adopt = setup.add_parser("adopt", help="use something that exists already: its ID is what `plan` shows")
     adopt.add_argument("what", choices=list(ADOPT))
@@ -152,7 +155,7 @@ def show_status(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optio
 
 def show_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
     setup, step = _setup(args, tools), step_named(args.step)
-    setup.waits = True
+    setup.waits, setup.asked = True, _asked(args)
     setup.github.kept = {}
     header, report = setup.header(_planned(setup, step, args)), examine(setup, step, args)
     for name, value in header.items():
@@ -172,7 +175,7 @@ def apply_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Option
     setup, step = _setup(args, tools), step_named(args.step)
     if args.drop_change or args.not_made:
         return _forget(setup, step, args, out)
-    setup.waits = True
+    setup.waits, setup.asked = True, _asked(args)
     setup.github.kept = {}
     header, report = setup.header(_planned(setup, step, args)), examine(setup, step, args)
     if not report.actions:
@@ -266,6 +269,10 @@ def _examine(setup: Setup, step: Step, options: Optional[argparse.Namespace]) ->
         except Blocked as exc:
             problem = str(exc)
         if waiting is not None and waiting[0] == step.name:
+            if options is not None and setup.asked and setup.asked != setup.record.publish.get("asked"):
+                raise Blocked(f"The change of {', '.join(waiting[1])} that this step began is not on GitHub yet, and this command asks for something else ({_words(setup.asked)}) than that one did "
+                              f"({_words(setup.record.publish.get('asked') or {})}). Finish it first: nhctl setup plan {step.name}. Or, when it is not wanted any more, forget it, and the files stay as they are: "
+                              f"nhctl setup apply {step.name} --drop-change --yes")
             return Report(TODO, [f"changed, and not on GitHub yet: {', '.join(waiting[1])}"], [], waiting[2])
         report = step.look(setup, options)
         if report.actions and waiting is not None:
@@ -275,6 +282,19 @@ def _examine(setup: Setup, step: Step, options: Optional[argparse.Namespace]) ->
         return Report(BLOCKED, [str(exc)])
     except NhctlError as exc:
         return Report(UNKNOWN, [str(exc)])
+
+
+def _asked(args: argparse.Namespace) -> dict:
+    """What this command asks the step to write, without the options that have their usual value."""
+    found = {name: getattr(args, name, None) for name in _ASKS}
+    if args.step == "project":
+        # For the settings, --folder only says where they are.
+        found["folder"] = args.folder
+    return {name: sorted(value) if isinstance(value, list) else value for name, value in found.items() if value and value != _ASKS.get(name)}
+
+
+def _words(asked: Mapping[str, Any]) -> str:
+    return ", ".join(f"--{name.replace('_', '-')} {part}" for name, value in asked.items() for part in (value if isinstance(value, list) else [value])) or "no options"
 
 
 def _add_options(parser: argparse.ArgumentParser, step: str) -> None:
@@ -333,19 +353,21 @@ def _forget(setup: Setup, step: Step, args: argparse.Namespace, out: TextIO) -> 
         files.drop_change(setup)
         out.write(f"Forgotten: the change of {', '.join(noted['files'])}. Next: nhctl setup plan {step.name}\n")
         return 0
-    started = setup.record.started_by(step.name)
-    gone = orca.gone(setup, step.name) if step.name in (orca.WEBHOOK, orca.AUTOMATIONS) else {}
-    if not started and not gone:
-        raise NhctlError(f"Setup has not started to make anything in the step {step.name}, and nothing that it has made is missing.")
-    for what in started:
-        setup.record.forget_making(what)
-    for what in gone:
-        setup.record.save_id(what, None)
-    if started:
-        out.write(f"Noted that nothing was made ({', '.join(started)}).\n")
-    if gone:
-        out.write(f"Orca does not have these automations any more, so their IDs were forgotten: {', '.join(f'{what} ({known})' for what, known in gone.items())}.\n")
-    out.write(f"Next: nhctl setup plan {step.name}\n")
+    known = args.not_made
+    if not any(forget(step.name, known) in fact for fact in examine(setup, step, None).facts):
+        # Only what the step misses right now. Everything else that it has noted stays.
+        raise NhctlError(f"The step {step.name} does not say that {known} is missing, so nothing was forgotten. What it says: nhctl setup status {step.name}")
+    record, more = setup.record, ""
+    what = next((what for what in record.started_by(step.name) if record.making(what)["mark"] == known), None)
+    if what is not None:
+        record.forget_making(what)
+        out.write(f"Noted that nothing was made ({what}, mark {known}).\n")
+    else:
+        what = next(what for what in orca.KINDS if record.id(what) == known)
+        record.save_id(what, None)
+        out.write(f"Orca does not have the automation {known} any more, so its ID was forgotten ({what}).\n")
+        more = f" The new one is turned off at first. After that, nhctl setup status {trial.WHAT} says how it is tried and turned on."
+    out.write(f"Next: {orca.plan_command(what) if what in orca.KINDS else f'nhctl setup plan {step.name}'}.{more}\n")
     return 0
 
 

@@ -108,7 +108,7 @@ class World(OrcaWorld):
         number = self.number()
         bare = self.base / f"github-{number}.git"
         subprocess.run(["git", "init", "--quiet", "--bare", "-b", "main", str(bare)], check=True)
-        found = {"id": number, "node_id": f"R_{number}", "full_name": name, "name": name.split("/")[1], "private": True, "description": None, "created_at": "2030-01-01T00:00:00Z",
+        found = {"id": number, "node_id": f"R_{number}", "full_name": name, "name": name.split("/")[1], "owner": self.accounts.get(name.split("/")[0]), "private": True, "description": None, "created_at": "2030-01-01T00:00:00Z",
                  "pushed_at": None, "size": 0, "open_issues_count": 0, "bare": bare,
                  "labels": [{"id": self.number(), "name": label, "color": "ededed", "description": ""} for label in ("bug", "enhancement", "accessibility")], **more}
         self.repositories[number] = found

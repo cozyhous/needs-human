@@ -9,7 +9,7 @@ from . import local
 from .base import Action, Blocked, Changed, Report
 from .context import Setup
 from .files import MAIN, SETTINGS, change_settings, check_addresses, publish
-from .making import find_started, in_making
+from .making import find_started, forget, in_making
 from .yamltext import set_values
 
 WHAT = "repository"
@@ -82,11 +82,18 @@ def _make_action(setup: Setup, name: str) -> Action:
     def check() -> None:
         if setup.github.repository(name) is not None:
             raise Changed(f"{name} is on GitHub now. Nothing was made.")
+        if setup.github.account(owner)["id"] != account["id"]:
+            raise Changed(f"The account {owner} is another one than when the plan was made. Nothing was made.")
+        # GitHub makes it in the account of the login, whatever the plan says. So this is the last look.
+        setup.check_login()
 
     def run() -> None:
         with in_making(setup, WHAT) as mark:
-            answer = setup.github.call("POST", place, {"name": short, "private": True, "description": mark, "has_wiki": False, "has_projects": False})
-            setup.record.save_id(WHAT, str(answer.data["id"]))
+            made = setup.github.call("POST", place, {"name": short, "private": True, "description": mark, "has_wiki": False, "has_projects": False}).data
+            if str(made["full_name"]).lower() != name.lower() or made["owner"]["id"] != account["id"]:
+                raise Blocked(f"GitHub has made the repository {made['full_name']} (ID {made['id']}), not {name}: the login of gh must have changed. Its ID was not saved, and nothing was written into it. "
+                              f"Look at it, and delete it when nobody needs it: https://github.com/{made['full_name']}/settings. Then switch the login back (gh auth switch) and forget this try: {forget(WHAT, mark)}")
+            setup.record.save_id(WHAT, str(made["id"]))
 
     return Action(f"{name}, in the account {account['login']} (ID {account['id']})", "missing", "a new private repository, with a random mark as its description until its ID is saved", run, check)
 

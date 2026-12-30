@@ -48,5 +48,10 @@ def find_started(setup: Any, what: str, find: Callable[[str], list], where: str)
             setup.github.kept = None
     raise Blocked(
         f"Setup started to make the {what} at {making['at']} and cannot find it (mark {making['mark']}). The request may still be on its way. "
-        f"Look at {where}. Only when it is certainly not there, setup may make it again: nhctl setup apply {making.get('step', what)} --not-made --yes"
+        f"Look at {where}. Only when it is certainly not there, setup may make it again: {forget(making.get('step', what), making['mark'])}"
     )
+
+
+def forget(step: str, known: str) -> str:
+    """The command that takes back one note, of something that is not there. known: its mark, or the ID that was noted."""
+    return f"nhctl setup apply {step} --not-made {known} --yes"

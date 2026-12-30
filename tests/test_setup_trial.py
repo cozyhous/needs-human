@@ -246,6 +246,18 @@ class DecisionTest(TrialCase):
         self.assert_at("answer", "for a person")
         self.assertEqual(len(self.world.issues), 1)
 
+    def test_second_issue_with_the_mark_after_the_question(self):
+        """Then nobody can say which of the two the owner has answered, and which one the bot has sent."""
+        for way in (self.asked, self.recorded, self.delivered):
+            with self.subTest(way=way.__name__):
+                self.setUp()
+                getattr(self, way.__name__)()
+                first = self.world.issues[1]
+                self.world.issues[2] = make_issue(2, first.labels, title=first.title, author=first.author, body=first.body)
+                self.refused(says="more than one issue with the mark needs-human-setup-.*: #2, #1")
+                self.world.issues.pop(2)
+                self.assertNotEqual(self.report("trial")["state"], "blocked")
+
     def test_answer_before_the_question(self):
         self.go()
         self.world.redeliver()
@@ -466,8 +478,83 @@ class ChangedTest(TrialCase):
         self.delivered()
         # The first of the two that this plan turns on.
         found = self.world.automation(AGENT_WAIT)
-        self.assert_stops("trial", says="is not as it was when the trial began. Nothing was changed", change=lambda: found.update(prompt="do something else"), late=True)
+        self.assert_stops("trial", says="has other settings than when the trial began.*It was not turned on", change=lambda: found.update(prompt="do something else"), late=True)
         self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: False, AGENT_WAIT: False})
+
+    def test_webhook_that_changes_right_before_it_is_turned_on(self):
+        found = self.world.automation(WEBHOOK)
+        self.world.meanwhile.append(("--enabled", lambda: self.fail("it was turned on")))
+        self.assert_stops("trial", says="is gone, runs as another bot, or has other settings than when the trial began. It was not turned on", change=lambda: found.update(prompt="do something else"), late=True)
+        self.assertFalse(found["enabled"])
+
+    def test_way_that_changes_right_before_the_others_are_turned_on(self):
+        """The owner has agreed to turn them on because the whole way worked: with this webhook, this answer and this session."""
+        def other_session():
+            self.world.terminals.clear()
+            self.world.add_terminal(self.project_folder)
+
+        for change, says in (
+            (other_session, "7 delivery: the agent has another session since it was confirmed.*It was not turned on"),
+            (lambda: self.world.automation(WEBHOOK).update(enabled=False), "1 webhook: .* is not as the trial left it.*It was not turned on"),
+            (lambda: self.world.owner_edits(self.answer, "No, B"), "5 record: .*It was not turned on"),
+            (lambda: self.world.automation(HOURLY).update(enabled=True), "1 webhook: .* is not as the trial left it.*It was not turned on"),
+        ):
+            with self.subTest(says=says):
+                self.setUp()
+                self.delivered()
+                self.assert_stops("trial", says=says, change=change, late=True)
+                self.assertFalse(self.world.automation(AGENT_WAIT)["enabled"])
+
+    def test_session_that_changes_between_the_two(self):
+        self.delivered()
+
+        def change():
+            self.world.terminals.clear()
+            self.world.add_terminal(self.project_folder)
+
+        self.world.meanwhile.append(("--enabled", change))
+        code, out = self.go()
+        self.assertEqual((code, self.on()), (1, {WEBHOOK: True, HOURLY: False, AGENT_WAIT: True}))
+        self.assertIn("the agent has another session since it was confirmed", out)
+        self.assert_at("delivery", "for a person")
+        self.confirm(self.world.runs[0]["id"])
+        # And the first one is off again now.
+        self.world.automation(AGENT_WAIT)["enabled"] = False
+        self.assert_at("others", "blocked", "needs-human waiting sessions. was turned off again")
+        self.world.automation(AGENT_WAIT)["enabled"] = True
+        self.go()
+        self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: True, AGENT_WAIT: True})
+
+    def test_stop_right_before_it_is_turned_on(self):
+        """The notes say that the trial turns it on now, and it is off. That does not count as on."""
+        self.delivered()
+        self.world.meanwhile.append(("--enabled", lambda: setattr(self.world, "stop", (self.world.writes + 1, "before"))))
+        with self.assertRaises(Killed):
+            self.go()
+        self.world.stop = None
+        self.assertIn("turned_on_at", self.notes().read_text(encoding="utf-8"))
+        self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: False, AGENT_WAIT: False})
+        self.world.terminals.clear()
+        self.world.add_terminal(self.project_folder)
+        self.assert_at("delivery", "for a person", "the agent has another session since it was confirmed")
+        self.confirm(self.world.runs[0]["id"])
+        self.assert_at("others", "to do")
+        self.go()
+        self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: True, AGENT_WAIT: True})
+
+    def test_change_right_before_it_has_passed(self):
+        for change, says in (
+            (lambda: self.world.automation(AGENT_WAIT).update(enabled=False), "8 others: .* was turned off again. The trial stays open"),
+            (lambda: self.world.automation(HOURLY).update(prompt="do something else"), "has other settings than when the trial began.*The trial stays open"),
+            (lambda: self.world.run_of(HOURLY, "scheduled", "dispatch_failed"), "9 schedule: the last run .* ended with dispatch_failed.*The trial stays open"),
+        ):
+            with self.subTest(says=says):
+                self.setUp()
+                self.others_on()
+                for name in (HOURLY, AGENT_WAIT):
+                    self.world.scheduled_run(name)
+                self.assert_stops("trial", says=says, change=change, late=True)
+                self.assertEqual(json.loads(self.notes().read_text(encoding="utf-8"))["state"], "open")
 
     def test_webhook_that_was_changed(self):
         self.asked()
@@ -497,6 +584,33 @@ class PassedTest(TrialCase):
         for name in (HOURLY, AGENT_WAIT):
             self.world.scheduled_run(name)
         self.done("trial")
+
+    def test_automation_that_was_made_again(self):
+        """It is off, and nobody has tried it. The trial that has passed was about another one."""
+        self.pass_rest()
+        gone = self.world.automation(AGENT_WAIT)
+        self.world.automations.remove(gone)
+        self.assertEqual(self.nhctl("setup", "apply", "automations", "--not-made", gone["id"], "--yes")[0], 0)
+        self.assertEqual(self.report("trial")["state"], "done", "nothing is left that was not tried")
+        self.done("automations", "--with", "agent-wait")
+        made, hourly = self.world.automation(AGENT_WAIT), self.world.automation(HOURLY)
+        self.assertFalse(made["enabled"])
+        report = self.report("trial")
+        self.assertEqual(report["state"], "for a person")
+        self.assertIn(f"not tried yet: \"{made['name']}\" ({made['id']}), made or taken over since then, is off", report["facts"])
+        self.assertRegex(" ".join(report["person"]), f"First turn off these in Orca, .*\\({hourly['id']}\\).*orca automations edit <ID> --disabled.*nhctl setup plan trial --new")
+        hourly["enabled"] = False
+        self.assertNotIn("First turn off", " ".join(self.report("trial")["person"]))
+        self.go("--new")
+        self.world.redeliver()
+        self.go()
+        self.world.bot_records(self.world.owner_says())
+        self.confirm(self.world.runs[0]["id"])
+        self.go()
+        for name in (HOURLY, AGENT_WAIT):
+            self.world.scheduled_run(name)
+        self.done("trial")
+        self.assertEqual(self.on(), {WEBHOOK: True, HOURLY: True, AGENT_WAIT: True})
 
     def test_another_one(self):
         self.pass_rest()
@@ -658,8 +772,9 @@ class TrialInterruption(Interruption):
             try:
                 known, out = self.plan(step, *self.options)
                 if known is None and "--not-made" in out:
-                    self.assertNotIn(re.search(r"\(mark (\S+)\)", out).group(1), repr(self.world.issues))
-                    self.assertEqual(self.nhctl("setup", "apply", step, "--not-made", "--yes")[0], 0)
+                    mark = re.search(r"\(mark (\S+)\)", out).group(1)
+                    self.assertNotIn(mark, repr(self.world.issues))
+                    self.assertEqual(self.nhctl("setup", "apply", step, "--not-made", mark, "--yes")[0], 0)
                     continue
                 if known is None:
                     self.assertNotRegex(out, r"(?m)^\w+\t(blocked|unknown)\t", out)

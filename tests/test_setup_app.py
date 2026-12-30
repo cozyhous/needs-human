@@ -130,6 +130,27 @@ class MakeTest(AppCase):
         self.assertEqual((self.world.keychain, path.read_text(encoding="utf-8")), ({}, changed))
         self.assertEqual(len(self.world.apps), 1, "the App is there, and its page can make another key")
 
+    def test_link_that_comes_while_the_browser_waits(self):
+        """With the same text at the other end: the ID of the App would be written there."""
+        path = self.world.folder / "config" / "instance.yaml"
+        elsewhere = self.world.home / "elsewhere"
+        for place, says in ((path, "is not an ordinary file"), (path.parent, "is a link or no folder")):
+            with self.subTest(place=place.name):
+                self.setUp()
+
+                def browser(url, place=place):
+                    place.rename(elsewhere)
+                    place.symlink_to(elsewhere)
+                    self.world.make_app(url)
+
+                self.world.browser = browser
+                text = path.read_bytes()
+                self.refuses("app", says=f"{says}.*The key was not kept")
+                self.assertEqual((self.world.keychain, path.read_bytes()), ({}, text))
+                # And it does not begin like that.
+                self.world.browser = lambda url: self.fail("the browser was opened")
+                self.refuses("app", says=says)
+
     def test_commit_that_comes_while_the_browser_waits(self):
         def browser(url):
             self.git("commit", "--quiet", "--allow-empty", "-m", "mine")

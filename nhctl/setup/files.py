@@ -55,6 +55,7 @@ class Git:
     def __init__(self, tools: Tools, folder: Path):
         self.folder = folder
         self._tools = tools
+        self._real = os.path.realpath(folder)
         # Once it is a checkout, it stays one.
         self._is_checkout = False
 
@@ -90,16 +91,21 @@ class Git:
     def branch(self) -> str:
         return self.run("symbolic-ref", "--quiet", "--short", "HEAD", ok=(0, 1)).strip()
 
+    def check_place(self, path: str) -> None:
+        """Whether this file would still be written where it was at the start of this command."""
+        if os.path.realpath(self.folder) != self._real:
+            raise Changed(f"{self.folder} leads to another place now ({os.path.realpath(self.folder)}). Nothing was changed.")
+        check_inside(self.folder, path)
+
     def state(self, path: str) -> FileState:
         """What is where. Blocked for a link, also on the way to the file, and for a file that git treats as a program."""
-        check_inside(self.folder, path)
+        self.check_place(path)
         target = self.folder / path
         head = self._entry(self.run("ls-tree", "HEAD", "--", path)) if self.head() else None
         index = self._entry(self.run("ls-files", "--stage", "--", path)) if self.is_checkout() else None
         content = None
         if os.path.lexists(target):
-            mode = os.lstat(target).st_mode
-            if not stat.S_ISREG(mode) or mode & stat.S_IXUSR:
+            if os.lstat(target).st_mode & stat.S_IXUSR:
                 raise Blocked(f"{target} is not an ordinary file. Setup does not change it.")
             content = target.read_text(encoding="utf-8")
         for where, entry in (("HEAD", head), ("the index", index)):
@@ -134,6 +140,10 @@ class Git:
             _mode, mode, _old, new, _how = parts[number].lstrip(":").split(" ")
             files[parts[number + 1]] = new if mode == "100644" else None
         return files
+
+    def text_at(self, commit: Optional[str], path: str) -> Optional[str]:
+        """A file in a commit. None where it does not exist."""
+        return self._text(self._entry(self.run("ls-tree", commit, "--", path))) if commit else None
 
     def message(self, commit: str) -> str:
         return " ".join(self.run("show", "--no-patch", "--format=%B", commit).split())
@@ -201,7 +211,7 @@ def publish(
         """All new texts are made and noted together, before the first file is written."""
         if not noted:
             files = {path: text if isinstance(text, str) else text() for path, text in texts.items()}
-            noted.update(step=step, message=message, start=start, files=files)
+            noted.update(step=step, message=message, start=start, files=files, asked=setup.asked)
             if start is None:
                 # No commit has what was in the folder before. The next run has to know that it is not a change of somebody else.
                 noted["found"] = {path: states[path].folder for path in texts}
@@ -241,7 +251,7 @@ def publish(
 
 def unfinished(setup: Any) -> Optional[tuple]:
     """(step, the files, actions) for a change that is noted and not on GitHub yet. None when there is none, or when GitHub has it.
-    Blocked when something else has happened to it."""
+    Blocked when something else has happened to it. The actions show the whole change, also what is written already."""
     noted = setup.record.publish
     if noted is None:
         return None
@@ -261,6 +271,13 @@ def unfinished(setup: Any) -> Optional[tuple]:
     if remote != start:
         raise Blocked(f"{where} is not on GitHub, and somebody else has pushed to {MAIN} in the meantime ({str(remote)[:12] if remote else 'the branch is gone'}). "
                       f"Bring the two together with git and push. Then forget this change and plan the step again: nhctl setup apply {noted['step']} --drop-change --yes")
+
+    def check(path: str, allowed: Iterable[Optional[str]]) -> None:
+        if git.head() != start:
+            raise Changed(f"{git.folder} is at another commit than when the plan was made.")
+        _check_branch(git)
+        _check_file(git, path, allowed, set(paths))
+
     writes = []
     if not committed:
         for path, text in noted["files"].items():
@@ -271,9 +288,11 @@ def unfinished(setup: Any) -> Optional[tuple]:
                 writes.append(Action(
                     target=str(git.folder / path), before="not written yet", after="the text of the plan that was not finished", detail=difference(state.folder, text),
                     run=lambda path=path, text=text: setup.tools.write(git.folder / path, text.encode()),
-                    check=lambda path=path, allowed=allowed: _check_file(git, path, allowed, set(paths)),
+                    check=lambda path=path, allowed=allowed: check(path, allowed),
                 ))
-    return noted["step"], paths, writes + _finish(setup, noted["message"], paths, start, committed=committed)
+    finish = _finish(setup, noted["message"], paths, start, committed=committed)
+    finish[0].detail = [line for path, text in noted["files"].items() for line in (f"{path}:", *difference(git.text_at(start, path), text))]
+    return noted["step"], paths, writes + finish
 
 
 def _finish(setup: Any, message: str, paths: list, start: Optional[str], committed: bool = False) -> list:
@@ -296,7 +315,6 @@ def _finish(setup: Any, message: str, paths: list, start: Optional[str], committ
         run=lambda: _push(setup, looked_at["commit"]),
         check=lambda: looked_at.update(commit=_check_push(setup, made)),
         effect="git push",
-        detail=[f"{path}: {fingerprint(text)}" for path, text in setup.record.publish["files"].items()] if made else (),
     )
     return [push] if committed else [commit, push]
 
@@ -307,6 +325,8 @@ def _commit(setup: Any) -> None:
     fresh = [path for path in paths if git.state(path).index is None and not git.state(path).announced]
     if fresh:
         git.run("add", "-N", "--", *fresh)
+        # That took a moment.
+        _check_commit(setup)
     git.run("commit", "--quiet", "--only", "-m", noted["message"], "--", *paths)
     if not _is_ours(git, git.head(), noted):
         raise NhctlError(f"The new commit in {git.folder} is not what the plan shows (a hook may have changed it). It was not pushed.")

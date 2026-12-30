@@ -152,13 +152,35 @@ class ByHandTest(SetupCase):
         self.assertEqual((self.settings()["github_app"]["app_id"], self.settings()["github_app"]["slug"]), (str(app["id"]), "alice-needs-human"))
 
     def follow_key_section(self, app):
-        """The block of "Put the private key into the Keychain", line by line, and nothing else."""
+        """The blocks of "Put the private key into the Keychain", line by line, and nothing else. Somebody has staged a file of their own meanwhile."""
         text = (MANUALS / "en" / "setup.md").read_text(encoding="utf-8")
         section = text[text.index("\n### Put the private key into the Keychain"):text.index("\n### Install it")]
-        commit, first, adopt, second, apply, store = lines_of(section)
-        for command in commit.split(" && "):
-            result = self.world.tools().run([word.replace("<instance-dir>", str(self.world.folder)) for word in shlex.split(command)])
-            self.assertEqual(result.code, 0, result.err)
+        status, address, log, difference, commit, show, push, first, adopt, second, apply, store = lines_of(section)
+        (self.world.folder / "mine.txt").write_text("x", encoding="utf-8")
+        self.git("add", "mine.txt")
+
+        def follow(command):
+            words = shlex.split(command.removesuffix(" &&").replace("<SHA of the new commit>", self.git("rev-parse", "HEAD")))
+            return self.world.tools().run([word.replace("<instance-dir>", str(self.world.folder)) for word in words])
+
+        self.assertEqual(follow(status).out.splitlines(), ["## main", " M config/instance.yaml", "A  mine.txt"])
+        fetch, log = log.split(" && ")
+        self.assertEqual((fetch, follow(log).code, follow(log).out), ("git -C <instance-dir> fetch origin", 0, ""))
+        self.assertEqual(follow(address).out.splitlines(), ["https://github.com/alice/inbox.git"])
+        self.assertEqual([line for line in follow(difference).out.splitlines() if re.match(r"[+-]\w", line)], ["-timezone: Europe/Berlin", "+timezone: Europe/Paris"])
+        self.assertEqual(follow(commit).code, 0)
+        self.assertRegex(follow(show).out, r"(?s)Fill in the settings.*config/instance.yaml .*1 file changed")
+        # The push fails once. The same line does it the next time.
+        before = self.world.main()
+        real, self.world.count = self.world.count, lambda what, do, lost, in_doubt=True: lost()
+        self.assertNotEqual(follow(push).code, 0)
+        self.world.count = real
+        self.assertEqual(self.world.main(), before)
+        self.assertEqual(follow(push).code, 0)
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.assertEqual((self.world.main(), self.git("status", "--porcelain")), (self.git("rev-parse", "HEAD"), "A  mine.txt"))
+        self.git("rm", "--quiet", "--cached", "mine.txt")
+        (self.world.folder / "mine.txt").unlink()
         _code, out, _err = self.nhctl(*shlex.split(first)[1:])
         number, = re.findall(r"nhctl setup adopt repository --id (\d+)", out) or re.findall(r"ID (\d+)", out)[:1]
         _code, out, err = self.nhctl(*shlex.split(adopt.replace("<ID of the repository>", number))[1:])
@@ -172,25 +194,26 @@ class ByHandTest(SetupCase):
 
 
 class FolderBlockTest(unittest.TestCase):
-    """The block of setup.md that makes the instance folder, in both shells, with a gh that only makes an empty repository."""
+    """The blocks of setup.md that make the folders, in both shells, with a gh that only makes an empty repository, or a tool folder with the templates."""
 
     def setUp(self):
         self.home = Path(os.path.realpath(tempfile.mkdtemp()))
         self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
         gh = self.home / "bin" / "gh"
         gh.parent.mkdir()
-        gh.write_text('#!/bin/sh\n[ "$2" = create ] && exit 0\n[ -z "$(ls -A "$4" 2>/dev/null)" ] || { echo "not empty" >&2; exit 1; }\nexec git init --quiet -b start "$4"\n', encoding="utf-8")
+        gh.write_text('#!/bin/sh\n[ "$2" = create ] && exit 0\n[ -z "$(ls -A "$4" 2>/dev/null)" ] || { echo "not empty" >&2; exit 1; }\n'
+                      f'if [ "$3" = cozyhous/needs-human ]; then mkdir "$4" && cp -R {shlex.quote(str(ROOT / "templates"))} "$4"/ && printf "#!/bin/sh\\ntouch {self.home}/was-run\\n" >"$4"/install.sh && exec chmod +x "$4"/install.sh; fi\n'
+                      'exec git init --quiet -b start "$4"\n', encoding="utf-8")
         gh.chmod(0o755)
-        text = (MANUALS / "en" / "setup.md").read_text(encoding="utf-8")
-        section = text[text.index("\n### Issue repository and instance folder"):text.index("\n### Labels")]
-        block = re.search(r"(?ms)^```bash\n(.*?)^```$", section).group(1)
-        self.folder, self.pointer = self.home / "inbox", self.home / ".config" / "needs-human" / "instance"
-        for name, value in (("<repo>", "alice/inbox"), ("<instance-dir>", self.folder), ("<tool-dir>", ROOT)):
-            block = block.replace(name, shlex.quote(str(value)))
-        self.block = block
+        self.folder, self.tool, self.pointer = self.home / "inbox", self.home / "tool", self.home / ".config" / "needs-human" / "instance"
 
-    def follow(self, shell):
-        return subprocess.run([shell, "-c", self.block], capture_output=True, text=True, timeout=60, check=False, env={"HOME": str(self.home), "PATH": f"{self.home}/bin:/usr/bin:/bin"})
+    def follow(self, shell, start="Issue repository and instance folder", end="A second installation"):
+        text = (MANUALS / "en" / "setup.md").read_text(encoding="utf-8")
+        section = text[text.index(f"\n### {start}\n"):text.index(f"\n### {end}\n")]
+        block, = re.findall(r"(?ms)^```bash\n(.*?)^```$", section)
+        for name, value in (("<repo>", "alice/inbox"), ("<instance-dir>", self.folder), ("<tool-dir>", self.tool if start != "Issue repository and instance folder" else ROOT)):
+            block = block.replace(name, shlex.quote(str(value)))
+        return subprocess.run([shell, "-c", block], capture_output=True, text=True, timeout=60, check=False, env={"HOME": str(self.home), "PATH": f"{self.home}/bin:/usr/bin:/bin"})
 
     def test_empty_place(self):
         for shell in ("/bin/bash", "/bin/zsh"):
@@ -202,6 +225,26 @@ class FolderBlockTest(unittest.TestCase):
                 self.assertEqual((self.folder / ".git" / "HEAD").read_text(encoding="utf-8"), "ref: refs/heads/main\n")
                 shutil.rmtree(self.folder)
                 self.pointer.unlink()
+
+    def test_second_installation(self):
+        """The link and the file that names the instance folder are of the first one."""
+        link = self.home / ".local" / "bin" / "nhctl"
+        for path in (link, self.pointer):
+            path.parent.mkdir(parents=True)
+        link.symlink_to("/other/tool/bin/nhctl")
+        self.pointer.write_text("/other/inbox\n", encoding="utf-8")
+        for shell in ("/bin/bash", "/bin/zsh"):
+            with self.subTest(shell=shell):
+                result = self.follow(shell, "A second installation", "Labels")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual({path.name for path in self.folder.iterdir()}, {".git", ".gitignore", "config", "registry"})
+                self.assertEqual((self.folder / ".git" / "HEAD").read_text(encoding="utf-8"), "ref: refs/heads/main\n")
+                self.assertEqual((os.readlink(link), self.pointer.read_text(encoding="utf-8")), ("/other/tool/bin/nhctl", "/other/inbox\n"))
+                self.assertFalse((self.home / "was-run").exists(), "install.sh was run")
+                # A folder that is there already stops it before anything is copied.
+                self.assertNotEqual(self.follow(shell, "A second installation", "Labels").returncode, 0)
+                shutil.rmtree(self.folder)
+                shutil.rmtree(self.tool)
 
     def test_place_of_another_installation(self):
         self.pointer.parent.mkdir(parents=True)

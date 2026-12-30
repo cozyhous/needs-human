@@ -44,6 +44,12 @@ class StepCase(SetupCase):
         self.assertEqual(code, 0 if says is None else 1, out + err)
         self.assertRegex(err, says or "^$")
 
+    def forget(self, step, known, says=None, noted=None):
+        code, out, err = self.nhctl("setup", "apply", step, "--not-made", known, "--yes")
+        self.assertEqual(code, 1 if says else 0, out + err)
+        self.assertRegex(err if says else out, says or noted or f"Orca does not have the automation {known} any more, so its ID was forgotten")
+        return out
+
     def assert_person(self, step, says):
         report = self.report(step)
         self.assertEqual(report["state"], "for a person", report)
@@ -157,8 +163,15 @@ class WatchesTest(StepCase):
     def test_list_that_does_not_go_further_back(self):
         self.world.waiting = {"decision": [issue_entry(4)], "request": [request_entry(6)]}
         facts = " ".join(self.report("watches")["facts"])
-        self.assertIn("decision: the list covers the newest 1000 issues at most", facts)
-        self.assertIn("request: the list covers the newest 200 work requests at most", facts)
+        self.assertIn("decision: only the newest 1000 issues are read, here and by the watch itself", facts)
+        self.assertIn("request: only the newest 200 work requests are read, here and by the watch itself", facts)
+        # An empty list does not say that nothing waits either.
+        self.world.waiting = {"decision": [], "request": []}
+        facts = " ".join(self.report("watches")["facts"])
+        self.assertIn("decision: only the newest 1000 issues are read", facts)
+        self.assertIn("request: only the newest 200 work requests are read", facts)
+        self.done("watches")
+        self.assertNotIn("newest", " ".join(self.report("watches")["facts"]))
 
     def test_damaged_state(self):
         self.done("watches")
@@ -550,6 +563,18 @@ class WebhookTest(StepCase):
                     good["on"][0]["id"] = self.world.connected
         self.assertEqual(len(self.world.automations), 1)
 
+    def test_new_name_that_is_taken(self):
+        """Two automations with one name: nobody could tell in Orca which one to turn off."""
+        self.make()
+        found = self.world.automations[0]
+        self.done("settings", "--set", "operator.automation_prefix=[trial]")
+        twin = {**json.loads(json.dumps(found)), "id": "auto_7", "name": "[trial] needs-human owner activity (webhook)"}
+        self.assert_stops("webhook", says=f"already: auto_7. .*The one of this instance is {found['id']}, and it keeps its name for now", change=lambda: self.world.automations.append(twin), late=True)
+        self.assert_refused("webhook", says="Rename or delete the other one in Orca")
+        self.world.automations.remove(twin)
+        self.apply("webhook")
+        self.assertEqual(found["name"], twin["name"])
+
     def test_change_after_the_plan(self):
         self.make()
         found = self.world.automations[0]
@@ -559,16 +584,11 @@ class WebhookTest(StepCase):
     def test_automation_that_is_gone(self):
         self.make()
         found = self.world.automations.pop()
-        self.assert_refused("webhook", says=f"no automation with the ID {found['id']} any more.*--not-made --yes")
+        self.assert_refused("webhook", says=f"no automation with the ID {found['id']} any more.*nhctl setup apply webhook --not-made {found['id']} --yes")
         other = {**found, "id": "auto_other", "bot": {**found["bot"], "botId": "bot_other"}}
         self.world.automations.append({**other, "id": found["id"]})
         self.assert_refused("webhook", says="does not run as Operator any more")
-        self.forget(says="nothing that it has made is missing")
-
-    def forget(self, says=None):
-        code, out, err = self.nhctl("setup", "apply", "webhook", "--not-made", "--yes")
-        self.assertEqual(code, 1 if says else 0, out + err)
-        self.assertRegex(err if says else out, says or "Orca does not have these automations any more, so their IDs were forgotten: webhook")
+        self.forget("webhook", found["id"], says=f"does not say that {found['id']} is missing, so nothing was forgotten")
 
     def test_automation_that_somebody_deleted_on_purpose(self):
         """Setup makes a new one, or takes over the one that a person has made instead."""
@@ -577,7 +597,8 @@ class WebhookTest(StepCase):
                 self.setUp()
                 self.make()
                 gone = self.world.automations.pop()
-                self.forget()
+                self.forget("webhook", "auto_0", says="does not say that auto_0 is missing")
+                self.forget("webhook", gone["id"])
                 if adopted:
                     self.world.automations.append({**gone, "id": "auto_new"})
                     self.adopt("webhook", "auto_new")
@@ -606,11 +627,12 @@ class WebhookTest(StepCase):
         real, self.world._create = self.world._create, create
         code, out = self.apply("webhook")
         self.assertEqual((code, self.world.automations[0]["enabled"]), (1, False))
-        self.assertRegex(out, "runs as another bot than Operator .*It is not used. Delete it in Orca")
+        self.assertRegex(out, "runs as another bot than Operator .*It is not used. Delete it in Orca, then plan again: nhctl setup plan webhook")
         self.world._create = real
         self.assert_refused("webhook", says="runs as another bot than Operator")
         self.world.automations.clear()
-        self.assertEqual(self.nhctl("setup", "apply", "webhook", "--not-made", "--yes")[0], 0)
+        mark = re.search(r"--not-made (\S+) --yes", self.plan("webhook")[1]).group(1)
+        self.forget("webhook", mark, noted=f"Noted that nothing was made .webhook, mark {mark}")
         self.make()
 
     def test_precheck_that_somebody_added(self):
@@ -666,6 +688,21 @@ class AutomationsTest(StepCase):
         self.world.automations[-1]["rrule"] = "0 * * * *"
         self.done("automations")
         self.assertEqual(self.world.automations[-1]["rrule"], "5,15,25,35,45,55 * * * *", "once made, it is looked at without the option too")
+
+    def test_two_that_are_gone(self):
+        """Each is forgotten by its own ID, and the next command makes that one again."""
+        self.done("automations", "--with", "agent-wait")
+        _webhook, hourly, sessions = self.world.automations
+        self.world.automations.remove(hourly)
+        self.world.automations.remove(sessions)
+        self.assert_blocked("automations", f"--not-made {hourly['id']} --yes")
+        self.forget("automations", sessions["id"], says="does not say that")
+        self.assertIn("Next: nhctl setup plan automations. The new one is turned off at first.", self.forget("automations", hourly["id"]))
+        self.assert_blocked("automations", f"--not-made {sessions['id']} --yes.*nhctl setup plan automations --with agent-wait")
+        self.assertIn("Next: nhctl setup plan automations --with agent-wait.", self.forget("automations", sessions["id"]))
+        self.done("automations", "--with", "agent-wait")
+        self.assertEqual([item["name"] for item in self.world.automations[1:]], [hourly["name"], sessions["name"]])
+        self.assertNotIn(hourly["id"], [item["id"] for item in self.world.automations])
 
     def test_rules_of_the_instance_and_the_item(self):
         self.done("automations", "--with", "agent-wait")

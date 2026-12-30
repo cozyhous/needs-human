@@ -9,6 +9,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -194,12 +195,16 @@ class Tools:
 
 
 def check_inside(folder: Path, path: str) -> None:
-    """Blocked when a folder on the way from the instance folder to this file is a link or no folder: the file would be somewhere else."""
+    """Blocked when a folder on the way from the instance folder to this file is a link or no folder, or when the file is a link or something
+    else: a write would then change another place, or replace what somebody has put there."""
     place = folder
     for part in Path(path).parts[:-1]:
         place = place / part
         if place.is_symlink() or (os.path.lexists(place) and not place.is_dir()):
             raise Blocked(f"{place} is a link or no folder. Setup only writes inside of {folder}. Nothing was changed.")
+    target = folder / path
+    if os.path.lexists(target) and not stat.S_ISREG(os.lstat(target).st_mode):
+        raise Blocked(f"{target} is not an ordinary file. Setup does not change it.")
 
 
 def fingerprint(text: str) -> str:

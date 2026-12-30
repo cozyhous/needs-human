@@ -107,10 +107,7 @@ command -v nhctl
 
 - When this prints nothing, go on.
 - When it prints a path, look at what is there. When it is an installation that you use, do not follow this step for it: `nhctl setup status` shows what it lacks.
-- A second installation beside another one, for example for a trial, gets folders of its own. Leave the last two lines of the block for the instance folder out, because the file `~/.config/needs-human/instance`
-  belongs to the first one. `install.sh` changes nothing then, because the link does too. Use `<tool-dir>/bin/nhctl --instance <instance-dir>` instead of `nhctl`, with `NHCTL_PYTHON` set to the Python of the first one
-  (`.venv/bin/python3` in its tool folder). In its settings, choose a `paths.state_dir` and a `github_app.keychain.service` that nobody else uses, and leave out `paths.hourly_dir` and `paths.watch_dir`. Everything from step 6 on is
-  only for the first one, because the agents and the operator bot call `nhctl` without `--instance`. For a second installation with an operator bot, use another macOS user.
+- When it is an installation that stays, and you want a second one beside it, for example for a trial, use the block in ["A second installation"](#a-second-installation) instead of the next two.
 
 In every block of this step, `&&` stops at the first command that fails. Then nothing after it has happened. Correct the reason, and go on with the command that failed. Do not run the rest alone.
 
@@ -163,6 +160,25 @@ Check:
 
 - `gh repo view <repo> --json visibility -q .visibility` prints `PRIVATE`.
 - `nhctl setup status` begins with the two folders. The step `settings` is `done`. It names the values that later steps fill in.
+
+### A second installation
+
+Only when this macOS user has an installation already, and it stays. The link `~/.local/bin/nhctl` and the file `~/.config/needs-human/instance` belong to that one, so this block does not run `install.sh` and does not write the file. Choose a
+`<tool-dir>`, a `<repo>` and an `<instance-dir>` that do not exist yet.
+
+```bash
+gh repo clone cozyhous/needs-human <tool-dir> -- --branch release &&
+  gh repo create <repo> --private &&
+  gh repo clone <repo> <instance-dir> &&
+  git -C <instance-dir> switch -C main &&
+  cp -R <tool-dir>/templates/instance/config <tool-dir>/templates/instance/registry \
+    <tool-dir>/templates/instance/.gitignore <instance-dir>/
+```
+
+- Wherever this page says `nhctl`, use `<tool-dir>/bin/nhctl --instance <instance-dir>`, with `NHCTL_PYTHON` set to the Python of the first installation (`.venv/bin/python3` in its tool folder).
+- In the settings, choose a `paths.state_dir` and a `github_app.keychain.service` that nobody else uses, and leave out `paths.hourly_dir` and `paths.watch_dir`.
+- Fill in the copied files as above, and go on with the labels. Leave out steps 6 to 10: they are only for the first installation, because the agents and the operator bot call `nhctl` without `--instance`. For a second
+  installation with an operator bot, use another macOS user.
 
 ### Labels
 
@@ -322,10 +338,34 @@ The page of the App has two values that belong into `instance.yaml`. Neither is 
 Do this yourself in your own terminal, not through an agent. Under Private keys on the General page, click Generate a private key. You get a `.pem` file.
 
 nhctl first needs to know that your repository is the right one, so that it never works on another one of the same name. The first `plan` shows its ID. After `adopt`, the second one shows how the ID gets into the
-settings, and `apply` commits and pushes that. Setup does this only when the files have no other changes, so commit first what you have filled in by now. When git says that there is nothing to commit, go on.
+settings, and `apply` commits and pushes that. Setup does this only when the files have no other changes, so commit first what you have filled in by now. Look at what is there:
 
 ```bash
-git -C <instance-dir> commit -am "Fill in the settings" && git -C <instance-dir> push origin main
+git -C <instance-dir> status --short --branch
+git -C <instance-dir> remote get-url --push --all origin
+git -C <instance-dir> fetch origin && git -C <instance-dir> log --oneline --left-right origin/main...HEAD
+git -C <instance-dir> diff HEAD -- config/instance.yaml registry/projects.yaml registry/agents.yaml
+```
+
+- The first line has to begin with `## main`. The address has to be the one of `<repo>`, and only that one.
+- `log` has to print nothing. A line with `>` is a commit that GitHub does not have, and a line with `<` is one that is missing here. Find out first whose they are.
+- The difference may only have what you have filled in. When there is none, leave out the next two blocks.
+- When `status` names other files, they stay as they are: the next block takes only these three.
+
+```bash
+git -C <instance-dir> commit --only -m "Fill in the settings" -- config/instance.yaml registry/projects.yaml registry/agents.yaml &&
+  git -C <instance-dir> show --stat HEAD
+```
+
+This shows the new commit. When only these files are in it, push it. When the push fails, correct the reason and run only this line again.
+
+```bash
+git -C <instance-dir> push origin <SHA of the new commit>:refs/heads/main
+```
+
+Then:
+
+```bash
 nhctl setup plan repository
 nhctl setup adopt repository --id <ID of the repository> --yes
 nhctl setup plan repository

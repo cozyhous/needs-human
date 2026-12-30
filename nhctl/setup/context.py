@@ -40,6 +40,8 @@ class Setup:
         self.github = GitHub(tools)
         # Whether it waits for something that was started and is not there yet (plan and apply, not status).
         self.waits = False
+        # The options that say what the step is to do. They are noted with a change of files.
+        self.asked: dict = {}
         self._git: Optional[Git] = None
         self._partial: Optional[config.Partial] = None
         self._record: Optional[Record] = None

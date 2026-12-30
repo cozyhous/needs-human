@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 9d59ec3ae48e1c1070e7f145e9ecd42d940930e77bcfea8cc151db6f098ae9c3 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 65f6220210dab9306043add87bdc25e0d9c2ec20216a09f175df4f01ace28911 -->
 
 # needs-human 처음 구성하기
 
@@ -106,10 +106,7 @@ command -v nhctl
 
 - 아무것도 출력하지 않으면 계속합니다.
 - 경로가 나오면 거기 무엇이 있는지 봅니다. 지금 쓰는 설치라면 이 단계를 따르지 않습니다. 무엇이 빠졌는지는 `nhctl setup status`로 봅니다.
-- 시험용처럼 이미 있는 설치 옆에 하나를 더 만들 때는 폴더를 따로 정합니다. 인스턴스 폴더 블록의 마지막 두 줄은 뺍니다. `~/.config/needs-human/instance` 파일은 먼저 있던 설치의 것이기
-  때문입니다. 링크도 마찬가지라서 `install.sh`는 아무것도 바꾸지 않습니다. `nhctl` 대신 `<tool-dir>/bin/nhctl --instance <instance-dir>`을 쓰고, `NHCTL_PYTHON`에는 먼저 있던 설치의 Python(그 도구 폴더의
-  `.venv/bin/python3`)을 넣습니다. 설정의 `paths.state_dir`과 `github_app.keychain.service`에는 다른 데서 쓰지 않는 값을 넣고, `paths.hourly_dir`과 `paths.watch_dir`은 뺍니다. 6단계부터는 먼저 있던 설치에서만
-  합니다. 에이전트와 운영 봇은 `--instance` 없이 `nhctl`을 부르기 때문입니다. 운영 봇까지 있는 설치를 하나 더 만들려면 다른 macOS 사용자를 씁니다.
+- 계속 쓸 설치가 이미 있고 시험용처럼 그 옆에 하나를 더 만들려면, 아래 두 블록 대신 ["설치를 하나 더 만들 때"](#설치를-하나-더-만들-때)의 블록을 씁니다.
 
 이 단계의 블록은 모두 `&&`로 이어져 있어서, 명령 하나가 실패하면 거기서 멈추고 뒤의 명령은 실행하지 않습니다. 원인을 고치고 실패한 명령부터 이어서 합니다. 나머지만 따로 실행하지 않습니다.
 
@@ -161,6 +158,25 @@ gh repo create <repo> --private &&
 
 - `gh repo view <repo> --json visibility -q .visibility`가 `PRIVATE`를 출력합니다.
 - `nhctl setup status`가 맨 앞에 두 폴더의 위치를 출력합니다. `settings` 단계는 `done`이고, 뒤의 단계에서 채울 값이 함께 나옵니다.
+
+### 설치를 하나 더 만들 때
+
+이 macOS 사용자에게 이미 설치가 있고 그것을 계속 쓸 때만 해당합니다. `~/.local/bin/nhctl` 링크와 `~/.config/needs-human/instance` 파일은 먼저 있던 설치의 것이므로, 이 블록은 `install.sh`를 실행하지 않고 그 파일도 쓰지 않습니다.
+`<tool-dir>`, `<repo>`, `<instance-dir>`에는 아직 없는 것을 정합니다.
+
+```bash
+gh repo clone cozyhous/needs-human <tool-dir> -- --branch release &&
+  gh repo create <repo> --private &&
+  gh repo clone <repo> <instance-dir> &&
+  git -C <instance-dir> switch -C main &&
+  cp -R <tool-dir>/templates/instance/config <tool-dir>/templates/instance/registry \
+    <tool-dir>/templates/instance/.gitignore <instance-dir>/
+```
+
+- 이 문서의 `nhctl`은 모두 `<tool-dir>/bin/nhctl --instance <instance-dir>`로 바꿔 씁니다. `NHCTL_PYTHON`에는 먼저 있던 설치의 Python(그 도구 폴더의 `.venv/bin/python3`)을 넣습니다.
+- 설정의 `paths.state_dir`과 `github_app.keychain.service`에는 다른 데서 쓰지 않는 값을 넣고, `paths.hourly_dir`과 `paths.watch_dir`은 뺍니다.
+- 복사한 파일을 위와 같이 채우고 라벨부터 이어서 합니다. 6~10단계는 하지 않습니다. 에이전트와 운영 봇은 `--instance` 없이 `nhctl`을 부르므로 이 단계들은 먼저 있던 설치에서만 합니다. 운영 봇까지 있는 설치를
+  하나 더 만들려면 다른 macOS 사용자를 씁니다.
 
 ### 라벨
 
@@ -315,10 +331,34 @@ App 페이지에 있는 값 두 개가 `instance.yaml`에 들어갑니다. 둘 �
 이 단계는 에이전트를 거치지 않고 자기 터미널에서 직접 합니다. General 페이지의 Private keys에서 Generate a private key를 누르면 `.pem` 파일을 받습니다.
 
 nhctl은 이름만 같은 다른 저장소에서 일하지 않도록, 지금 저장소가 맞는지 먼저 확인받습니다. 첫 `plan`이 저장소의 ID를 보여 줍니다. `adopt` 뒤의 `plan`은 그 ID가 설정에 어떻게 들어가는지 보여 주고, `apply`가 커밋해
-push합니다. setup은 파일에 다른 변경이 없을 때만 이렇게 하므로, 지금까지 채운 값을 먼저 커밋합니다. git이 커밋할 것이 없다고 하면 그대로 계속합니다.
+push합니다. setup은 파일에 다른 변경이 없을 때만 이렇게 하므로, 지금까지 채운 값을 먼저 커밋합니다. 그 전에 무엇이 있는지 봅니다.
 
 ```bash
-git -C <instance-dir> commit -am "Fill in the settings" && git -C <instance-dir> push origin main
+git -C <instance-dir> status --short --branch
+git -C <instance-dir> remote get-url --push --all origin
+git -C <instance-dir> fetch origin && git -C <instance-dir> log --oneline --left-right origin/main...HEAD
+git -C <instance-dir> diff HEAD -- config/instance.yaml registry/projects.yaml registry/agents.yaml
+```
+
+- 첫 줄은 `## main`으로 시작해야 합니다. 주소는 `<repo>`의 것 하나만 나와야 합니다.
+- `log`는 아무것도 출력하지 않아야 합니다. `>`로 시작하는 줄은 GitHub에 없는 커밋이고, `<`로 시작하는 줄은 여기에 없는 커밋입니다. 누구의 커밋인지 먼저 확인합니다.
+- diff에는 직접 채운 것만 있어야 합니다. 아무것도 없으면 다음 두 블록은 건너뜁니다.
+- `status`에 다른 파일이 나오면 그대로 둡니다. 다음 블록은 이 세 파일만 커밋합니다.
+
+```bash
+git -C <instance-dir> commit --only -m "Fill in the settings" -- config/instance.yaml registry/projects.yaml registry/agents.yaml &&
+  git -C <instance-dir> show --stat HEAD
+```
+
+새 커밋이 나옵니다. 이 파일들만 들어 있으면 push합니다. push가 실패하면 원인을 고치고 이 줄만 다시 실행합니다.
+
+```bash
+git -C <instance-dir> push origin <새 커밋의 SHA>:refs/heads/main
+```
+
+이어서 실행합니다.
+
+```bash
 nhctl setup plan repository
 nhctl setup adopt repository --id <저장소 ID> --yes
 nhctl setup plan repository
