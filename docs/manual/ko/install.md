@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 64b6f82b252b7135d353b371510b1930551ca73b86e72267f3a3c4d2d2b07eab -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 22f1e3bbe707eb3bba02af4efe6354c40ce8b82b03e8ea7b31d5b26c67e3e950 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -56,6 +56,8 @@ Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-se
 | `nhctl setup confirm <대상> --yes` | 화면에서만 볼 수 있고 명령으로는 읽을 수 없는 것을 확인했다고 적어 둡니다 |
 
 - `plan`에 준 옵션은 `apply`에도 똑같이 줍니다.
+- 무언가를 바꾸는 명령은 macOS 사용자마다 한 번에 하나만 실행됩니다. 다른 인스턴스의 명령도 마찬가지입니다. 앞의 명령이 끝나지 않았으면 다음 명령은 `Another command of setup has not ended yet`라고 하며
+  어느 명령인지 알려 주고 바로 멈춥니다. 브라우저를 기다리는 동안의 `nhctl setup app`도 여기에 들어갑니다.
 - 상태는 `done`(끝남), `to do`(할 일이 있음), `for a person`(사람이 할 일), `waiting`(다음 1시간 점검처럼 먼저 일어나야 하는 일이 있음), `blocked`(다른 단계가 먼저이거나 고칠 것이 있음),
   `left out`(여기서는 필요 없음), `unknown`(네트워크가 끊긴 경우처럼 읽지 못함)입니다.
 - **언제 멈춰도 됩니다.** 상태는 늘 GitHub, Orca, 파일에서 읽습니다. 그래서 `status`가 지금 위치를 알고, 같은 단계를 다시 실행하면 멈춘 데서 이어집니다.

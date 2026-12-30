@@ -183,11 +183,14 @@ def look_webhook(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
 
 def confirm_webhook(setup: Setup, what: str) -> str:
     """Notes for which App and which automation a person has pasted the address."""
-    found = Orca(setup.tools).automation(setup.record.id(WEBHOOK) or "")
+    bot, known, there = the_bot(setup), setup.record.id(WEBHOOK), Orca(setup.tools).automations()
+    found = next((item for item in there if item["id"] == known), None)
     if found is None:
         raise Blocked(f"There is no automation for the webhook yet. First: nhctl setup plan {WEBHOOK}")
+    if (found.get("bot") or {}).get("botId") != bot["id"]:
+        raise Blocked(f"The automation {known} does not run as {bot['name']} any more. Look at it in Orca. Nothing was noted.")
     # With two of one name, nobody knows whose address was copied.
-    check_only_one(setup, WEBHOOK)
+    _check_name(setup, KINDS[WEBHOOK], found["name"], known, there)
     events = app.about(setup).get("events") or []
     missing = [event for event in app.EVENTS if event not in events]
     if missing:
@@ -372,9 +375,9 @@ def _check_free(setup: Setup, kind: Automation, fields: Mapping[str, Any], bot: 
     _check_name(setup, kind, fields["name"])
 
 
-def _check_name(setup: Setup, kind: Automation, name: str, known: Optional[str] = None) -> None:
-    """Blocked when another automation than the known one has this name. Nobody could tell the two apart in Orca."""
-    same = [item["id"] for item in Orca(setup.tools).automations() if item["name"] == name and item["id"] != known]
+def _check_name(setup: Setup, kind: Automation, name: str, known: Optional[str] = None, there: Optional[list] = None) -> None:
+    """Blocked when another automation than the known one has this name. Nobody could tell the two apart in Orca. there: the list of Orca, when it was just read."""
+    same = [item["id"] for item in (Orca(setup.tools).automations() if there is None else there) if item["name"] == name and item["id"] != known]
     if not same:
         return
     mine = f"When it is the one of this instance: nhctl setup adopt {kind.what} --id <ID> --yes. When" if known is None else f"The one of this instance is {known}, and it keeps its name for now. Rename or delete the other one in Orca, or, when"

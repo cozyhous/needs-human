@@ -108,7 +108,8 @@ def look_settings(setup: Setup, options: Optional[argparse.Namespace]) -> Report
     if setup.folder is None:
         return Report(TODO, [setup.problem], [_how_to_start("<absolute path>")])
     path = setup.path
-    pointer = _look_pointer(setup, bool(options is not None and options.folder))
+    planned = planned_settings(setup, options) if options is not None else None
+    pointer = _look_pointer(setup, bool(options is not None and options.folder), planned.fields["repository"] if planned is not None else None)
     if options is not None and path.is_dir() and setup.git.is_checkout() and setup.git.head() is not None:
         _check_instance(setup)
         if changes:
@@ -179,8 +180,8 @@ def check_first_files(setup: Setup) -> None:
         raise Blocked(f"There are other files in {path}: {', '.join(other[:10])}. The first commit has only the files that setup made. Move the others away, or commit them later yourself.")
 
 
-def _look_pointer(setup: Setup, wanted: bool) -> tuple:
-    """(facts, actions) for the file that names the instance folder. wanted: this instance is to be the one of this user (--folder)."""
+def _look_pointer(setup: Setup, wanted: bool, repository: Optional[str]) -> tuple:
+    """(facts, actions) for the file that names the instance folder. wanted: this instance is to be the one of this user (--folder). repository: the one in the settings as this plan leaves them."""
     pointer, path = config.pointer_file(), setup.path
     try:
         named: Optional[str] = pointer.read_text(encoding="utf-8").strip() if os.path.lexists(pointer) else None
@@ -205,7 +206,8 @@ def _look_pointer(setup: Setup, wanted: bool) -> tuple:
             _check_instance(setup)
         elif any(not (path / name).is_file() for name in (SETTINGS, PROJECTS, AGENTS)):
             raise Changed(f"The files of the instance are not in {path} any more. {pointer} was not made.")
-        if config.read_partial(path).fields["repository"] != setup.partial.fields["repository"]:
+        # The settings as they are on the disk now, not as this command has read them.
+        if config.read_partial(path).fields["repository"] != repository:
             raise Changed(f"The settings in {path} name another repository than when the plan was made. {pointer} was not made.")
 
     return [], [Action(str(pointer), "missing", f"one line: {path}", lambda: setup.tools.write(pointer, f"{path}\n".encode(), new=True), check)]

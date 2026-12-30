@@ -73,7 +73,7 @@ def add_parsers(setup: argparse._SubParsersAction, run: Callable[..., None]) -> 
     run(status, show_status)
     for name, text, function in (
         ("plan", "what a step would change, with the ID of the plan; changes nothing", show_plan),
-        ("apply", "carry out the plan with this ID, and look again", apply_plan),
+        ("apply", "carry out the plan with this ID, and look again", _alone(apply_plan)),
     ):
         command = setup.add_parser(name, help=text)
         steps = command.add_subparsers(dest="step", metavar="<step>", required=True)
@@ -91,12 +91,12 @@ def add_parsers(setup: argparse._SubParsersAction, run: Callable[..., None]) -> 
     adopt.add_argument("what", choices=list(ADOPT))
     adopt.add_argument("--id", required=True, dest="known_id", metavar="ID")
     adopt.add_argument("--yes", action="store_true", required=True, help="the owner has looked at it, and it is the right one")
-    run(adopt, take_over)
+    run(adopt, _alone(take_over))
     confirm = setup.add_parser("confirm", help="note what a person has seen on a screen and no command can read")
     confirm.add_argument("what", choices=[*CONFIRM, trial.DELIVERY])
     confirm.add_argument("--run", metavar="ID", help=f"with {trial.DELIVERY}: the run of the webhook automation that sent the answer to the session")
     confirm.add_argument("--yes", action="store_true", required=True, help="a person has seen it")
-    run(confirm, note_confirmation)
+    run(confirm, _alone(note_confirmation))
     healthy = setup.add_parser("health", help="whether the last scheduled check has read everything; exits with 1 when it has not")
     healthy.add_argument("--since", metavar="TIME", help="the check has to be later than this, with a time zone (default: 75 minutes ago)")
     run(healthy, show_health)
@@ -104,11 +104,11 @@ def add_parsers(setup: argparse._SubParsersAction, run: Callable[..., None]) -> 
     make.add_argument("--name", help="name of the App, which has to be unique on GitHub (default <owner>-needs-human); you can still change it in the browser")
     make.add_argument("--again", action="store_true", help="a person has looked: the App of the last try is not there, or another one is wanted")
     make.add_argument("--manual", action="store_true", help="only print the page of GitHub with the values filled in; the key then comes with import-key")
-    run(make, lambda args, out, err, tools=None: app.make(_setup(args, tools), args, out))
+    run(make, _alone(lambda args, out, err, tools: app.make(_setup(args, tools), args, out)))
     key = setup.add_parser("import-key", help="for a person in their own terminal: put the downloaded key of the App into the Keychain")
     key.add_argument("file", help="the .pem file that the browser saved")
     key.add_argument("--app-id", type=_number, metavar="ID", help="the ID on the page of the App; needed when the settings have none")
-    run(key, lambda args, out, err, tools=None: app.import_key(_setup(args, tools), args, out))
+    run(key, _alone(lambda args, out, err, tools: app.import_key(_setup(args, tools), args, out)))
 
 
 def with_instance(out: TextIO, args: argparse.Namespace) -> Any:
@@ -206,6 +206,16 @@ def apply_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Option
     out.write(f"{step.name}\t{after.state}\t{step.text}\n")
     _write_report(out, after)
     return 0 if after.state == DONE else 1
+
+
+def _alone(command: Callable[..., int]) -> Callable[..., int]:
+    """The same command, while no other one of setup writes. It reads everything only after that, also the plan that it compares its ID with."""
+    def run(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
+        tools = tools or Tools()
+        with tools.alone(" ".join(word for word in ("nhctl setup", args.command, getattr(args, "step", None) or getattr(args, "what", None)) if word)):
+            return command(args, out, err, tools)
+
+    return run
 
 
 def _planned(setup: Setup, step: Step, args: argparse.Namespace) -> Optional[config.Partial]:

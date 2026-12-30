@@ -622,6 +622,20 @@ class SetupCase(unittest.TestCase):
     def git(self, *args: str) -> str:
         return subprocess.run(["git", "-C", str(self.world.folder), *args], capture_output=True, text=True, check=True).stdout.strip()
 
+    def other_command(self, text: str, *args: str) -> list:
+        """Another command of setup starts right before the program with this text in its command, as from another window. The list gets its (exit code, output, errors)."""
+        said: list = []
+
+        def start() -> None:
+            kept = config._folder, config._instance
+            try:
+                said.append(self.nhctl("setup", *args))
+            finally:
+                config._folder, config._instance = kept
+
+        self.world.meanwhile.append((text, start))
+        return said
+
     def look_for_secrets(self):
         """In everything that was printed, shown in the browser, given to a program or written, also inside the objects of git."""
         thread = getattr(self.world, "thread", None)

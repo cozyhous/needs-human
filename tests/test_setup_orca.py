@@ -585,6 +585,10 @@ class WebhookTest(StepCase):
         self.assert_refused("webhook", says=f"already: auto_7. .*The one of this instance is {found['id']}.*Rename or delete the other one in Orca")
         self.confirm("webhook", says="already: auto_7")
         twin["name"] = "mine"
+        bot = found["bot"]["botId"]
+        found["bot"]["botId"] = "bot_other"
+        self.confirm("webhook", says=f"The automation {found['id']} does not run as Operator any more.*Nothing was noted")
+        found["bot"]["botId"] = bot
         self.confirm("webhook")
         self.assertEqual(self.state("webhook"), "done")
 

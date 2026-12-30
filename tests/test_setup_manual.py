@@ -220,22 +220,29 @@ class CommitBlockTest(unittest.TestCase):
             text = (MANUALS / language / "setup.md").read_text(encoding="utf-8")
             for message in ("Fill in the settings", "Make the issue forms"):
                 block, = [block for block in re.findall(r"(?ms)^```bash\n(.*?)^```$", text) if message in block]
+                forms = sorted(form.stem for form in (ROOT / "templates" / "instance" / "issue-forms" / language).iterdir())
+                if message == "Make the issue forms":
+                    self.assertIn(f"set -- .github/ISSUE_TEMPLATE/{{{','.join(forms)}}}.yml", block)
                 for shell in ("/bin/bash", "/bin/zsh"):
                     with self.subTest(language=language, message=message, shell=shell):
                         self.setUp()
                         self.add("config/instance.yaml")
                         if message == "Make the issue forms":
-                            self.add(".github/ISSUE_TEMPLATE/request.yml")
+                            for form in forms:
+                                self.add(f".github/ISSUE_TEMPLATE/{form}.yml")
                         command = block.replace("<instance-dir>", shlex.quote(str(self.folder)))
                         yield message, lambda command=command, shell=shell: subprocess.run([shell, "-c", command], capture_output=True, text=True, timeout=60, check=False, env=self.environment)
 
     def test_only_these_files(self):
+        """Two files of somebody else stay as they are: one that is staged, and one in the folder of the forms that no commit has."""
         for message, follow in self.each():
             self.add("mine.txt")
             self.git("add", "mine.txt")
+            self.add(".github/ISSUE_TEMPLATE/mine.local")
             self.assertIn(message, follow().stdout)
-            files = ["config/instance.yaml"] if message == "Fill in the settings" else [".github/ISSUE_TEMPLATE/request.yml", "config/instance.yaml"]
-            self.assertEqual((self.git("show", "--name-only", "--format=").split(), self.git("status", "--porcelain")), (files, "A  mine.txt\n"))
+            forms = [] if message == "Fill in the settings" else [f".github/ISSUE_TEMPLATE/{name}.yml" for name in ("approval", "config", "decision", "discussion", "request", "review")]
+            self.assertEqual(self.git("show", "--name-only", "--format=").split(), [*forms, "config/instance.yaml"])
+            self.assertEqual(self.git("status", "--porcelain", "--untracked-files=all").splitlines(), ["A  mine.txt", "?? .github/ISSUE_TEMPLATE/mine.local"])
 
     def test_other_branch(self):
         for _message, follow in self.each():
@@ -373,7 +380,7 @@ class SecondInstanceTest(SetupCase):
         self.assertEqual({step: self.state(step) for step in ("app", "installation", "watches", "webhook", "trial")}, {"app": "done", "installation": "done", "watches": "left out", "webhook": "left out", "trial": "left out"})
         after = self.snapshot()["files"]
         self.assertEqual({name: after.get(name) for name in before}, before)
-        self.assertEqual({name.split("/")[0] for name in after if name not in before}, {"inbox", "second-state"})
+        self.assertEqual({name if name.startswith(".") else name.split("/")[0] for name in after if name not in before}, {"inbox", "second-state", ".config/needs-human/setup.lock"})
         self.assertEqual((list(self.world.keychain), self.world.automations), ([("alice", "second-key")], []))
 
 

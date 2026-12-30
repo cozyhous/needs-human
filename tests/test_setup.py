@@ -3,7 +3,9 @@
 import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -14,7 +16,7 @@ from nhctl.errors import NhctlError
 from nhctl.setup import base, board, labels, orca, run, yamltext
 from nhctl.setup.base import Tools, cleaned
 
-from tests.setup_world import BEFORE, LATE, LOST, Killed, SetupCase
+from tests.setup_world import BEFORE, LATE, LOST, FakeTools, Killed, SetupCase
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = "config/instance.yaml"
@@ -260,6 +262,30 @@ class RefusalTest(SetupCase):
                 subprocess.run(["git", "-C", str(other), "commit", "--quiet", "--allow-empty", "-m", "x"], check=True)
                 self.assert_stops("settings", "--folder", self.world.folder, says=says, change=change, late=True)
                 self.assertEqual(pointer.exists(), "is there now" in says)
+
+    def test_settings_that_change_before_a_file_names_the_folder(self):
+        """The plan was for one repository. The settings on the disk name another one when it comes to the last file."""
+        settings, pointer = self.world.folder / SETTINGS, self.world.home / ".config" / "needs-human" / "instance"
+        known, _out = self.plan("settings", "--folder", self.world.folder, *self.ANSWERS)
+
+        def write(tools, path, content, mode=0o644, new=False, real=FakeTools.write):
+            real(tools, path, content, mode, new)
+            if path.name == ".gitignore":
+                settings.write_text(settings.read_text(encoding="utf-8").replace("alice/inbox", "alice/other"), encoding="utf-8")
+
+        with mock.patch.object(FakeTools, "write", write):
+            code, _out, err = self.nhctl("setup", "apply", "settings", "--folder", self.world.folder, *self.ANSWERS, "--yes", "--plan", known)
+        self.assertEqual((code, pointer.exists()), (1, False))
+        self.assertIn(f"The settings in {self.world.folder} name another repository than when the plan was made. {pointer} was not made", err)
+
+    def test_example_that_was_copied_before(self):
+        """The file is there, without a repository, and the same plan fills it in and names the folder."""
+        (self.world.folder / "config").mkdir(parents=True)
+        shutil.copy(ROOT / "templates" / "instance" / SETTINGS, self.world.folder / SETTINGS)
+        _code, out = self.apply("settings", "--folder", self.world.folder, *self.ANSWERS)
+        self.assertRegex(out, r"5\. done: \S+/needs-human/instance\nsettings\tto do\t")
+        self.assertRegex(out, "-> fill in board.owner .*--set board.owner=<value>\n")
+        self.assertEqual((self.world.home / ".config" / "needs-human" / "instance").read_text(encoding="utf-8"), f"{self.world.folder}\n")
 
     def test_folder_of_somebody_else(self):
         self.world.folder.mkdir()
@@ -1025,6 +1051,24 @@ class CommandTest(SetupCase):
 
                 with contextlib.redirect_stderr(out):
                     cli.build_parser().parse_args(["setup", "apply", *args])
+
+    def test_one_command_at_a_time(self):
+        """The lock of a command that was killed is gone with it. What only reads does not wait."""
+        code = "import sys, time; from nhctl.setup.base import Tools\nwith Tools().alone('nhctl setup app'): print('in', flush=True); time.sleep(60)"
+        other = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(other.stdout.close)
+        self.assertEqual(other.stdout.readline(), "in\n")
+        options = ("settings", "--folder", self.world.folder, *self.ANSWERS)
+        known, _out = self.plan(*options)
+        for command in (("apply", *options, "--yes", "--plan", known), ("adopt", "board", "--id", "x", "--yes"), ("confirm", "views", "--yes"), ("app",), ("import-key", "x.pem")):
+            with self.subTest(command=command[0]):
+                code, out, err = self.nhctl("setup", *command)
+                self.assertEqual((code, out, self.world.folder.exists()), (1, "", False))
+                self.assertIn(f"Another command of setup has not ended yet: nhctl setup app, process {other.pid}. Nothing was changed. Run this again when that one has ended", err)
+        other.kill()
+        other.wait()
+        self.assertEqual(self.nhctl("setup", "apply", *options, "--yes", "--plan", known)[0], 0)
+        self.assertEqual((self.world.home / ".config" / "needs-human" / "setup.lock").read_text(encoding="utf-8"), "")
 
     def test_folder_and_instance_together(self):
         _code, _out, err = self.nhctl("--instance", self.world.folder, "setup", "plan", "settings", "--folder", self.world.folder)

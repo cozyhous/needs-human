@@ -457,14 +457,19 @@ nhctl projects
   issues, a Decision or Approval form that does not assign the owner, and a state folder that belongs to another repository.
 
 Now commit `config/instance.yaml` together with the forms. `nhctl self-update` refuses an instance folder that has
-changes in tracked files, and then the operator bot is woken every hour. Look at the changes first, as in step 4 (`status`, `log`, `diff`). This block has the same conditions as the one there:
+changes in tracked files, and then the operator bot is woken every hour. Look at the changes first, as in step 4 (`status`, `log`, `diff`). This block has the same conditions as the one there. It takes the settings and
+the six files that you have just made. Any other file in the folder of the forms stays as it is:
 
 ```bash
-test "$(git -C <instance-dir> branch --show-current)" = main &&
-  git -C <instance-dir> diff --cached --quiet -- config/instance.yaml .github/ISSUE_TEMPLATE &&
-  git -C <instance-dir> add -N -- .github/ISSUE_TEMPLATE &&
-  git -C <instance-dir> commit --only -m "Make the issue forms" -- config/instance.yaml .github/ISSUE_TEMPLATE &&
-  git -C <instance-dir> show --stat HEAD
+(
+  cd <instance-dir> &&
+    set -- .github/ISSUE_TEMPLATE/{approval,config,decision,discussion,request,review}.yml &&
+    test "$(git branch --show-current)" = main &&
+    git diff --cached --quiet -- config/instance.yaml "$@" &&
+    git add -N -- "$@" &&
+    git commit --only -m "Make the issue forms" -- config/instance.yaml "$@" &&
+    git show --stat HEAD
+)
 ```
 
 When only these files are in the new commit, push it as in step 4: `git -C <instance-dir> push origin <SHA of the new commit>:refs/heads/main`.

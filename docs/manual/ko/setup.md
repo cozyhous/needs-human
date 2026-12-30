@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 87b6541b2a1b6cfc59db6db0cbbbbea7b496afc76da7019ce58439e6203822ed -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 d51d18e09cc5e745e89713195e88e4aa1601664bc7294d3dda03eb1c66b5b1e9 -->
 
 # needs-human 처음 구성하기
 
@@ -446,14 +446,19 @@ nhctl projects
   Decision·Approval 양식, 다른 저장소가 쓰는 상태 폴더도 알립니다.
 
 이제 `config/instance.yaml`을 양식과 함께 커밋합니다. 추적하는 파일에 커밋하지 않은 변경이 남아 있으면 `nhctl self-update`가 인스턴스 폴더의
-갱신을 거절하고, 그 때문에 운영 봇이 매시간 깨어납니다. 4단계처럼 무엇이 바뀌었는지 먼저 봅니다(`status`, `log`, `diff`). 이 블록의 조건은 4단계의 블록과 같습니다.
+갱신을 거절하고, 그 때문에 운영 봇이 매시간 깨어납니다. 4단계처럼 무엇이 바뀌었는지 먼저 봅니다(`status`, `log`, `diff`). 이 블록의 조건은 4단계의 블록과 같습니다. 설정 파일과 방금 만든
+여섯 파일만 커밋하고, 양식 폴더에 있는 다른 파일은 그대로 둡니다.
 
 ```bash
-test "$(git -C <instance-dir> branch --show-current)" = main &&
-  git -C <instance-dir> diff --cached --quiet -- config/instance.yaml .github/ISSUE_TEMPLATE &&
-  git -C <instance-dir> add -N -- .github/ISSUE_TEMPLATE &&
-  git -C <instance-dir> commit --only -m "Make the issue forms" -- config/instance.yaml .github/ISSUE_TEMPLATE &&
-  git -C <instance-dir> show --stat HEAD
+(
+  cd <instance-dir> &&
+    set -- .github/ISSUE_TEMPLATE/{approval,config,decision,discussion,request,review}.yml &&
+    test "$(git branch --show-current)" = main &&
+    git diff --cached --quiet -- config/instance.yaml "$@" &&
+    git add -N -- "$@" &&
+    git commit --only -m "Make the issue forms" -- config/instance.yaml "$@" &&
+    git show --stat HEAD
+)
 ```
 
 새 커밋에 이 파일들만 들어 있으면 4단계처럼 push합니다: `git -C <instance-dir> push origin <새 커밋의 SHA>:refs/heads/main`

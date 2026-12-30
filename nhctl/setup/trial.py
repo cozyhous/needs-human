@@ -165,6 +165,8 @@ def _look_new(setup: Setup, notes: Notes, options: argparse.Namespace, facts: li
         notes.data = {}
         notes.set(version=1, state=OPEN, mark=setup.tools.mark(), started_at=_stamp(setup), agent=agent.id, project=agent.project, bot=bot["id"], repository=setup.value("repository"),
                   automations={what: {"id": item["id"], "name": item["name"], "before": bool(item.get("enabled")), "as": _hash(item)} for what, item in ours.items()})
+        # All of them once more, as when the trial goes on after a stop.
+        _check_stage(setup, notes, 1, "It was not turned on.")
         _turn_on(setup, notes, WEBHOOK)
 
     webhook = ours[WEBHOOK]
@@ -334,7 +336,7 @@ def _filed(setup: Setup, notes: Notes, seen: _Seen) -> _Stage:
         _file(setup, notes)
 
     return _Stage(2, "2 decision: not filed yet", TODO, actions=[
-        Action(f"a new issue in {setup.value('repository')} (ID {setup.value('repository_id')})", "there is none", f"a Decision of {notes.data['agent']} for the project {notes.data['project']}: {title}", run, lambda: None,
+        Action(f"a new issue in {setup.value('repository')} (ID {setup.value('repository_id')})", "there is none", f"a Decision of {notes.data['agent']} for the project {notes.data['project']}: {title}", run, lambda: _check_stage(setup, notes, 2, "No issue was filed."),
                effect="its number is noted", detail=body.splitlines()), ask])
 
 
@@ -509,7 +511,10 @@ def _off_action(notes: Notes, orca: Orca, what: str) -> Action:
         if now is None or _hash(now) != entry["as"]:
             raise Changed(f"The automation {entry['id']} was changed since the plan was made. Nothing was changed.")
 
-    return Action(f"automation {entry['id']}", f"\"{entry['name']}\" is on, turned on by the trial", "it is off, as before", lambda: orca.turn(entry["id"], False), check)
+    if notes.seen_on(what):
+        return Action(f"automation {entry['id']}", f"\"{entry['name']}\" is on, turned on by the trial", "it is off, as before", lambda: orca.turn(entry["id"], False), check)
+    return Action(f"automation {entry['id']}", f"\"{entry['name']}\" is on. The trial was stopped when it was about to turn it on, so nobody can tell whether the trial or somebody else did", "it is off, as before the trial",
+                  lambda: orca.turn(entry["id"], False), check, effect=f"the owner decides whether it goes off. When it has to stay on, turn it on again afterwards: orca automations edit {entry['id']} --enabled")
 
 
 def _turn_on(setup: Setup, notes: Notes, what: str) -> None:

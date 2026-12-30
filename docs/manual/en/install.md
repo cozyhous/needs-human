@@ -54,6 +54,8 @@ do. It must never see the key of the App or the webhook URL.
 | `nhctl setup confirm <what> --yes` | notes what you have seen on a screen and no command can read |
 
 - Options of `plan` belong to `apply` too. Give both the same ones.
+- Commands that change something run one at a time for each macOS user, also those of another instance. While one runs, the next one stops at once with `Another command of setup has not ended yet` and says which one it is.
+  `nhctl setup app` is one of them, for as long as it waits for the browser.
 - The states are `done`, `to do`, `for a person`, `waiting` (something else has to happen first, such as the next hourly check), `blocked` (another step comes first, or something has to
   be corrected), `left out` (not needed here) and `unknown` (it could not be read, for example without a network).
 - **You can stop at any time.** The state is always read from GitHub, Orca and the files, so `status` knows where you are, and the same step goes on where it stopped.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import http.client
 import json
@@ -17,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterable, Iterator, Mapping, Optional, Sequence
 
 from .. import config, former
 from ..errors import NhctlError
@@ -36,6 +38,8 @@ UNKNOWN = "unknown"
 
 # Seconds that a program may take.
 TIMEOUT = 60.0
+# Beside the file that names the instance folder. It is the same one for all instances of this user, because they share Orca, the skills and the global instructions.
+LOCK_NAME = "setup.lock"
 # What the programs that setup starts do not get from the environment: it would choose another instance, folder or repository.
 _REMOVED = ("NHCTL_", "NH_", "GIT_")
 _REMOVED_NAMES = ("GH_REPO", "GH_HOST", *former.VARIABLES, *former.SCRIPT_VARIABLES)
@@ -177,6 +181,30 @@ class Tools:
         finally:
             if os.path.lexists(temp):
                 os.unlink(temp)
+
+    @contextlib.contextmanager
+    def alone(self, command: str) -> Iterator[None]:
+        """Keeps out every other command of setup that writes, until this one has ended. Each of them reads the notes at its start and writes all of them, so two at a time would undo what the
+        other one has noted. The system lets go of the lock when the process ends, however it ends."""
+        path = config.pointer_file().with_name(LOCK_NAME)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            file = open(path, "a+", encoding="utf-8")
+        except OSError as exc:
+            raise NhctlError(f"Could not open {path} ({exc.strerror}). Nothing was changed.") from None
+        with file:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                file.seek(0)
+                raise NhctlError(f"Another command of setup has not ended yet: {cleaned(file.read()) or 'it has not said which one'}. Nothing was changed. Run this again when that one has ended.") from None
+            file.truncate(0)
+            file.write(f"{command}, process {os.getpid()}\n")
+            file.flush()
+            try:
+                yield
+            finally:
+                file.truncate(0)
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
