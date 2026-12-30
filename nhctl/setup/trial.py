@@ -477,11 +477,12 @@ def _look_cancel(setup: Setup, notes: Notes) -> Report:
         if entry["before"] or not notes.turned_on(what):
             facts.append(f"\"{entry['name']}\": the trial has not turned it on")
         elif now is None:
-            facts.append(f"\"{entry['name']}\" ({entry['id']}) is gone, or it runs as another bot. It is left alone")
+            facts.append(f"\"{entry['name']}\" ({entry['id']}) is gone, or it runs as another bot. It is left alone. The owner looks in Orca whether it is on")
         elif not now.get("enabled"):
             facts.append(f"\"{entry['name']}\" is off already")
         elif _hash(now) != entry["as"]:
-            facts.append(f"\"{entry['name']}\" ({entry['id']}) was changed since the trial has turned it on, so it is left alone, and it is ON. The owner decides: orca automations edit {entry['id']} --disabled")
+            who = "" if notes.by_trial(what) else " Nobody can tell whether the trial or somebody else has turned it on."
+            facts.append(f"\"{entry['name']}\" ({entry['id']}) has other settings than when the trial began.{who} {_owner_decides(entry)}")
         else:
             actions.append(_off_action(notes, orca, what))
     if notes.data.get("issue"):
@@ -543,7 +544,7 @@ def _off_action(notes: Notes, orca: Orca, what: str) -> Action:
 
 def _turn_on(setup: Setup, notes: Notes, what: str) -> None:
     """Notes it first. Only an automation that still is as it was when the trial began is turned on: that is what the owner has agreed to. One that was on then stays on, without a call and without that note.
-    Orca cannot turn one on under a condition, so the last look is right before the call, and there is another one right after it."""
+    Orca cannot turn one on under a condition, so all automations of the trial are looked at right before the call, and this one right after it."""
     orca, entry = Orca(setup.tools), notes.data["automations"][what]
     _check_as_before(notes, orca, what)
     if not entry["before"]:
@@ -554,10 +555,15 @@ def _turn_on(setup: Setup, notes: Notes, what: str) -> None:
         except NhctlError:
             notes.set_turned_on(what, earlier)
             raise
-        orca.turn(entry["id"], True)
+        try:
+            orca.turn(entry["id"], True)
+        except NhctlError as exc:
+            raise type(exc)(f"{exc} {_after_error(notes, orca, what)}".rstrip()) from None
         now = orca.automation(entry["id"])
         if now is None or not now.get("enabled"):
             raise Blocked(f"Orca has not turned on \"{entry['name']}\".")
+        if not _same_bot(notes, now):
+            raise Blocked(f"\"{entry['name']}\" ({entry['id']}) runs as another bot since it was turned on, so it may belong to somebody else now. {_owner_decides(entry)}")
         if not _as_agreed(notes, what, now):
             orca.turn(entry["id"], False)
             notes.set_turned_on(what, earlier)
@@ -566,16 +572,45 @@ def _turn_on(setup: Setup, notes: Notes, what: str) -> None:
 
 
 def _check_as_before(notes: Notes, orca: Orca, what: str) -> None:
-    entry, now = notes.data["automations"][what], _ours_now(notes, orca)[what]
-    if not _as_agreed(notes, what, now):
-        raise Changed(f"The automation {entry['id']} is gone, runs as another bot, or has other settings than when the trial began. It was not turned on.")
-    if bool(now.get("enabled")) != entry["before"]:
-        raise Changed(f"Somebody has turned \"{entry['name']}\" ({entry['id']}) {_on(now)} since the plan was made. It stays like that, and nothing was noted about it.")
+    """All automations of the trial: the others have to be as the stages before have left them, also in the moment before this one is turned on."""
+    entry = notes.data["automations"][what]
+    for each, now in _ours_now(notes, orca).items():
+        known, stays = notes.data["automations"][each], "" if entry["before"] else f" \"{entry['name']}\" was not turned on."
+        if not _as_agreed(notes, each, now):
+            raise Changed(f"The automation \"{known['name']}\" ({known['id']}) is gone, runs as another bot, or has other settings than when the trial began.{stays}")
+        noted = each != what and notes.turned_on(each)
+        if noted and not notes.seen_on(each):
+            # The trial was stopped when it was about to turn that one on, so it may be either. It has a step of its own.
+            continue
+        if bool(now.get("enabled")) != (known["before"] or noted):
+            raise Changed(f"Somebody has turned \"{known['name']}\" ({known['id']}) {_on(now)} since the plan was made. It stays like that, and nothing was noted about it.{stays}")
+
+
+def _after_error(notes: Notes, orca: Orca, what: str) -> str:
+    """What Orca says about an automation when the call that turns it on has ended with an error. It may have worked all the same."""
+    entry = notes.data["automations"][what]
+    try:
+        now = orca.automation(entry["id"])
+    except NhctlError:
+        return ""
+    if now is None or not now.get("enabled"):
+        return f"\"{entry['name']}\" ({entry['id']}) is {_on(now)} now."
+    if _as_agreed(notes, what, now):
+        return f"\"{entry['name']}\" ({entry['id']}) is on now, with the settings that it had when the trial began."
+    return f"\"{entry['name']}\" ({entry['id']}) runs as another bot or has other settings than when the trial began. Nobody can tell whether the trial or somebody else has turned it on. {_owner_decides(entry)}"
+
+
+def _owner_decides(entry: Mapping[str, Any]) -> str:
+    return f"It is left alone, and it is ON. The owner decides: orca automations edit {entry['id']} --disabled"
+
+
+def _same_bot(notes: Notes, item: Mapping[str, Any]) -> bool:
+    return (item.get("bot") or {}).get("botId") == notes.data["bot"]
 
 
 def _as_agreed(notes: Notes, what: str, item: Optional[Mapping[str, Any]]) -> bool:
     """Whether it runs as the bot of the trial, with the settings that it had when the trial began."""
-    return item is not None and (item.get("bot") or {}).get("botId") == notes.data["bot"] and _hash(item) == notes.data["automations"][what]["as"]
+    return item is not None and _same_bot(notes, item) and _hash(item) == notes.data["automations"][what]["as"]
 
 
 def _note_on(setup: Setup, notes: Notes, what: str, by_trial: bool = False) -> None:

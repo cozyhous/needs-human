@@ -538,37 +538,39 @@ class ChangedTest(TrialCase):
         self.assertFalse(found["enabled"])
 
     def test_changed_right_after_the_note_before_the_call(self):
-        """The note that one is about to be turned on takes a moment, and Orca is asked once more after it. Without the call, the note is taken back."""
-        for what, change, says in (
-            (WEBHOOK, lambda found: found["bot"].update(resultsTo="issue"), "has other settings than when the trial began. It was not turned on"),
-            (WEBHOOK, lambda found: found.update(enabled=True), "Somebody has turned .* on since the plan was made"),
-            (AGENT_WAIT, lambda found: found.update(prompt="do something else"), "has other settings than when the trial began. It was not turned on"),
-            (HOURLY, lambda found: found.update(enabled=True), "Somebody has turned .* on since the plan was made"),
+        """The note that one is about to be turned on takes a moment, and Orca is asked once more after it, about all automations of the trial. Without the call, the note is taken back."""
+        keys = {WEBHOOK: "webhook", HOURLY: "hourly", AGENT_WAIT: "agent-wait"}
+        other, prompt, on, off = "has other settings than when the trial began", {"prompt": "do something else"}, {"enabled": True}, {"enabled": False}
+        for what, changed, change, says in (
+            (WEBHOOK, WEBHOOK, prompt, other), (WEBHOOK, WEBHOOK, {"bot": {"botId": "bot_other"}}, "runs as another bot"), (WEBHOOK, WEBHOOK, on, "Somebody has turned .* on since"),
+            (WEBHOOK, HOURLY, on, "Somebody has turned .* on since"), (WEBHOOK, HOURLY, prompt, other),
+            (AGENT_WAIT, AGENT_WAIT, prompt, other), (AGENT_WAIT, AGENT_WAIT, on, "Somebody has turned .* on since"),
+            (AGENT_WAIT, WEBHOOK, off, "Somebody has turned .* off since"), (AGENT_WAIT, WEBHOOK, prompt, other), (AGENT_WAIT, HOURLY, on, "Somebody has turned .* on since"),
+            (HOURLY, HOURLY, on, "Somebody has turned .* on since"), (HOURLY, AGENT_WAIT, off, "Somebody has turned .* off since"), (HOURLY, WEBHOOK, off, "Somebody has turned .* off since"),
         ):
-            with self.subTest(what=what, says=says):
+            with self.subTest(what=what, changed=changed, change=change):
                 self.setUp()
                 if what != WEBHOOK:
                     self.delivered()
-                found, known, real = self.world.automation(what), self.plan("trial")[0], trial.Notes.set_automation
-                key = {WEBHOOK: "webhook", HOURLY: "hourly", AGENT_WAIT: "agent-wait"}[what]
+                target, found, known, real = self.world.automation(what), self.world.automation(changed), self.plan("trial")[0], trial.Notes.set_automation
 
                 def noted(notes, noted_what, **values):
                     real(notes, noted_what, **values)
-                    if noted_what == key and "turned_on_at" in values:
-                        change(found)
+                    if noted_what == keys[what] and "turned_on_at" in values:
+                        found.update(change)
 
-                self.world.journal.clear()
+                before = len(self.world.commands)
                 with mock.patch.object(trial.Notes, "set_automation", noted):
                     code, _out, err = self.nhctl("setup", "apply", "trial", "--yes", "--plan", known)
                 self.assertEqual(code, 1)
-                self.assertRegex(err, says)
-                self.assertEqual([line for line in self.world.journal if "--enabled" in line and found["id"] in line], [])
-                self.assertNotIn("turned_on_at", json.loads(self.notes().read_text(encoding="utf-8"))["automations"][key])
-                on = found["enabled"]
-                self.assert_at("webhook", "blocked")
-                self.assertNotIn("nobody can tell", self.plan("trial", "--cancel")[1])
+                self.assertRegex(err, f"{says}.*{re.escape(target['name'])}. was not turned on")
+                self.assertEqual([command for command in self.world.commands[before:] if f"{target['id']} --enabled" in command], [])
+                self.assertNotIn("turned_on_at", json.loads(self.notes().read_text(encoding="utf-8"))["automations"][keys[what]])
+                self.assertEqual(self.report("trial")["state"], "blocked")
+                self.assertNotIn("obody can tell", self.plan("trial", "--cancel")[1])
+                left = target["enabled"], found["enabled"]
                 self.assertEqual(self.go("--cancel")[0], 0)
-                self.assertEqual(found["enabled"], on, "the trial has not turned it on")
+                self.assertEqual((target["enabled"], found["enabled"]), left, "the trial has not changed them")
 
     def test_changed_while_it_is_turned_on(self):
         """Nothing can keep Orca from that, so the trial looks at it afterwards and turns it off again."""
@@ -585,6 +587,61 @@ class ChangedTest(TrialCase):
                 self.assertFalse(found["enabled"])
                 self.assertNotIn("turned_on_at", json.loads(self.notes().read_text(encoding="utf-8"))["automations"][key])
                 self.assert_at("webhook", "blocked", "has other settings than when the trial began")
+
+    def test_other_bot_while_it_is_turned_on(self):
+        """It may belong to somebody else then, so it is not turned off either."""
+        found = self.world.automation(WEBHOOK)
+        self.world.meanwhile.append((f"{found['id']} --enabled", lambda: found["bot"].update(botId="bot_other")))
+        before = len(self.world.commands)
+        code, out = self.go()
+        self.assertEqual(code, 1)
+        self.assertRegex(out, f"runs as another bot since it was turned on.* it is ON. The owner decides: orca automations edit {found['id']} --disabled")
+        self.assertRegex(self.plan("trial", "--cancel")[1], f"{found['id']}. is gone, or it runs as another bot. It is left alone. The owner looks in Orca whether it is on")
+        self.assertEqual(self.go("--cancel")[0], 0)
+        self.assertEqual([command for command in self.world.commands[before:] if "--disabled" in command], [])
+        self.assertTrue(found["enabled"])
+
+    def test_answer_that_gets_lost_while_it_is_turned_on(self):
+        """Orca has done it, says that it failed, and somebody has changed the automation or not. What there is now is said at once, and what nobody can tell too."""
+        for change, says, cancel, stays in (
+            ({}, "is on now, with the settings that it had when the trial began", "nobody can tell whether the trial or somebody else did", False),
+            ({"prompt": "do something else"}, "has other settings than when the trial began. Nobody can tell whether the trial or somebody else has turned it on. It is left alone, and it is ON. The owner decides",
+             "has other settings than when the trial began. Nobody can tell whether the trial or somebody else has turned it on. It is left alone, and it is ON", True),
+        ):
+            with self.subTest(change=change):
+                self.setUp()
+                found = self.world.automation(WEBHOOK)
+
+                def lost():
+                    found.update(change)
+                    self.world.stop = (self.world.writes + 1, "lost")
+
+                self.world.meanwhile.append((f"{found['id']} --enabled", lost))
+                code, out = self.go()
+                self.world.stop = None
+                self.assertEqual((code, found["enabled"]), (1, True))
+                self.assertRegex(out, f"Orca did not turn on the automation.*{says}")
+                self.assertIn(cancel, self.plan("trial", "--cancel")[1])
+                self.assertEqual(self.go("--cancel")[0], 0)
+                self.assertEqual(found["enabled"], stays)
+
+    def test_call_that_has_done_nothing(self):
+        """The trial goes on with the next plan. Also when Orca does not answer any more, so that nobody can look."""
+        found, real = self.world.automation(WEBHOOK), self.world.orca
+        for says in (f"{found['id']}. is off now", "Its message is not shown here[^\"]*$"):
+            def failed(command):
+                if "--enabled" in command:
+                    self.world.orca = real if "off now" in says else lambda _command: Result(1, "", "down")
+                    return Result(1, "", "error")
+                return real(command)
+
+            self.world.orca = failed
+            code, out = self.go()
+            self.world.orca = real
+            self.assertEqual((code, found["enabled"]), (1, False))
+            self.assertRegex(out.split("Orca did not turn on")[1].split("\n")[0], says)
+        self.go()
+        self.assertTrue(found["enabled"])
 
     def test_note_of_an_earlier_command_stays(self):
         """The command before was stopped at its call, so nobody can tell who turns it on from then on. A later command that makes no call does not take that note away."""
@@ -929,7 +986,7 @@ class CancelTest(TrialCase):
         changed, gone = self.world.automation(HOURLY), self.world.automation(AGENT_WAIT)
         changed["prompt"] = "mine"
         self.world.automations.remove(gone)
-        self.cancel(says=f"was changed since the trial has turned it on, so it is left alone, and it is ON. The owner decides: orca automations edit {changed['id']} --disabled")
+        self.cancel(says=f"has other settings than when the trial began. It is left alone, and it is ON. The owner decides: orca automations edit {changed['id']} --disabled")
         self.assertEqual((changed["enabled"], self.world.automation(WEBHOOK)["enabled"]), (True, False))
 
     def test_one_that_the_trial_was_only_about_to_turn_on(self):
