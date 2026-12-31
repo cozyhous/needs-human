@@ -1,4 +1,4 @@
-<!-- Translated from README.md, SHA-256 ba2ea4c177e0601a31b351f1a9ce8c7f3c1f029ea8ac8d8c9b7d9d20cfeb9bed -->
+<!-- Translated from README.md, SHA-256 a2eb5c6c6018cf368e7d62bcb898632c853ac3584d94194bfa5a68c6d0045fea -->
 
 ![AI 코딩 에이전트가 터미널에서 A-1 명세의 stale-epoch 경우를 어떻게 처리할지 묻는 화면. 선택지 네 개를 보여 주지만 어느 것도 설명하지 않는다.](docs/images/banner.png)
 
@@ -52,13 +52,16 @@ Codex나 Claude 같은 코딩 에이전트에게 일을 맡기면 중간중간 �
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
 ```
 
-그다음 코딩 에이전트에게 아래와 같이 말합니다. 한국어로 "`<tool-dir>`에 있는 needs-human을 설치해 줘. 그 폴더의 `skills/needs-human-setup/SKILL.md`를 읽고 따라 줘."라고 해도 됩니다.
+그다음 코딩 에이전트에게 아래와 같이 말합니다. 한국어로 "`<tool-dir>`에 있는 needs-human을 설치하려고 해. 그 폴더의 `skills/needs-human-setup/SKILL.md`를 읽고 따라 줘. 무엇이 바뀌는지, 내가 무엇을 정해야 하는지, 추천은 무엇인지부터 이야기하고, 내가 동의하기 전에는 아무것도 바꾸지 마."라고 해도 됩니다.
 
 ```text
-Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+Help me install needs-human. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+Begin with the talk: what it changes, what I have to decide, and what you recommend. Change nothing before I agree.
 ```
 
-에이전트가 몇 가지를 묻고, 단계마다 무엇이 바뀌는지 보여 준 뒤, 동의하면 진행합니다. 저장소, 라벨, 보드, 이슈 양식, 스킬, 자동화가 이렇게 만들어집니다. GitHub App 만들기처럼 직접 해야 하는 일도 몇 가지 있습니다. App의 키는 에이전트에게 보이지 않습니다. 마지막에는 질문 하나를 처음부터 끝까지 보내 시험합니다.
+에이전트는 먼저 설치하면 무엇이 만들어지고 직접 할 일이 무엇인지 설명합니다. 그다음 운영 봇을 쓸지, 어느 프로젝트부터 시작할지, 에이전트가 따를 규칙을 어느 파일에 넣을지, 어떤 언어를 쓸지 함께 정합니다. 선택지마다 무엇이 달라지는지와 추천을 말해 줍니다. 정한 것을 요약해 보여 주고, 동의하면 시작합니다.
+
+그 뒤에는 단계마다 무엇이 바뀌는지 보여 주고 동의를 기다립니다. 저장소, 라벨, 보드, 이슈 양식, 스킬, 규칙, 자동화가 이렇게 만들어집니다. 규칙 단계에서는 에이전트의 전역 지침 파일에 절 하나가 들어갑니다. 모든 프로젝트의 에이전트가 읽는 파일이므로 이 절은 따로 논의합니다. GitHub App 만들기처럼 직접 해야 하는 일도 몇 가지 있습니다. App의 키는 에이전트에게 보이지 않습니다. 운영 봇을 쓰면 마지막에 질문 하나를 처음부터 끝까지 보내 시험합니다.
 
 직접 설치할 수도 있습니다.
 
@@ -116,11 +119,12 @@ GitHub에서 답했으면 운영 봇이 댓글 ID로 답을 기록하고 에이�
 - [구성](docs/manual/ko/setup.md): 같은 일을 손으로 하는 방법, 전체가 함께 동작하는 방식, 프로젝트 추가, 문제 해결, 지우는 방법
 - [명령](docs/manual/ko/commands.md): `nhctl` 명령이 하는 일과 거절하는 이유
 - [설계](docs/design.md)(영어): 이슈, 라벨, 보드, 결정 기록, 봇의 규칙과 그 이유
+- [기여](CONTRIBUTING.md)(영어): 문제를 알리고 변경을 보내는 방법
 - [개발](docs/development.md)(영어): 도구를 고칠 때의 테스트와 검사
 
 ## 개발
 
-push하기 전에 `tools/check`를 실행합니다. 테스트를 돌리고, 비공개 정보와 깨진 링크, 영어 설명서와 한국어 설명서의 차이를 찾습니다. 네트워크, Keychain, 인스턴스가 없어도 됩니다. 자세한 것은 [docs/development.md](docs/development.md)에 있습니다.
+문제를 알리는 방법, 개발 환경 준비, PR을 여는 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)(영어)에 있습니다. push하기 전에 `tools/check`를 실행합니다. 테스트를 돌리고, 비공개 정보와 깨진 링크, 영어 설명서와 한국어 설명서의 차이를 찾습니다. 네트워크, Keychain, 인스턴스가 없어도 됩니다. 자세한 것은 [docs/development.md](docs/development.md)에 있습니다.
 
 ## 라이선스
 

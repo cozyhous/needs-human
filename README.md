@@ -53,10 +53,13 @@ gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
 Then tell your coding agent:
 
 ```text
-Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+Help me install needs-human. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+Begin with the talk: what it changes, what I have to decide, and what you recommend. Change nothing before I agree.
 ```
 
-The agent asks you a few questions, shows what each step would change, and goes on when you agree: repository, labels, board, issue forms, skills, automations. Some things only you can do, such as creating the GitHub App, whose key the agent never sees. At the end, one question goes the whole way as a test.
+The agent first tells you what the installation makes and what is up to you. Then it goes through the choices with you: with or without an operator bot, which project comes first, where the rules for your agents go, and the language. For each one it says what is different and what it recommends. It sums up what you have decided and begins when you agree.
+
+After that, it shows what each step would change and waits for your yes: repository, labels, board, issue forms, skills, rules, automations. The step for the rules adds one section to the file with the global instructions of your agents. The agents of all your projects read this file, so you talk about that section separately. Some things only you can do, such as creating the GitHub App, whose key the agent never sees. With an operator bot, one question goes the whole way at the end as a test.
 
 You can also do it yourself:
 
@@ -114,11 +117,12 @@ When you answered on GitHub, the operator bot records it with the ID of your com
 - [Setup](docs/manual/en/setup.md): the same by hand, how it all works together, adding a project, troubleshooting, removing it again
 - [Commands](docs/manual/en/commands.md): what the commands of `nhctl` do and why it rejects some of them
 - [Design](docs/design.md): the rules for issues, labels, the board, decision records and the bots, with the reasons
+- [Contributing](CONTRIBUTING.md): how to report a problem and send a change
 - [Development](docs/development.md): tests and checks for changes to the tool
 
 ## Development
 
-Run `tools/check` before you push. It runs the tests and looks for private information, broken links and differences between the English and the Korean manuals. It needs no network, no Keychain and no instance. More is in [docs/development.md](docs/development.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to report a problem, set up and open a pull request. Run `tools/check` before you push. It runs the tests and looks for private information, broken links and differences between the English and the Korean manuals. It needs no network, no Keychain and no instance. More is in [docs/development.md](docs/development.md).
 
 ## License
 

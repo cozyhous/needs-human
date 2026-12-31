@@ -17,7 +17,7 @@ everything after the installation: how it works together, adding a project, trou
 - Orca, when answers are to be delivered automatically. Without it, see [Without an operator bot](#without-an-operator-bot).
 - A folder in which the agent of your first project works, and that agent. With Orca: a terminal of that agent with a fixed title.
 
-Decide before you start:
+Decide before you start. With an agent you decide this together, and it proposes the values that it can see:
 
 | Value | Example |
 | --- | --- |
@@ -26,7 +26,7 @@ Decide before you start:
 | language of the texts in the issues, `en` or `ko` | `en` |
 | time zone of the operator bot | `Europe/Berlin` |
 | name of the operator bot in Orca. It may be a bot that you have already | `Operator` |
-| the file in which your agents read their global instructions. Claude Code reads `~/.claude/CLAUDE.md` and Codex `~/.codex/AGENTS.md`, for every project of this user. A shared file counts only when these two [take it in](setup.md#7-rules-for-the-agents) | `~/.claude/CLAUDE.md` |
+| the file in which your agents read their global instructions. Claude Code reads `~/.claude/CLAUDE.md` and Codex `~/.codex/AGENTS.md`, for every project of this user. Both can use one shared file: [setup.md, step 7](setup.md#7-rules-for-the-agents) says how | `~/.claude/CLAUDE.md` |
 
 ## With an agent
 
@@ -37,11 +37,16 @@ gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
 ```
 
 ```text
-Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+Help me install needs-human. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+Begin with the talk: what it changes, what I have to decide, and what you recommend. Change nothing before I agree.
 ```
 
-The agent asks for the values above, shows you what each step would change, and waits for your answer. It tells you where to click when something is yours to
-do. It must never see the key of the App or the webhook URL.
+1. The agent says what the installation makes on GitHub, on this Mac and in Orca, and what you have to do yourself. It looks at what is there, and changes nothing yet.
+2. You go through the choices together: an operator bot or none, a new bot or one that is there, the first project, the file for the rules, the language. The agent says what is different and what it recommends. It also says what is hard to change later.
+3. It sums up what you have decided. The installation begins after your yes.
+4. Each step still shows what it would change and waits for a yes of its own. The section for the global instructions gets a talk of its own: the agent reads your file, shows you rules that do not fit together with the section, and changes none of them by itself.
+
+The agent tells you where to click when something is yours to do. It must never see the key of the App or the webhook URL.
 
 ## How the commands work
 
@@ -194,6 +199,8 @@ nhctl setup plan rules
 - `skills` links the skills for Claude Code and Codex. A link with one of these names that leads somewhere else stays, and the step says where it leads.
 - `rules` puts a section into the global instructions of your agents, between two marks. Everything outside of them stays. Later changes of the settings show up as a difference, and
   `plan rules` brings the section up to date. An agent reads it when its next session starts: open one in the folder of the project and ask whether it has read the needs-human section. Several files are separated with `:`.
+- **To take the section out again,** delete everything from the line `<!-- needs-human rules: <repo> -->` to the line `<!-- end of needs-human rules: <repo> -->`. Before each change, `rules` puts a copy of the file into the folder `setup/backup` of the state folder, by default `~/.local/state/needs-human/setup/backup`.
+  The name of a copy begins with the time. Copying it back also undoes everything that was changed in the file since then. What you write between the two marks is replaced at the next `apply`, so keep your own rules outside of them.
 - **Before you agree to `rules`:** the section also lets the agent that made a pull request mark it as ready and merge it, once you have approved exactly this merge on an issue and the checks have passed. The agent may bring in the latest main and solve conflicts for that.
   To go on merging yourself, write a line of your own into the same file, outside of the marks, such as "The owner merges every pull request. Agents never merge, whatever the needs-human section says."
 

@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 313222928bf242cb539d5ea28f8530fd7febc2e9bcec25407e4dbd3830378aeb -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 f0b19d00759f688e0f9899e73e4f435324c4b0c3765656aaf629881df3a35edf -->
 
 # 명령으로 needs-human 설치하기
 
@@ -19,7 +19,7 @@
 - 답을 자동으로 전달하려면 Orca. 없으면 [운영 봇 없이 쓰기](#운영-봇-없이-쓰기)를 봅니다.
 - 첫 프로젝트의 에이전트가 일하는 폴더와 그 에이전트. Orca를 쓰면 그 에이전트의 터미널에 고정된 제목이 있어야 합니다.
 
-시작하기 전에 정할 것:
+시작하기 전에 정할 것입니다. 에이전트와 함께 하면 이야기하면서 정하고, 에이전트가 볼 수 있는 값은 먼저 제안합니다.
 
 | 값 | 예 |
 | --- | --- |
@@ -28,7 +28,7 @@
 | 이슈에 쓰는 글의 언어. `en` 또는 `ko` | `ko` |
 | 운영 봇의 시간대 | `Asia/Seoul` |
 | Orca에서 운영 봇의 이름. 이미 있는 봇이어도 됩니다 | `Operator` |
-| 에이전트가 전역 지침으로 읽는 파일. 이 사용자의 모든 프로젝트에서 Claude Code는 `~/.claude/CLAUDE.md`를, Codex는 `~/.codex/AGENTS.md`를 읽습니다. 공유 파일은 두 파일이 [불러올 때](setup.md#7-에이전트-규칙)만 적용됩니다 | `~/.claude/CLAUDE.md` |
+| 에이전트가 전역 지침으로 읽는 파일. 이 사용자의 모든 프로젝트에서 Claude Code는 `~/.claude/CLAUDE.md`를, Codex는 `~/.codex/AGENTS.md`를 읽습니다. 둘이 파일 하나를 함께 쓰는 방법은 [setup.md의 7단계](setup.md#7-에이전트-규칙)에 있습니다 | `~/.claude/CLAUDE.md` |
 
 ## 에이전트와 함께 하기
 
@@ -39,11 +39,16 @@ gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
 ```
 
 ```text
-Set up needs-human for me. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+Help me install needs-human. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.
+Begin with the talk: what it changes, what I have to decide, and what you recommend. Change nothing before I agree.
 ```
 
-에이전트는 위의 값을 묻고, 단계마다 무엇이 바뀌는지 보여 준 뒤 답을 기다립니다. 직접 해야 하는 일이 나오면 어디를 눌러야 하는지 알려 줍니다. App의 키와 webhook URL은 에이전트에게
-보여 주지 않습니다.
+1. 에이전트가 GitHub, 이 Mac, Orca에 무엇이 만들어지는지와 직접 할 일을 설명합니다. 지금 무엇이 있는지 보기만 하고 아직 아무것도 바꾸지 않습니다.
+2. 선택할 것을 함께 정합니다. 운영 봇을 쓸지, 새 봇을 만들지 있는 봇을 쓸지, 첫 프로젝트, 규칙을 넣을 파일, 언어입니다. 에이전트가 무엇이 달라지는지와 추천을 말하고, 나중에 바꾸기 어려운 것도 알려 줍니다.
+3. 정한 것을 요약해 보여 줍니다. 동의하면 설치를 시작합니다.
+4. 그 뒤에도 단계마다 무엇이 바뀌는지 보여 주고 따로 동의를 받습니다. 전역 지침에 넣을 절은 따로 논의합니다. 에이전트가 지침 파일을 읽고 절과 맞지 않는 규칙을 보여 주며, 그 규칙을 마음대로 고치지 않습니다.
+
+직접 해야 하는 일이 나오면 에이전트가 어디를 눌러야 하는지 알려 줍니다. App의 키와 webhook URL은 에이전트에게 보여 주지 않습니다.
 
 ## 명령의 동작
 
@@ -197,6 +202,8 @@ nhctl setup plan rules
 - `skills`는 Claude Code와 Codex에 스킬을 링크합니다. 같은 이름의 링크가 다른 곳을 가리키고 있으면 그대로 두고, 어디를 가리키는지 알려 줍니다.
 - `rules`는 에이전트의 전역 지침에 절 하나를 두 표시 줄 사이에 넣습니다. 그 바깥은 그대로 둡니다. 나중에 설정을 바꾸면 차이가 보이고, `plan rules`로 절을 다시 맞춥니다. 에이전트는
   다음 세션을 시작할 때 이 절을 읽습니다. 프로젝트 폴더에서 세션을 새로 열어 needs-human 절을 읽었는지 물어봅니다. 파일이 여럿이면 `:`로 나눕니다.
+- **절을 다시 빼려면** `<!-- needs-human rules: <repo> -->` 줄부터 `<!-- end of needs-human rules: <repo> -->` 줄까지 지웁니다. `rules`는 파일을 바꾸기 전마다 상태 폴더의 `setup/backup`에 사본을 둡니다. 기본 위치는 `~/.local/state/needs-human/setup/backup`입니다.
+  사본의 이름은 시각으로 시작합니다. 사본을 되돌려 놓으면 그 뒤에 파일에서 고친 다른 내용도 함께 사라집니다. 두 표시 줄 사이에 직접 쓴 내용은 다음 `apply` 때 바뀌므로 자기 규칙은 그 바깥에 둡니다.
 - **`rules`에 동의하기 전에:** 이 절은 PR을 만든 에이전트에게 ready 전환과 머지도 맡깁니다. 바로 그 머지를 이슈에서 승인했고 checks가 통과했을 때만입니다. 그 과정에서 에이전트가 최신 main을 반영하고 충돌을 풀 수 있습니다.
   앞으로도 직접 머지하려면 같은 파일의 표시 바깥에 "머지는 모두 오너가 한다. needs-human 절의 내용과 상관없이 에이전트는 머지하지 않는다."처럼 직접 한 줄을 적습니다.
 

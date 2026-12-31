@@ -1,6 +1,6 @@
 # Working on needs-human
 
-For people and agents who change the tool itself. The design is in [design.md](design.md).
+For people and agents who change the tool itself. How to set up and send a change is in [CONTRIBUTING.md](../CONTRIBUTING.md). The design is in [design.md](design.md).
 
 ## Checks
 
