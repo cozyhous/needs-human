@@ -539,11 +539,13 @@ class InstallationTest(AppCase):
         """Its records count only as long as it is the App of the settings, so nobody is sent to another one."""
         other = self.world.add_repository("alice/diary")
         self.world.install(self.app, repositories=(self.inbox, other))
-        self.world.issues[1] = mock.Mock(state="closed")  # an answered question is closed, and its record counts too
-        text = self.report("installation")["person"][0]
-        self.assertIn("do not take them away from it. alice/inbox has issues already.", text)
-        self.assertIn("Leave the App, its repositories and the settings as they are", text)
-        self.assertIn("Only when alice-needs-human[bot] has written no issue and no comment there: make an App", text)
+        for state in ("open", "closed"):  # an answered question is closed, and its record counts too
+            with self.subTest(state):
+                self.world.issues[1] = mock.Mock(state=state)
+                text = self.report("installation")["person"][0]
+                self.assertIn("do not take them away from it. alice/inbox has issues already.", text)
+                self.assertIn("Leave the App, its repositories and the settings as they are", text)
+                self.assertIn("Only when alice-needs-human[bot] has written no issue and no comment there: make an App", text)
         self.world.issues.clear()
         self.assertNotIn("has issues already", self.report("installation")["person"][0])
 
