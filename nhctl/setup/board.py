@@ -71,15 +71,19 @@ VIEWS = (
     View("Decisions", "kind:Decision,Approval", group="Status", sort="Updated", direction="desc"),
     View("Work Requests", "kind:Request is:open", group="Status"),
 )
+# GitHub refuses a new view that is sorted by one of these fields (HTTP 400, unsupported_ids), and it has no call that sorts a view that is
+# there. On the page of the board it works. So setup makes the view without its sort, and a person adds it.
+SORTED_BY_HAND = ("Updated",)
 VISIBLE = ("Title", "Priority", "Blocking", "Kind", "Project", "Status")
+_WORDS = {"asc": "ascending", "desc": "descending"}
 # The view that GitHub gives to a new board, and the fields that it shows then: these, and some of the others. A view with other fields has
 # been changed by somebody, so it stays.
 FIRST_VIEW = "View 1"
 FIRST_FIELDS = {"Title", "Assignees", "Status"}
 _MORE_FIRST_FIELDS = {"Linked pull requests", "Sub-issues progress"}
-# The built-in workflows that set a status, so they would look like the owner moving a card.
-FORBIDDEN_WORKFLOWS = ("Item closed", "Pull request merged", "Item added to project", "Item reopened", "Auto-close issue", "Pull request linked to issue",
-                       "Code changes requested", "Code review approved")
+# The built-in workflows that may be on, also a second one whose name begins like this. All others have to be off, whatever their names are:
+# which ones there are, and which are on for a new board, is up to GitHub and changes.
+USEFUL_WORKFLOWS = ("Auto-add to project", "Auto-archive items")
 
 _BOARD = """
       __typename
@@ -186,16 +190,19 @@ def look_views(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
     setup.check_login()
     setup.check_repository()
     found = checked(setup)
-    facts, person, actions = [], [], []
+    facts, person, unsorted, actions = [], [], [], []
     views = found["views"]["nodes"]
     fields = {field["name"]: field.get("databaseId") for field in found["fields"]["nodes"] if field}
     for view in VIEWS:
         same_name = next((item for item in views if item["name"] == view.name), None)
-        same_content = next((item for item in views if _content(item) == _wanted_content(view)), None)
-        if same_name is None and same_content is not None:
+        same_content = next((item for item in views if _content(item) == _wanted_content(view)), None) or next((item for item in views if _is_made(item, view)), None)
+        there = same_name or same_content
+        if there is not None and _is_made(there, view) and _content(there) != _wanted_content(view):
+            unsorted.append(_how_to_sort(found, there, view))
+        elif same_name is None and same_content is not None:
             facts.append(f"{view.name}: is there as {same_content['name']}")
         elif same_name is None:
-            missing = [name for name in (*VISIBLE, view.group, view.columns, view.sort) if name and not fields.get(name)]
+            missing = [name for name in (*VISIBLE, view.group, view.columns, "" if view.sort in SORTED_BY_HAND else view.sort) if name and not fields.get(name)]
             if missing:
                 person.append(f"The board has no field {', '.join(missing)}. Do the step board first, or make the view {view.name} by hand: {_described(view)}")
             else:
@@ -209,25 +216,27 @@ def look_views(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
         actions.append(_first_view_action(setup, first))
     elif first is not None:
         facts.append(f"{FIRST_VIEW} is still there ({_first_text(first)}). When nobody uses it, you can delete it on the page of the board")
+    # The sort does not keep the first view: all seven are there.
+    person += unsorted
     confirmed = setup.record.confirmed("views") or {}
     if not actions and confirmed.get("board") != found["id"]:
         person.append(f"Open {found['url']} and look at the tabs: the order is {', '.join(view.name for view in VIEWS)} (Needs me first, drag them), "
-                      f"and the tables show {', '.join(VISIBLE[1:])} after the title. Then: nhctl setup confirm views --yes")
+                      f"and the tables show {', '.join(VISIBLE[1:])} after the title. A table that is sorted by Updated may show that field too. Then: nhctl setup confirm views --yes")
     return Report.of(facts, actions, person)
 
 
 def look_workflows(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
-    """The built-in workflows. The API lists only those that somebody has configured, so a person looks at the page."""
+    """The built-in workflows. Nothing says that the list of GitHub is complete, so a person looks at the page too."""
     setup.check_login()
     setup.check_repository()
     found = checked(setup)
     listed = {item["name"]: item["enabled"] for item in found["workflows"]["nodes"]}
-    facts = [f"{name}: {'on' if on else 'off'}" for name, on in listed.items()] or ["GitHub lists no workflow that somebody has configured"]
-    page = f"{found['url']}/workflows"
-    person = [f"{name} is on. It changes items like the owner does, so board sync would copy that into the labels. Turn it off: {page}" for name in FORBIDDEN_WORKFLOWS if listed.get(name)]
-    if not person and (setup.record.confirmed("workflows") or {}).get("board") != found["id"]:
-        person.append(f"Open {page}. Turn off Item closed, Pull request merged and every other workflow except the two that are useful: Auto-add to project (filter is:issue) and "
-                      "Auto-archive items (docs/manual/en/setup.md, \"Built-in workflows\"). Then: nhctl setup confirm workflows --yes")
+    facts = [f"{name}: {'on' if on else 'off'}" for name, on in listed.items()] or ["GitHub lists no workflow of this board"]
+    page, on = f"{found['url']}/workflows", _to_turn_off(found)
+    person = [f"On, and has to be off: {', '.join(on)}. Turn off each of them: {page}. Such a workflow puts cards on the board or moves them, and board sync would take that for the owner"] if on else []
+    if (setup.record.confirmed("workflows") or {}).get("board") != found["id"]:
+        person.append(f"Open {page} and go through the whole list there, because GitHub may not name all of them here. Every workflow has to be off, except the two that are useful: Auto-add to project "
+                      "(filter is:issue) and Auto-archive items (docs/manual/en/setup.md, \"Built-in workflows\"). Then: nhctl setup confirm workflows --yes")
     return Report.of(facts, [], person)
 
 
@@ -235,13 +244,21 @@ def confirm(setup: Setup, what: str) -> str:
     """Notes what a person has seen on the page of this board."""
     found = checked(setup)
     left = look_views(setup, None).actions if what == "views" else []
-    on = [item["name"] for item in found["workflows"]["nodes"] if item["enabled"] and item["name"] in FORBIDDEN_WORKFLOWS] if what == "workflows" else []
+    unsorted = [view.name for view in VIEWS if not any(_content(item) == _wanted_content(view) for item in found["views"]["nodes"])
+                and any(_is_made(item, view) for item in found["views"]["nodes"])] if what == "views" else []
+    on = _to_turn_off(found) if what == "workflows" else []
     if left:
         raise Blocked("Some views are still missing. First: nhctl setup plan views")
+    if unsorted:
+        raise Blocked(f"Not sorted yet: {', '.join(unsorted)}. nhctl setup status views says where to click. When you have sorted them, the last Save is missing.")
     if on:
         raise Blocked(f"Still on: {', '.join(on)}. Turn them off on {found['url']}/workflows first.")
     setup.record.confirm(what, board=found["id"])
     return f"Noted for the board {found['title']} (number {found['number']})."
+
+
+def _to_turn_off(found: Mapping[str, Any]) -> list:
+    return [item["name"] for item in found["workflows"]["nodes"] if item["enabled"] and not item["name"].startswith(USEFUL_WORKFLOWS)]
 
 
 def read(setup: Setup, board_id: Optional[str] = None) -> Optional[Mapping[str, Any]]:
@@ -427,11 +444,13 @@ def _field(found: Mapping[str, Any], name: str) -> Optional[Mapping[str, Any]]:
 def _view_action(setup: Setup, view: View, fields: Mapping[str, int]) -> Action:
     owner = setup.value("board.owner")
     account = setup.github.account(owner)
-    place = f"orgs/{owner}" if account.get("type") == "Organization" else f"users/{account['id']}"
+    # The documentation of GitHub calls the second one user_id. It answers 404 to the number of the account and takes the login.
+    place = f"{'orgs' if account.get('type') == 'Organization' else 'users'}/{owner}"
 
     def body() -> dict:
-        made: dict = {"name": view.name, "layout": "board" if view.columns else "table", "visible_fields": [fields[name] for name in VISIBLE],
-                      "sort_by": [[fields[view.sort], view.direction]]}
+        made: dict = {"name": view.name, "layout": "board" if view.columns else "table", "visible_fields": [fields[name] for name in VISIBLE]}
+        if view.sort not in SORTED_BY_HAND:
+            made["sort_by"] = [[fields[view.sort], view.direction]]
         if view.filter:
             made["filter"] = view.filter
         if view.group:
@@ -444,16 +463,17 @@ def _view_action(setup: Setup, view: View, fields: Mapping[str, int]) -> Action:
         if any(item["name"] == view.name for item in checked(setup)["views"]["nodes"]):
             raise Changed(f"The board has a view {view.name} now. Nothing was made.")
 
-    return Action(f"the view {view.name} of the board {setup.value('board.id')}", "missing", _described(view),
-                  lambda: _discard(setup.github.call("POST", f"{place}/projectsV2/{setup.value('board.number')}/views", body(), version=VIEW_API_VERSION)), check)
+    return Action(f"the view {view.name} of the board {setup.value('board.id')}", "missing", _described(view, _made_content(view)),
+                  lambda: _discard(setup.github.call("POST", f"{place}/projectsV2/{setup.value('board.number')}/views", body(), version=VIEW_API_VERSION)), check,
+                  effect=f"GitHub does not let a command sort by {view.sort}. nhctl setup status views says afterwards how you do it on the page of the board" if view.sort in SORTED_BY_HAND else "")
 
 
 def _first_view_action(setup: Setup, first: Mapping[str, Any]) -> Action:
     def check() -> None:
         found = checked(setup)
         now = next((item for item in found["views"]["nodes"] if item["id"] == first["id"]), None)
-        there = [_content(item) for item in found["views"]["nodes"]]
-        if now is None or not _is_first_view(now) or _first_text(now) != _first_text(first) or found["items"]["totalCount"] or any(_wanted_content(view) not in there for view in VIEWS):
+        there = found["views"]["nodes"]
+        if now is None or not _is_first_view(now) or _first_text(now) != _first_text(first) or found["items"]["totalCount"] or not all(any(_is_made(item, view) for item in there) for view in VIEWS):
             raise Changed(f"{FIRST_VIEW} is not as it was when the plan was made, one of the seven views is missing, or the board has items. It was not deleted.")
 
     return Action(f"the view {FIRST_VIEW} (ID {first['id']})", f"as GitHub made it ({_first_text(first)})", "deleted", lambda: _discard(setup.github.graphql(_DELETE_VIEW, {"view": first["id"]})), check)
@@ -493,9 +513,27 @@ def _wanted_content(view: View) -> dict:
     return {"layout": "BOARD_LAYOUT" if view.columns else "TABLE_LAYOUT", "filter": view.filter, "group": view.group, "columns": view.columns, "sort": f"{view.sort} {view.direction}"}
 
 
+def _made_content(view: View) -> dict:
+    """What the view is right after setup has made it."""
+    return {**_wanted_content(view), **({"sort": ""} if view.sort in SORTED_BY_HAND else {})}
+
+
+def _is_made(item: Mapping[str, Any], view: View) -> bool:
+    """Whether this is the view, at most without the sort that only a person can choose, or with its first click."""
+    content = _content(item)
+    return content == _wanted_content(view) or (view.sort in SORTED_BY_HAND and content["sort"] in ("", f"{view.sort} asc") and {**content, "sort": ""} == _made_content(view))
+
+
+def _how_to_sort(found: Mapping[str, Any], item: Mapping[str, Any], view: View) -> str:
+    """The clicks on the page of the board, as GitHub had them on 2026-12-31."""
+    clicks = f"once more (it is ascending now, and has to be {_WORDS[view.direction]})" if _content(item)["sort"] else f"twice (the first click sorts ascending, the second one {_WORDS[view.direction]})"
+    return (f"The view {item['name']} is not sorted by {view.sort} yet, and no command can do that. Open {found['url']}/views/{item['number']}, click View, then Sort by, then {view.sort} {clicks}. "
+            f"Click Save view, and in the window \"Save display options for …?\" click Save. Without this last Save nothing is saved")
+
+
 def _content_text(content: Mapping[str, str]) -> str:
     return ", ".join(f"{key} {value or 'none'}" for key, value in content.items())
 
 
-def _described(view: View) -> str:
-    return _content_text(_wanted_content(view)) + f", fields {', '.join(VISIBLE)}"
+def _described(view: View, content: Optional[Mapping[str, str]] = None) -> str:
+    return _content_text(content or _wanted_content(view)) + f", fields {', '.join(VISIBLE)}"

@@ -123,10 +123,25 @@ class World(OrcaWorld):
             "__typename": "ProjectV2", "id": key, "number": number, "title": title, "url": f"https://github.com/users/{owner}/projects/{number}", "createdAt": "2030-01-01T00:00:00Z",
             "closed": False, "public": False, "owner": {"__typename": "User", "login": owner, "databaseId": self.accounts[owner]["id"]},
             "repositories": {"nodes": [{"databaseId": item["id"], "nameWithOwner": item["full_name"]} for item in linked]}, "items": {"totalCount": 0},
-            "fields": {"nodes": fields}, "workflows": {"nodes": []},
+            "fields": {"nodes": fields},
+            # As on a new board on 2026-12-31.
+            "workflows": {"nodes": [{"id": f"PWF_{self.number()}", "name": name, "enabled": on} for name, on in (
+                ("Pull request linked to issue", True), ("Auto-add sub-issues to project", True), ("Item closed", False), ("Pull request merged", False),
+                ("Auto-close issue", False), ("Item added to project", False))]},
             "views": {"nodes": [self._view(board.FIRST_VIEW, "TABLE_LAYOUT", fields=("Title", "Assignees", "Status"))]}, **more,
         }
         return self.boards[key]
+
+    def sort_views(self) -> None:
+        """The owner sorts the views on the page of the board that setup cannot sort."""
+        for view in self.the_board()["views"]["nodes"]:
+            if view["name"] in ("All", "Decisions"):
+                view["sortByFields"]["nodes"] = [{"direction": "DESC", "field": {"name": "Updated"}}]
+
+    def turn_off_workflows(self) -> None:
+        """The owner turns off what is on for a new board."""
+        for workflow in self.the_board()["workflows"]["nodes"]:
+            workflow["enabled"] = False
 
     def repository(self, name: str = REPOSITORY) -> dict:
         return next(item for item in self.repositories.values() if item["full_name"] == name)
@@ -405,9 +420,13 @@ class World(OrcaWorld):
 
     def _new_view(self, parts: list, body: dict, headers: dict) -> tuple:
         assert headers["X-GitHub-Api-Version"] == "2026-03-10", headers
-        owner = next(name for name, item in self.accounts.items() if parts[:2] == (["orgs", name] if item["type"] == "Organization" else ["users", str(item["id"])]))
+        owner = next((name for name, item in self.accounts.items() if parts[:2] == ["orgs" if item["type"] == "Organization" else "users", name]), None)
+        if owner is None:  # Also for users/<number of the account>, whatever the documentation says.
+            return 404, {"message": "Not Found"}
         found = next(item for item in self.boards.values() if (item["owner"]["login"], str(item["number"])) == (owner, parts[3]))
         names = {field["databaseId"]: field["name"] for field in found["fields"]["nodes"]}
+        if any(names[key] == "Updated" for key, _direction in body.get("sort_by", [])):
+            return 400, {"message": "unsupported_ids"}
         found["views"]["nodes"].append(self._view(
             body["name"], {"table": "TABLE_LAYOUT", "board": "BOARD_LAYOUT"}[body["layout"]], body.get("filter"), [names[key] for key in body["visible_fields"]],
             [names[key] for key in body.get("group_by", [])], [names[key] for key in body.get("vertical_group_by", [])],
@@ -730,10 +749,12 @@ class SetupCase(unittest.TestCase):
             if done and steps.index(step) <= steps.index(done):
                 continue
             if step == "workflows":
-                self.nhctl("setup", "confirm", "workflows", "--yes")
+                self.world.turn_off_workflows()
+                self.confirmed("workflows")
             elif step == "views":
                 self.apply(step)
-                self.nhctl("setup", "confirm", "views", "--yes")
+                self.world.sort_views()
+                self.confirmed("views")
             elif step == "app":
                 code, out, err = self.nhctl("setup", "app")
                 self.assertEqual(code, 0, out + err)
@@ -767,6 +788,10 @@ class SetupCase(unittest.TestCase):
                 _KEPT[step, bot, self.ANSWERS] = kept, self.keep(kept)
             if step == last:
                 return
+
+    def confirmed(self, what: str) -> None:
+        code, out, err = self.nhctl("setup", "confirm", what, "--yes")
+        self.assertEqual(code, 0, out + err)
 
     def pass_trial(self) -> None:
         """The final check from its start to its end."""

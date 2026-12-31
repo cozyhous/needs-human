@@ -526,6 +526,43 @@ class RefusalTest(SetupCase):
         self.assertEqual([view["filter"] for view in made["views"]["nodes"] if view["name"] == "Blocked"], ["is:closed"])
         self.assertIn(board.FIRST_VIEW, [view["name"] for view in made["views"]["nodes"]])
 
+    def test_sort_that_only_a_person_can_choose(self):
+        """GitHub refuses the sort by Updated for a new view. One run makes all seven and deletes the first one, and status says what is left."""
+        self.install_until("board")
+        made = self.world.the_board()
+        _known, out = self.plan("views")
+        self.assertEqual(out.count("GitHub does not let a command sort by Updated"), 2)
+        self.assertRegex(out, "the view All of .*\n.*\n   then:  layout BOARD_LAYOUT, filter none, group Project, columns Status, sort none")
+        code, out = self.apply("views")
+        self.assertEqual([view["name"] for view in made["views"]["nodes"]], [view.name for view in board.VIEWS])
+        self.assertEqual((code, self.state("views")), (1, "for a person"), out)
+        found = {view["name"]: view for view in made["views"]["nodes"]}
+        texts = self.report("views")["person"]
+        self.assertEqual(texts[0], f"The view All is not sorted by Updated yet, and no command can do that. Open {made['url']}/views/{found['All']['number']}, click View, then Sort by, then Updated twice "
+                         "(the first click sorts ascending, the second one descending). Click Save view, and in the window \"Save display options for …?\" click Save. Without this last Save nothing is saved")
+        self.assertIn("The view Decisions is not sorted", texts[1])
+        self.assertIn("the order is Needs me, All", texts[2])
+        self.assertIn("Not sorted yet: All, Decisions", self.nhctl("setup", "confirm", "views", "--yes")[2])
+        # A name of its own does not bring a second one, and one click is not enough.
+        found["All"].update(name="Everything", sortByFields={"nodes": [{"direction": "ASC", "field": {"name": "Updated"}}]})
+        self.assertRegex(self.report("views")["person"][0], "The view Everything .* Updated once more \\(it is ascending now, and has to be descending\\)")
+        self.assertIsNone(self.plan("views")[0])
+        for name in ("All", "Decisions"):
+            found[name]["sortByFields"]["nodes"] = [{"direction": "DESC", "field": {"name": "Updated"}}]
+        self.confirmed("views")
+        self.assertEqual(self.state("views"), "done")
+
+    def test_first_view_that_is_left_when_the_others_are_there(self):
+        """An older version stopped before it deleted the first view."""
+        self.install_until("board")
+        made = self.world.the_board()
+        first = made["views"]["nodes"][0]
+        self.apply("views")
+        made["views"]["nodes"].insert(0, first)
+        self.assertIn("1. the view View 1", self.plan("views")[1])
+        self.apply("views")
+        self.assertNotIn(first, made["views"]["nodes"])
+
     def test_first_view_that_somebody_uses(self):
         changes = {"a card": lambda made: made["items"].update(totalCount=1), "a filter": lambda made: made["views"]["nodes"][0].update(filter="is:open"),
                    "another field": lambda made: made["views"]["nodes"][0]["fields"]["nodes"].append({"name": "Kind"}),
@@ -571,10 +608,23 @@ class RefusalTest(SetupCase):
     def test_workflows_that_are_on(self):
         self.install_until("views")
         made = self.world.the_board()
-        self.nhctl("setup", "confirm", "workflows", "--yes")
-        made["workflows"]["nodes"] = [{"id": "w", "name": "Item closed", "enabled": True}]
-        self.assertIn("Item closed is on", self.report("workflows")["person"][0])
-        self.assertIn("Still on: Item closed", self.nhctl("setup", "confirm", "workflows", "--yes")[2])
+        both = "Pull request linked to issue, Auto-add sub-issues to project"
+        report = self.report("workflows")
+        self.assertIn(f"On, and has to be off: {both}. ", report["person"][0])
+        self.assertIn("go through the whole list there", report["person"][1])
+        self.assertIn("Item closed: off", report["facts"])
+        self.assertIn(f"Still on: {both}.", self.nhctl("setup", "confirm", "workflows", "--yes")[2])
+        self.world.turn_off_workflows()
+        self.assertEqual((len(self.report("workflows")["person"]), self.state("workflows")), (1, "for a person"))
+        self.confirmed("workflows")
+        self.assertEqual(self.state("workflows"), "done")
+        # The useful ones, a second one of them, and one that nobody knows yet.
+        made["workflows"]["nodes"] = [{"id": name, "name": name, "enabled": True} for name in ("Auto-add to project", "Auto-add to project web", "Auto-archive items", "Something new")]
+        self.assertEqual([text.partition(". ")[0] for text in self.report("workflows")["person"]], ["On, and has to be off: Something new"])
+        made["workflows"]["nodes"].pop()
+        self.assertEqual(self.state("workflows"), "done")
+        made["workflows"]["nodes"] = []
+        self.assertIn("GitHub lists no workflow of this board", self.report("workflows")["facts"])
 
     def test_confirmation_is_for_one_board(self):
         self.install_until("workflows")

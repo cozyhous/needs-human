@@ -69,6 +69,10 @@ class InstallPageTest(SetupCase):
             self.world.install(app, repositories=(self.world.repository(),))
         elif what == "bot":
             self.world.add_bot()
+        elif what == "confirm views":
+            self.world.sort_views()
+        elif what == "confirm workflows":
+            self.world.turn_off_workflows()
         elif what == "confirm webhook":
             self.world.connect()
 
@@ -365,8 +369,10 @@ class SecondInstanceTest(SetupCase):
         self.done("labels")
         self.done("board", "--title", "Second")
         self.apply("views")
+        self.world.sort_views()
+        self.world.turn_off_workflows()
         for what in ("views", "workflows"):
-            self.nhctl("setup", "confirm", what, "--yes")
+            self.confirmed(what)
         self.done("forms")
         code, out, err = self.nhctl("setup", "app", "--name", "alice-second")
         self.assertEqual(code, 0, out + err)
