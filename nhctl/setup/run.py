@@ -97,7 +97,7 @@ def add_parsers(setup: argparse._SubParsersAction, run: Callable[..., None]) -> 
     confirm.add_argument("--run", metavar="ID", help=f"with {trial.DELIVERY}: the run of the webhook automation that sent the answer to the session")
     confirm.add_argument("--yes", action="store_true", required=True, help="a person has seen it")
     run(confirm, _alone(note_confirmation))
-    healthy = setup.add_parser("health", help="whether the last scheduled check has read everything; exits with 1 when it has not")
+    healthy = setup.add_parser("health", help="whether the last scheduled check has read everything; exits with 1 when it has not; without an operator bot there is no such check, and it exits with 0")
     healthy.add_argument("--since", metavar="TIME", help="the check has to be later than this, with a time zone (default: 75 minutes ago)")
     run(healthy, show_health)
     make = setup.add_parser("app", help="for a person in their own terminal: make the GitHub App in the browser and keep its key in the Keychain")
@@ -246,6 +246,9 @@ def show_health(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optio
     """Whether the scheduled automations have read everything since a time."""
     setup = _setup(args, tools)
     since = health.since(setup, args.since)
+    if not setup.has_bot:
+        out.write(f"{health.NO_BOT}\n")
+        return 0
     wanted = [what for what in health.WATCHES if what == orca.HOURLY or setup.record.id(what)]
     found = health.problems(setup, since, wanted)
     out.write("".join(f"{problem}\n" for problem in found) or f"Everything was read since {since:%Y-%m-%dT%H:%M:%SZ} ({', '.join(wanted)}).\n")

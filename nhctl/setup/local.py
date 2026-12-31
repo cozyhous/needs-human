@@ -344,7 +344,7 @@ def _changes(options: argparse.Namespace) -> dict:
 def _typed(key: str, text: str) -> Any:
     if key == "paths.rules_files":
         return [part for part in text.split(os.pathsep) if part]
-    if key == "link_bare_numbers":
+    if key in ("link_bare_numbers", "rules_left_out"):
         return {"true": True, "false": False}.get(text.lower(), text)
     return int(text) if key.startswith("watch.") and text.isascii() and text.isdigit() else text
 
@@ -355,6 +355,11 @@ def _check_changes(setup: Setup, changes: Mapping[str, Any], old: Optional[str],
     wrong = [partial.problems[key] for key in changes if key in partial.problems]
     if wrong:
         raise Blocked(f"Nothing was changed: {'; '.join(wrong)}.")
+    if partial.fields["rules_left_out"]:
+        if partial.fields["operator_bot"] and changes.keys() & {"rules_left_out", "operator.bot"}:
+            raise Blocked("Nothing was changed: with an operator bot, the section for the agents cannot be left out. Without a bot: --unset operator.bot. With one: --unset rules_left_out in the same command.")
+        if changes.get("paths.rules_files"):
+            raise Blocked("Nothing was changed: rules_left_out says that the section for the agents stands in no file. To have it in this one, add --unset rules_left_out to the same command.")
     if old is not None:
         before = config.read_partial(setup.path, old)
         # The same value given again changes nothing.
@@ -480,7 +485,12 @@ def _add_project(setup: Setup, options: argparse.Namespace, projects: dict, agen
 
 def _form_texts(setup: Setup) -> dict:
     """Path in the instance folder -> text."""
-    folder = config.TOOL_DIR / "templates" / "instance" / "issue-forms" / str(setup.optional("language"))
+    language = str(setup.optional("language"))
+    folder = config.TOOL_DIR / "templates" / "instance"
+    sources = {path.name: path for path in (folder / "issue-forms" / language).glob("*.yml")}
+    if not setup.has_bot:
+        # The same forms, apart from what they say about the operator bot.
+        sources.update({path.name: path for path in (folder / "issue-forms" / language / "without-bot").glob("*.yml")})
     registry = Registry.parse(*_registry_documents(setup))
     values = {
         "OWNER": setup.value("owner"),
@@ -489,7 +499,7 @@ def _form_texts(setup: Setup) -> dict:
         "PROJECT_OPTIONS": json.dumps([project.board_option for project in registry.projects], ensure_ascii=False),
     }
     texts = {}
-    for path in sorted(folder.glob("*.yml")):
+    for _name, path in sorted(sources.items()):
         text, missing = config.render_template(path.read_text(encoding="utf-8"), values)
         if missing:
             raise NhctlError(f"The template {path} has slots that setup does not know: {', '.join(missing)}")

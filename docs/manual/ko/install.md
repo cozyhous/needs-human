@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 a0a2d3fb49f7bf27bcbacf7197bbe8f143b3b58f86a87803875f1058199e3708 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 b5ccce17275fd315b96ba5d887d0d02a8b92bae4dfb571374df44ddf5960c91a -->
 
 # 명령으로 needs-human 설치하기
 
@@ -209,7 +209,7 @@ nhctl setup plan rules
   사본의 이름은 시각으로 시작합니다. 사본을 되돌려 놓으면 그 뒤에 파일에서 고친 다른 내용도 함께 사라집니다. 두 표시 줄 사이에 직접 쓴 내용은 다음 `apply` 때 바뀌므로 자기 규칙은 그 바깥에 둡니다.
 - **`rules`에 동의하기 전에:** 이 절은 PR을 만든 에이전트에게 ready 전환과 머지도 맡깁니다. 바로 그 머지를 이슈에서 승인했고 checks가 통과했을 때만입니다. 그 과정에서 에이전트가 최신 main을 반영하고 충돌을 풀 수 있습니다.
   앞으로도 직접 머지하려면 같은 파일의 표시 바깥에 "PR의 ready 전환과 머지는 모두 오너가 한다. needs-human 절의 내용과 상관없이 에이전트는 둘 다 하지 않는다."처럼 직접 한 줄을 적습니다.
-- `plan rules`는 바뀌는 줄을 보여 줍니다. 새 파일이면 줄 수와 SHA-256의 앞부분만 보여 줍니다. 그 전에 내용을 읽으려면 `nhctl config render <tool-dir>/skills/needs-human-operator/templates/agents-md-section.md --set SCOPE='<프로젝트>'`를 실행합니다. setup은 등록된 모든 프로젝트와 그 폴더를 직접 채우고, 앞뒤에 표시 줄을 넣습니다. 운영 봇이 없으면 제목 아래에 [한 줄](setup.md#orca-없이-쓰기)을 더 넣습니다.
+- `plan rules`는 더하거나 빼는 줄을 모두 보여 줍니다. 새 파일이면 들어갈 내용 전체가 나옵니다.
 - 운영 봇을 쓰면 `rules`가 끝나야 마지막 확인을 시작할 수 있습니다. 모든 프로젝트가 읽는 파일에 절을 넣고 싶지 않으면 그 프로젝트의 세션만 읽고 저장소에는 들어가지 않는 파일을 적습니다. Claude Code라면 프로젝트 폴더의 `CLAUDE.local.md`이고, Git이 무시하게 해 둡니다(그러면 `git check-ignore CLAUDE.local.md`가 파일 이름을 출력합니다). 이 파일에 절과 어긋나는 규칙이 이미 있는지 먼저 봅니다. 다른 worktree에는 파일을 따로 만들어야 합니다. 프로젝트에 `CLAUDE.md`가 없으면 Claude Code는 기본 설정에서 그 폴더의 `AGENTS.md`를 더 읽지 않습니다.
 - **프로젝트의 `CLAUDE.md`나 `AGENTS.md`는** 그 저장소를 읽을 수 있는 사람 모두에게 공개되고, worktree에는 커밋한 뒤에야 들어갑니다. 이 절에는 등록된 모든 프로젝트와 그 폴더, 이슈 저장소, 도구 폴더가 나옵니다. 커밋하기 전에 전체 내용을 읽어 보고, 프로젝트를 추가할 때도 다시 확인합니다.
 
@@ -267,7 +267,7 @@ nhctl setup apply trial --cancel --yes --plan <ID>
 시험이 켠 자동화가 꺼집니다. 시험 전부터 켜져 있었거나 그 뒤에 누가 바꾼 자동화는 그대로 두고 이름을 알려 줍니다. 그것은 Orca에서 직접 봅니다. 자동화를 켜는 순간에 시험이 끊겼으면, 누가 켰는지 알 수
 없다고 `plan`에 나옵니다. 이때는 `apply` 전에 오너가 그 자동화를 끌지 정합니다. `apply`는 `plan`에 바꿀 것으로 나온 자동화만 끕니다. 시험용 이슈를 닫을지는 직접 정합니다.
 
-나중에는 `nhctl setup health`가 마지막 1시간 점검이 모두 읽었는지 알려 줍니다. 읽지 못한 것이 있으면 이름을 대고 1로 끝납니다. 폴더 갱신, 보드, 1시간 점검의 감시 세 가지, 답을 기다리는 세션의 점검을 봅니다. 손으로 만든
+나중에는 운영 봇이 있으면 `nhctl setup health`가 마지막 1시간 점검이 모두 읽었는지 알려 줍니다. 읽지 못한 것이 있으면 이름을 대고 1로 끝납니다. 폴더 갱신, 보드, 1시간 점검의 감시 세 가지, 답을 기다리는 세션의 점검을 봅니다. 손으로 만든
 선택 감시는 보지 않습니다. 그 오류가 어디에 남는지는 [setup.md의 10단계](setup.md#10-1시간-점검과-감시)에 있습니다.
 
 ## 운영 봇 없이 쓰기
@@ -282,11 +282,12 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 ```
 
 그러면 `watches`, `bot`, `connectors`, `webhook`, `automations`, `trial` 단계는 `left out`이 되고, 전역 지침의 절에는 봇이 할 일을 오너가 직접 한다고 적힙니다. 무엇을 해야 하는지는
-[setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다. `nhctl setup status`에 `done`과 `left out`만 나오면 설치가 끝난 것입니다. 지침에 절을 넣지 않기로 했으면 `rules`는 `for a person`으로 남습니다. 이때는 세션마다 프로젝트 에이전트에게 needs-human을 써도 된다고 말해 줍니다.
+[setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다. `nhctl setup status`에 `done`과 `left out`만 나오면 설치가 끝난 것입니다. 지침에 절을 넣지 않으려면 5단계의 마지막 두 줄 대신 `nhctl setup plan settings --set rules_left_out=true`를 실행합니다. 그러면 `rules`도 `left out`이 되고, 세션마다 프로젝트 에이전트에게 needs-human을 써도 된다고 말해 줘야 합니다.
+흔히 쓰는 지침 파일이나 setup이 아는 파일에 절이 아직 있으면 `status rules`가 그 파일과 지울 부분을 알려 줍니다. `--unset rules_left_out`을 쓰면 이 단계를 다시 할 수 있습니다.
 
-마지막 확인은 없습니다. `nhctl setup health`는 1시간 점검의 결과를 찾다가 1로 끝나므로 실행하지 않습니다. 대신 질문 하나를 처음부터 끝까지 보내 봅니다. 프로젝트의 새 세션에서 `nhctl whoami`가 에이전트의 ID를 출력하는지 봅니다. 그 에이전트에게 프로젝트의 작은 선택 하나를 Decision으로 등록하고 판단을 요청하게 합니다. 예를 들면 날짜를 숫자로 보여 줄지 월 이름으로 보여 줄지입니다. 파일은 고치지 말라고 합니다. 보드의 Needs me 뷰에 질문이 보입니다. 댓글로 답하고, 그 세션에 댓글을 읽고 결정으로 기록해 달라고 합니다. 그다음 `nhctl decision show <이슈 저장소 이름>#<번호>`(예: `inbox#1`)를 실행하면 닫힌 이슈와 지금 유효한 답이 나옵니다.
+마지막 확인은 없습니다. `nhctl setup health`도 볼 점검이 없다고 알려 주고 0으로 끝납니다. 대신 질문 하나를 처음부터 끝까지 보내 봅니다. 프로젝트의 새 세션에서 `nhctl whoami`가 에이전트의 ID를 출력하는지 봅니다. 그 에이전트에게 프로젝트의 작은 선택 하나를 Decision으로 등록하고 판단을 요청하게 합니다. 예를 들면 날짜를 숫자로 보여 줄지 월 이름으로 보여 줄지입니다. 파일은 고치지 말라고 합니다. 보드의 Needs me 뷰에 질문이 보입니다. 댓글로 답하고, 그 세션에 댓글을 읽고 결정으로 기록해 달라고 합니다. 그다음 `nhctl decision show <이슈 저장소 이름>#<번호>`(예: `inbox#1`)를 실행하면 닫힌 이슈와 지금 유효한 답이 나옵니다.
 
-나중에 봇을 더하려면 프로젝트에 아직 없는 값을 먼저 채워 커밋하고 push합니다. `registry/projects.yaml`에는 프로젝트의 `orca.repo`와 `orca.root`를, `registry/agents.yaml`에는 에이전트의 `orca.terminal_title`을 적습니다. 그다음 `operator.bot`을 정하면 `status`가 남은 단계를 알려 줍니다.
+나중에 봇을 더하려면 프로젝트에 아직 없는 값을 먼저 채워 커밋하고 push합니다. `registry/projects.yaml`에는 프로젝트의 `orca.repo`와 `orca.root`를, `registry/agents.yaml`에는 에이전트의 `orca.terminal_title`을 적습니다. 그다음 `operator.bot`을 정하면 `status`가 남은 단계를 알려 줍니다. 봇이 있으면 작업 요청 양식의 설명이 달라지므로 `forms`도 다시 해야 합니다. 절을 넣지 않기로 했었다면 같은 명령에 `--unset rules_left_out`을 더합니다. 봇이 있으면 절이 꼭 필요합니다.
 
 ## 단계가 멈출 때
 
@@ -309,6 +310,8 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 
 - **프로젝트 추가:** `nhctl setup plan project --key <key> ...`. 라벨과 보드의 옵션도 함께 더합니다. 그다음 `forms`와 `rules`를 plan합니다.
 - **설정 변경:** `nhctl setup plan settings --set <key>=<value>`. 그다음 `nhctl setup status`를 실행하면 결과가 설정과 맞지 않게 된 단계를 모두 알려 줍니다.
+- **운영 봇을 그만 쓸 때:** 끝나지 않은 최종 점검이 있으면 취소합니다. `nhctl setup status webhook`과 `nhctl setup status automations`에 나오는 자동화를 Orca에서 끄고, App 페이지에서 webhook을 끕니다.
+  그다음 `nhctl setup plan settings --unset operator.bot`을 실행하고 `forms`와 `rules`를 다시 plan합니다. 그 뒤로 직접 할 일은 [setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다.
 - **도구를 갱신한 뒤:** 프롬프트, 양식, 절이 달라졌는지 `nhctl setup status`로 봅니다.
 - **App의 새 키:** 옛 키를 잃었거나 다른 사람이 알게 됐을 수 있을 때 만듭니다. Keychain에 옛 키가 아직 있으면 먼저 항목의 새 이름을 정합니다:
   `nhctl setup plan settings --set github_app.keychain.service=<이름>`. App 페이지에서 키를 만들고, `nhctl setup import-key <파일>.pem`을 실행하고, 내려받은 파일과 그 페이지의 옛 키를 지웁니다.

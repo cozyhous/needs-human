@@ -223,7 +223,7 @@ class CommitBlockTest(unittest.TestCase):
             text = (MANUALS / language / "setup.md").read_text(encoding="utf-8")
             for message in ("Fill in the settings", "Make the issue forms"):
                 block, = [block for block in re.findall(r"(?ms)^```bash\n(.*?)^```$", text) if message in block]
-                forms = sorted(form.stem for form in (ROOT / "templates" / "instance" / "issue-forms" / language).iterdir())
+                forms = sorted(form.stem for form in (ROOT / "templates" / "instance" / "issue-forms" / language).glob("*.yml"))
                 if message == "Make the issue forms":
                     self.assertIn(f"set -- .github/ISSUE_TEMPLATE/{{{','.join(forms)}}}.yml", block)
                 for shell in ("/bin/bash", "/bin/zsh"):

@@ -32,6 +32,10 @@ repository: <GitHub login of the owner>/<issue repository>  # for example alice/
 # from another repository, so that their old numbers are not read as the new issues.
 link_bare_numbers: true
 
+# Without an operator bot: true when the section about needs-human is to stand in no global instructions (optional). An agent
+# then uses needs-human only when somebody tells it to in its session. Without this line, nhctl setup asks for the file until one is chosen.
+# rules_left_out: true
+
 # The Projects board of the owner's account: https://github.com/users/<owner>/projects/<number>
 board:
   owner: <GitHub login of the owner>              # for example alice

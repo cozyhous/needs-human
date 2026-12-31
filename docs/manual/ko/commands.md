@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/commands.md, SHA-256 ab33f3c47b678531b08a1941f5363d6ee806fa197eeaf2fe2823fb091ef007c4 -->
+<!-- Translated from docs/manual/en/commands.md, SHA-256 76053f7518cc83e8b43db52aff2d8bf41bee82d627fee4f96005babb1acfdf03 -->
 
 # nhctl 명령
 
@@ -326,7 +326,7 @@ nhctl setup import-key <파일>                            # 사람이 실행한
 
 - 단계는 다음 순서입니다: `install`, `system`, `settings`, `repository`, `project`, `labels`, `board`, `views`, `workflows`, `forms`, `app`, `installation`, `watches`, `skills`, `rules`, `bot`, `connectors`, `webhook`, `automations`, `trial`.
   단계의 옵션은 `nhctl setup plan <단계> --help`로 봅니다.
-- `status`, `plan`, `health`는 아무것도 바꾸지 않습니다. `status`는 남은 것이 있을 때, `plan`은 단계가 막혔거나 읽지 못했을 때, `health`는 읽지 못한 것이 있을 때 1로 끝납니다.
+- `status`, `plan`, `health`는 아무것도 바꾸지 않습니다. `status`는 남은 것이 있을 때, `plan`은 단계가 막혔거나 읽지 못했을 때, `health`는 읽지 못한 것이 있을 때 1로 끝납니다. 운영 봇이 없으면 정기 점검도 없으므로 `health`는 그렇게 알려 주고 0으로 끝납니다.
 - `apply`는 이 ID의 계획만 실행합니다. GitHub, Orca, 파일, 옵션 가운데 하나라도 `plan`이 본 것과 다르면 아무것도 바꾸지 않고 멈춥니다. 할 일을 다 했어도 사람이 할 일이 남은 단계면
   1로 끝납니다.
 - `apply`가 도중에 끊겼으면 그 단계를 다시 plan하고 apply합니다. 만들기 시작했는데 찾을 수 없는 것은 두 번 만들지 않습니다.

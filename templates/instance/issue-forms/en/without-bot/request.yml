@@ -1,0 +1,87 @@
+name: Work request
+description: Work that the owner hands out. An agent does it and records the result
+labels: ["type:request", "status:draft"]
+projects: ["{{BOARD}}"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        File work for an agent. Choose the project and the receiving agent yourself. Afterwards run `board sync`, set the request to Ready, and tell the agent in its session to accept it. "Without Orca" in docs/manual/en/setup.md of the tool folder has the commands.
+        - The receiving agent accepts it here (In Progress), posts its questions, pull requests and the result here, and closes it as Resolved.
+        - Details of the implementation belong in the issues and pull requests of the project repository. This issue holds the request, its progress and links to the result.
+        - Do not write down secrets such as keys or customer data.
+  - type: dropdown
+    id: project
+    attributes:
+      label: Project
+      description: The project that the work belongs to.
+      options: {{PROJECT_OPTIONS}}
+    validations:
+      required: false
+  - type: input
+    id: receiver
+    attributes:
+      label: Receiving agent
+      description: Agent ID from registry/agents.yaml. You tell this agent yourself about the request.
+      placeholder: "<project>:<engine>:<role>"
+    validations:
+      required: false
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: "P0 now, P1 in this cycle, P2 by the next cycle, P3 when there is time"
+      options:
+        - P0
+        - P1
+        - P2
+        - P3
+      default: 2
+    validations:
+      required: true
+  - type: textarea
+    id: task
+    attributes:
+      label: Task
+      description: What should be done. A rough draft is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: Background
+      description: Why it is needed, with the facts and limits that matter. Leave it empty if there is nothing to say.
+    validations:
+      required: false
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: What has to be true at the end, and how to check it if you know
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and limits
+      description: What not to do and what not to touch. Leave it empty if there are no limits.
+    validations:
+      required: false
+  - type: textarea
+    id: related
+    attributes:
+      label: Related issues and PRs
+      description: Issues and pull requests of the project repository, and other issues in this repository
+      placeholder: |
+        - https://github.com/<org>/<repo>/pull/<number>
+        - https://github.com/<org>/<repo>/issues/<number>
+        - {{REPO_NAME}}#<number>
+    validations:
+      required: false
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I have not written down any secrets such as keys or customer data.
+          required: true

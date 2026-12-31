@@ -21,6 +21,7 @@ WATCHES = {"hourly": ("request", "decision", "question"), "agent-wait": ("agent-
 _STATE = {"request": ("snapshot", "reported", "items"), "decision": ("acked", "seen"), "question": ("forwards",)}
 NOT_COVERED = ("Not looked at: the optional watches that you have set up by hand (issues of a project, upstream repositories). "
                "Step 10 of docs/manual/en/setup.md says where they leave their results.")
+NO_BOT = "This instance has no operator bot, so there is no scheduled check to look at. nhctl setup status shows whether the installation is complete."
 # Without --since: long enough for the last hourly check.
 USUAL = timedelta(minutes=75)
 

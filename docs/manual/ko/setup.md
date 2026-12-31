@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 8cd28109fe735637759e46e32de4b919c4693650637f4bdebfb05e92a1e07255 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 c72c9c1570b0709604e2b5d76dd3b6e678e99667f02648f9b96b8ab8d35839ad -->
 
 # needs-human 처음 구성하기
 
@@ -95,7 +95,7 @@ checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두�
   ```
 
 - `nhctl self-update`와 `nhctl --agent <operator-id> board sync`를 가끔 실행합니다. 카드를 옮겼거나 양식으로 이슈를 연 뒤에는 꼭 실행합니다.
-- 양식으로 작업 요청을 열 때는 프로젝트와 받을 에이전트를 직접 고릅니다. 비워 두면 운영 봇이 정한다는 양식의 설명은 여기에 해당하지 않습니다. 연 요청은 `nhctl --agent <operator-id> status set <번호> ready`로 Ready로 바꾸고, 에이전트에게 받으라고 말합니다.
+- 양식으로 작업 요청을 열 때는 프로젝트와 받을 에이전트를 직접 고릅니다. 요청을 연 다음 `board sync`를 실행하면 양식의 답이 라벨이 됩니다. 이어서 `nhctl --agent <operator-id> status set <번호> ready`로 요청을 Ready로 바꾸고, 에이전트에게 받으라고 말합니다.
 - 프로젝트를 추가할 때는(12단계) 7번의 내용을 에이전트에게 직접 알려 줍니다. `orca orchestration send`는 Orca가 있어야 쓸 수 있습니다.
 
 ## 2. 저장소와 폴더
@@ -452,7 +452,8 @@ nhctl config check
 nhctl projects
 ```
 
-- 담당자(`assignees`), 보드(`projects`), 프로젝트 선택지가 채워집니다. 오너, 보드, 프로젝트, 언어가 바뀌면 양식을 다시 만듭니다.
+- 담당자(`assignees`), 보드(`projects`), 프로젝트 선택지가 채워집니다. 오너, 보드, 프로젝트, 언어가 바뀌거나 운영 봇을 더하거나 빼면 양식을 다시 만듭니다. `nhctl setup plan forms`로도 할 수 있습니다.
+- 운영 봇이 없으면 `*.yml` 대신 `without-bot/*.yml`로 for 블록을 한 번 더 실행합니다. 작업 요청 양식이 운영 봇에 맡기는 설명이 없는 것으로 바뀝니다.
 - `config check`는 설정, Registry, 양식이 서로 맞는지 봅니다. 모르는 설정 키, 빈 이슈를 막지 않는 `config.yml`, 오너가 담당자가 아닌
   Decision·Approval 양식, 다른 저장소가 쓰는 상태 폴더도 알립니다.
 
@@ -1029,7 +1030,7 @@ Ready로 시작합니다. 받을 에이전트는 Ready일 때 `nhctl request acc
 ## 14. needs-human 지우기
 
 1. nhctl을 쓸 수 있을 때, 이 설치에 속한 것을 적어 둡니다.
-   - `nhctl setup status webhook`과 `nhctl setup status automations`에 자동화의 ID가 나옵니다. 10단계에서 손으로 만든 선택 자동화는 이 목록에 없습니다. 전체는 `orca automations list`로 봅니다.
+   - `nhctl setup status webhook`과 `nhctl setup status automations`에 자동화의 ID가 나옵니다. 설정에 `operator.bot`이 있을 때만 나옵니다. 10단계에서 손으로 만든 선택 자동화는 이 목록에 없습니다. 전체는 `orca automations list`로 봅니다.
    - `nhctl config show`에 `paths.state_dir`, `paths.hourly_dir`, `paths.watch_dir` 폴더, Keychain 항목의 서비스 이름과 계정(`github_app.keychain`), `paths.rules_files`의 파일이 나옵니다.
    - 다음 둘은 조건이 맞을 때만 이 설치의 것입니다. `~/.config/needs-human/instance` 파일은 `<instance-dir>`이 적혀 있을 때, `~/.local/bin/nhctl` 링크는 `<tool-dir>` 안을 가리킬 때입니다. 둘 다 확인합니다.
    - `~/.config/needs-human/setup.lock`은 이 사용자의 모든 설치가 함께 쓰는 파일이라 그대로 둡니다. 보통은 빈 파일이지만, 설치 명령을 쓰기 전부터 다른 용도로 있던 파일일 수도 있습니다.

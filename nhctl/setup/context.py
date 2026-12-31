@@ -242,4 +242,5 @@ _FIELDS = {
     "paths.rules_files": "rules_files",
     "watch.started": "watch_started",
     "update.tool_branch": "tool_branch",
+    "rules_left_out": "rules_left_out",
 }

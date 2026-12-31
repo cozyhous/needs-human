@@ -131,6 +131,16 @@ class InstanceTest(unittest.TestCase):
             config.load_instance(self.write(base + "link_bare_numbers: later\n"))
         self.assertIn("link_bare_numbers", str(raised.exception))
 
+    def test_section_that_is_left_out(self):
+        """The key is optional: settings without it stay valid and mean no."""
+        base = SETTINGS.read_text(encoding="utf-8")
+        self.assertFalse(config.load_instance(self.write(base)).rules_left_out)
+        for text in ("true", "false"):
+            self.assertEqual(config.load_instance(self.write(f"{base}rules_left_out: {text}\n")).values()["rules_left_out"], text)
+        with self.assertRaises(NhctlError) as raised:
+            config.load_instance(self.write(base + "rules_left_out: later\n"))
+        self.assertIn("rules_left_out", str(raised.exception))
+
     def test_state_folders_are_absolute(self):
         """A relative path would use other locks and records in every working directory."""
         base = SETTINGS.read_text(encoding="utf-8")

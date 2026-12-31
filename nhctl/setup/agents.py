@@ -17,7 +17,7 @@ from typing import Optional
 
 from .. import config
 from ..registry import Registry
-from .base import PERSON, Action, Blocked, Changed, Report, Result, cleaned
+from .base import LEFT_OUT, PERSON, Action, Blocked, Changed, Report, Result, cleaned
 from .context import Setup
 from .files import difference
 
@@ -35,6 +35,8 @@ _START_RE = re.compile(r"<!-- needs-human rules: (\S+) -->")
 _END_RE = re.compile(r"<!-- end of needs-human rules: (\S+) -->")
 _HEADING_RE = re.compile(r"#{1,6}\s.*\bneeds-human\b", re.IGNORECASE)
 _DRY = "[dry-run] "
+# Where the global instructions of the agents usually are, below the home folder.
+_USUAL = (".claude/CLAUDE.md", ".codex/AGENTS.md", ".codex/AGENTS.override.md", ".agents/AGENTS.md")
 
 
 def look_skills(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
@@ -60,6 +62,8 @@ def look_skills(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
 
 def look_rules(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
     """The section about needs-human in the global instructions."""
+    if setup.optional("rules_left_out"):
+        return _look_left_out(setup)
     setup.check_installed()
     if setup.has_bot:
         # Without a baseline, the watches would not report what the agents file from now on.
@@ -70,7 +74,8 @@ def look_rules(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
     if not files:
         return Report(PERSON, ["Claude Code reads ~/.claude/CLAUDE.md, Codex reads ~/.codex/AGENTS.md. Both can take in one shared file"], [
             "Choose the file, or the files, in which the section shall stand. All agents of this user read it, also those of other projects. "
-            "Then: nhctl setup plan settings --set paths.rules_files=<absolute path>[:<another one>]"])
+            "Then: nhctl setup plan settings --set paths.rules_files=<absolute path>[:<another one>]",
+            *([] if setup.has_bot else ["Or decide that the section stands nowhere. Then you tell an agent in its session that it is to use needs-human: nhctl setup plan settings --set rules_left_out=true"])])
     text = section(setup)
     facts, actions = [], []
     for path in _targets(files):
@@ -101,6 +106,29 @@ def section(setup: Setup) -> str:
         heading, _sep, rest = text.partition("\n\n")
         text = f"{heading}\n\n{NO_BOT}\n{rest}"
     return f"<!-- needs-human rules: {value.repository} -->\n{text.strip()}\n<!-- end of needs-human rules: {value.repository} -->\n"
+
+
+def _look_left_out(setup: Setup) -> Report:
+    """The owner wants no section. One that is still there would go on telling the agents to use needs-human, so it is not passed over."""
+    if setup.has_bot:
+        raise Blocked("rules_left_out is true in the settings, but with an operator bot the section is needed. First: nhctl setup plan settings --unset rules_left_out")
+    repository = setup.value("repository")
+    paths = _targets((*(setup.optional("paths.rules_files") or ()), *setup.record.rules, *(Path.home() / name for name in _USUAL)))
+    person = [f"{path} still has the section, and the agents go on reading it: {where}" for path in paths for where in [_what_is_left(_read(path) or "", repository)] if where]
+    if person:
+        return Report(PERSON, ["rules_left_out is true: the section is to stand in no file"], [*person, "Or, when the section is to stay: nhctl setup plan settings --unset rules_left_out"])
+    return Report(LEFT_OUT, ["the owner has decided that the section stands in no file (rules_left_out in the settings). Agents use needs-human only when somebody tells them to in a session",
+                             f"looked for it in: {', '.join(map(str, paths))}", "to have it after all: nhctl setup plan settings --unset rules_left_out"])
+
+
+def _what_is_left(text: str, repository: str) -> str:
+    """How to take the section of this repository out of a text. Empty when it has none."""
+    found = _marks(text)
+    if any(name.lower() == repository.lower() for _at, name in (*found.starts, *found.ends)):
+        return f"delete everything from the line <!-- needs-human rules: {repository} --> to the line <!-- end of needs-human rules: {repository} -->"
+    # Pasted by hand. The heading of the template names the repository. Another heading about needs-human may be a rule of the owner.
+    heading = next((line.strip() for line in found.lines if _HEADING_RE.match(line) and f"({repository})".lower() in line.lower()), None)
+    return f"delete the part that begins with \"{heading}\"" if heading else ""
 
 
 @dataclass(frozen=True)
@@ -172,11 +200,12 @@ def _write_action(setup: Setup, path: Path, old: Optional[str], new: str) -> Act
             mode = stat.S_IMODE(os.stat(path).st_mode)
             setup.tools.write(copy, old.encode(), mode=0o600)
             check()
+        setup.record.note_rules(path)
         setup.tools.write(path, new.encode(), mode=mode, new=old is None)
 
     known = old is not None and _START_RE.search(old) is not None
     return Action(str(path), "missing" if old is None else "has an older section" if known else "has no section about needs-human", "the section as the settings and the Registry give it now", run, check,
-                  effect=f"a copy of the file goes to {copy.parent}" if old is not None else "", detail=difference(old, new))
+                  effect=f"a copy of the file goes to {copy.parent}" if old is not None else "", detail=difference(old or "", new))
 
 
 def _said(result: Result) -> str:

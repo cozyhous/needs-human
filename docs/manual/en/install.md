@@ -206,7 +206,7 @@ nhctl setup plan rules
   The name of a copy begins with the time. Copying it back also undoes everything that was changed in the file since then. What you write between the two marks is replaced at the next `apply`, so keep your own rules outside of them.
 - **Before you agree to `rules`:** the section also lets the agent that made a pull request mark it as ready and merge it, once you have approved exactly this merge on an issue and the checks have passed. The agent may bring in the latest main and solve conflicts for that.
   To go on merging yourself, write a line of your own into the same file, outside of the marks, such as "The owner marks every pull request as ready and merges it. Agents never do either, whatever the needs-human section says."
-- `plan rules` shows the lines that change. For a new file it shows only the number of lines and the beginning of the SHA-256. To read the text before that: `nhctl config render <tool-dir>/skills/needs-human-operator/templates/agents-md-section.md --set SCOPE='<projects>'`. Setup fills in all registered projects with their folders itself, puts the marks around the text, and without an operator bot adds [one line](setup.md#without-orca) below the heading.
+- `plan rules` shows every line that it would add or take out. For a new file, that is the whole text.
 - With an operator bot, the final check does not start before `rules` is done. If the file for all projects is not to have the section, name one that only the sessions of the project read and that is not in its repository. For Claude Code that is `CLAUDE.local.md` in its folder, which you have Git ignore (`git check-ignore CLAUDE.local.md` prints its name then). Look first whether it has rules already that say something else than the section. Every other worktree needs a file of its own, and by default Claude Code stops reading `AGENTS.md` there when the project has no `CLAUDE.md`.
 - **`CLAUDE.md` or `AGENTS.md` of a project is shared** with everybody who can read its repository, and a worktree has it only after a commit. The section names every registered project with its folders, the issue repository and the tool folder. Read the whole text before you commit it there, and again when you add a project.
 
@@ -264,7 +264,7 @@ nhctl setup apply trial --cancel --yes --plan <ID>
 This turns off the automations that the trial has turned on. It names each one that it leaves alone, because it was on before or somebody has changed it since then. Look at that one in Orca. When the trial was stopped just as it
 turned one on, the plan says that nobody can tell who has turned it on: the owner decides about that one before `apply`, which turns it off only when the plan lists it as a change. Closing the issue of the trial is up to you.
 
-Later, `nhctl setup health` tells whether the last hourly check has read everything. It ends with 1 when it has not, and names what. It covers the update of the folders, the board, the three watches of the hourly
+Later, with an operator bot, `nhctl setup health` tells whether the last hourly check has read everything. It ends with 1 when it has not, and names what. It covers the update of the folders, the board, the three watches of the hourly
 check and the check for waiting sessions. It does not cover the optional watches that you made by hand: [setup.md, step 10](setup.md#10-the-hourly-check-and-the-watches) says where they leave their errors.
 
 ## Without an operator bot
@@ -279,11 +279,12 @@ nhctl setup plan project --key <key> --name "<name of the project>" --folder <fo
 ```
 
 The steps `watches`, `bot`, `connectors`, `webhook`, `automations` and `trial` are `left out` then, and the section for the global instructions says that you do by hand what the bot would do. What that is, is in
-[setup.md, "Without Orca"](setup.md#without-orca). The installation is complete when `nhctl setup status` shows only `done` and `left out`. If you leave out the section for the instructions, `rules` stays `for a person`, and you have to tell the agent of the project in each session that it may use needs-human.
+[setup.md, "Without Orca"](setup.md#without-orca). The installation is complete when `nhctl setup status` shows only `done` and `left out`. To do without the section in the instructions, run `nhctl setup plan settings --set rules_left_out=true` in place of the last two lines of step 5. Then `rules` is `left out` too, and you have to tell the agent of the project in each session that it may use needs-human.
+When the usual instruction files or those that setup knows still have the section, `status rules` names them and says what to delete. With `--unset rules_left_out` the step is open again.
 
-There is no final check. Do not run `nhctl setup health`: it looks for the hourly check and ends with 1. Instead, send one question the whole way. In a new session of the project, `nhctl whoami` shows the ID of the agent. Have it file a small choice from the project as a Decision and ask you to decide, for example whether dates are shown with numbers or with the name of the month, without changing anything. It is in the view Needs me of the board. Answer with a comment, and ask the session to read it and to record it as your decision. After that, `nhctl decision show <name of the issue repository>#<number>`, such as `inbox#1`, shows the issue as closed, with your answer as the current record.
+There is no final check, and `nhctl setup health` has nothing to look at: it says so and ends with 0. Instead, send one question the whole way. In a new session of the project, `nhctl whoami` shows the ID of the agent. Have it file a small choice from the project as a Decision and ask you to decide, for example whether dates are shown with numbers or with the name of the month, without changing anything. It is in the view Needs me of the board. Answer with a comment, and ask the session to read it and to record it as your decision. After that, `nhctl decision show <name of the issue repository>#<number>`, such as `inbox#1`, shows the issue as closed, with your answer as the current record.
 
-To add a bot later, first add what the project has no values for yet, and commit and push it: `orca.repo` and `orca.root` of the project in `registry/projects.yaml`, and `orca.terminal_title` of the agent in `registry/agents.yaml`. Then set `operator.bot`, and `status` names what is left.
+To add a bot later, first add what the project has no values for yet, and commit and push it: `orca.repo` and `orca.root` of the project in `registry/projects.yaml`, and `orca.terminal_title` of the agent in `registry/agents.yaml`. Then set `operator.bot`, and `status` names what is left. That includes `forms`, because the form for work requests says something else with a bot. When you have left out the section, add `--unset rules_left_out` to the same command: with a bot it is needed.
 
 ## When a step stops
 
@@ -306,6 +307,8 @@ Everything else is in [setup.md, step 13](setup.md#13-troubleshooting).
 
 - **Another project:** `nhctl setup plan project --key <key> ...`. It adds the label and the option of the board too. Then plan `forms` and `rules`.
 - **A setting:** `nhctl setup plan settings --set <key>=<value>`. Then `nhctl setup status`: it names every step whose result does not fit the settings any more.
+- **To give up the operator bot:** cancel a final check that is still open. Turn off the automations that `nhctl setup status webhook` and `nhctl setup status automations` show in Orca, and the webhook on the page of the App.
+  Then `nhctl setup plan settings --unset operator.bot`, and plan `forms` and `rules` again. From then on, [setup.md, "Without Orca"](setup.md#without-orca) says what you do by hand.
 - **After an update of the tool:** `nhctl setup status` shows when a prompt, a form or the section has changed.
 - **A new key for the App**, because the old one is lost or somebody else may have it: when the Keychain still has the old one, first choose a new name for the item with
   `nhctl setup plan settings --set github_app.keychain.service=<name>`. Generate a key on the page of the App, run `nhctl setup import-key <file>.pem`, and delete the downloaded file and the old key on that page.

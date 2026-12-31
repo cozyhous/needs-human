@@ -96,7 +96,7 @@ again (steps 7, 9 and 10).
   ```
 
 - Run `nhctl self-update` and `nhctl --agent <operator-id> board sync` now and then, and always after you moved cards or opened an issue with a form.
-- When you open a work request with the form, choose the project and the receiving agent yourself, although the form says that the operator bot can do it. Then set it to Ready with `nhctl --agent <operator-id> status set <number> ready`, and tell an agent to accept it.
+- When you open a work request with the form, choose the project and the receiving agent yourself. Then run `board sync`, which turns the answers into labels, set the request to Ready with `nhctl --agent <operator-id> status set <number> ready`, and tell an agent to accept it.
 - When you add a project (step 12), tell the agents yourself what item 7 says. `orca orchestration send` needs Orca.
 
 ## 2. The repository and the folders
@@ -464,7 +464,8 @@ nhctl projects
 ```
 
 - This fills in the assignee (`assignees`), the board (`projects`) and the choices for the project. Make the forms again when the owner, the board, the
-  projects or the language change.
+  projects or the language change, and when you add or remove the operator bot. `nhctl setup plan forms` can do all of this.
+- Without an operator bot, run the loop a second time with `without-bot/*.yml` in place of `*.yml`. This puts another form for work requests in place, one that leaves nothing to the bot.
 - `config check` tells whether the settings, the Registry and the forms agree. It also reports unknown settings, a `config.yml` that allows blank
   issues, a Decision or Approval form that does not assign the owner, and a state folder that belongs to another repository.
 
@@ -1101,7 +1102,7 @@ Check: `nhctl whoami` prints the right Agent ID in every workspace, and the issu
 ## 14. Removing needs-human
 
 1. While nhctl still works, note what belongs to this installation:
-   - `nhctl setup status webhook` and `nhctl setup status automations` show the IDs of the automations. The optional ones that you made by hand in step 10 are not in this list. `orca automations list` shows all.
+   - `nhctl setup status webhook` and `nhctl setup status automations` show the IDs of the automations, as long as `operator.bot` is in the settings. The optional ones that you made by hand in step 10 are not in this list. `orca automations list` shows all.
    - `nhctl config show` shows the folders `paths.state_dir`, `paths.hourly_dir` and `paths.watch_dir`, the service and the account of the Keychain item (`github_app.keychain`), and the files in `paths.rules_files`.
    - Two things belong to this installation only under a condition: the file `~/.config/needs-human/instance` when it names `<instance-dir>`, and the link `~/.local/bin/nhctl` when it leads into `<tool-dir>`. Look at both.
    - `~/.config/needs-human/setup.lock` belongs to all installations of this user together. Leave it: it takes no space, and setup may have found it there already, as a file of somebody else.

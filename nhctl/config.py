@@ -161,6 +161,8 @@ class Instance:
     timezone: Optional[str] = None
     # The global instructions of the agents that `nhctl setup` keeps up to date.
     rules_files: tuple = ()
+    # The owner has decided that the section about needs-human stands in no global instructions. Only without an operator bot.
+    rules_left_out: bool = False
     # The day on which the watches got their first baseline. It tells a state folder that was lost from a new one.
     watch_started: Optional[str] = None
     # Keys that this version of nhctl does not know. They may belong to another version, so they do not stop it here.
@@ -216,6 +218,7 @@ class Instance:
             "watch.started": self.watch_started or "",
             "update.tool_branch": self.tool_branch,
             "link_bare_numbers": "true" if self.link_bare_numbers else "false",
+            "rules_left_out": "true" if self.rules_left_out else "false",
         }
 
     def folders(self) -> tuple:
@@ -270,6 +273,7 @@ SETTING_KEYS = (
     "watch.started",
     "update.tool_branch",
     "link_bare_numbers",
+    "rules_left_out",
 )
 
 
@@ -425,6 +429,7 @@ def read_partial(root: Path, text: Optional[str] = None) -> Partial:
         watch_started=reader.day("watch.started"),
         tool_branch=reader.optional("update.tool_branch") or DEFAULT_TOOL_BRANCH,
         link_bare_numbers=reader.flag("link_bare_numbers", True),
+        rules_left_out=reader.flag("rules_left_out", False),
         unknown_keys=reader.unknown(SETTING_KEYS),
     )
     return Partial(root, fields, reader.problems, data)

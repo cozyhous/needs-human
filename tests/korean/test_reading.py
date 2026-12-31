@@ -16,6 +16,7 @@ from tests.helpers import BOARD_OPTIONS, BOT, OWNER, FakeRest, board_item, label
 from tests.test_pr_link import LINKED, URL, refused
 from tests.test_relay import T0, RelayCase
 from tests.test_sync import FULL, planner, snapshot
+from tests.test_text import assert_same_request
 
 RECORD = "결정: B 안\n근거: 비용이 적다\n적용 대상: example-org/app#10\n다시 볼 조건: 트래픽 10배"
 RELAY = """<!-- needs-human:v1 decision-relay -->
@@ -286,6 +287,11 @@ class QuestionTest(unittest.TestCase):
         for text in ("작업을 마쳤습니다.", "답은 example-inbox#7 에서 기다립니다.", "다음 확인은 1시간 뒤입니다."):
             with self.subTest(text):
                 self.assertNotRegex(text, pattern)
+
+
+class RequestFormTest(unittest.TestCase):
+    def test_request_without_an_operator_bot(self):
+        assert_same_request(self, "ko", "운영 봇")
 
 
 if __name__ == "__main__":

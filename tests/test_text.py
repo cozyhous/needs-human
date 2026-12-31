@@ -18,6 +18,8 @@ from nhctl.text import DEFAULT, LANGUAGES, OUTPUT
 from tests.helpers import BOT, OWNER, language, make_comment
 
 FORMS = Path(__file__).resolve().parent.parent / "templates" / "instance" / "issue-forms"
+# Below the folder of each language.
+WITHOUT_BOT = "without-bot"
 PULL = "https://github.com/example-org/app/pull/12"
 FIELDS = {"source": "terminal", "at": "2025-06-28 10:00 KST", "decision": "Option B", "reason": "a | b\nc", "applies_to": "app", "revisit": "later", "action": "Build it"}
 
@@ -330,10 +332,24 @@ class EnglishPhrasesTest(unittest.TestCase):
                 self.assertNotRegex(text, pattern)
 
 
+def request_forms(name: str) -> tuple:
+    """The lines of the form for work requests with an operator bot, and without one."""
+    return tuple((folder / "request.yml").read_text(encoding="utf-8").splitlines() for folder in (FORMS / name, FORMS / name / WITHOUT_BOT))
+
+
+def assert_same_request(case: unittest.TestCase, name: str, bot: str) -> None:
+    """The two forms differ in the lines that name the operator bot, and in no other one."""
+    usual, other = request_forms(name)
+    case.assertEqual(len(usual), len(other))
+    changed = [old for old, new in zip(usual, other) if old != new]
+    case.assertEqual(changed, [line for line in usual if bot in line])
+    case.assertEqual((len(changed), [line for line in other if bot in line]), (4, []))
+
+
 class IssueFormsTest(unittest.TestCase):
     def forms(self, name: str) -> dict:
         """The forms by file name. `config render` fills in the list of projects."""
-        return {path.name: yaml.safe_load(path.read_text(encoding="utf-8").replace("{{PROJECT_OPTIONS}}", "[app]")) for path in (FORMS / name).iterdir()}
+        return {path.name: yaml.safe_load(path.read_text(encoding="utf-8").replace("{{PROJECT_OPTIONS}}", "[app]")) for path in (FORMS / name).glob("*.yml")}
 
     def test_every_language_has_the_same_forms(self):
         translated = {"name", "description", "about", "label", "placeholder", "value", "title"}
@@ -354,6 +370,11 @@ class IssueFormsTest(unittest.TestCase):
             for file, form in forms.items():
                 with self.subTest(language=name, file=file):
                     self.assertEqual(structure(form), structure(original[file]))
+
+    def test_request_without_an_operator_bot(self):
+        """tests/korean/test_reading.py looks at the Korean one."""
+        self.assertEqual({name: [form.name for form in (FORMS / name / WITHOUT_BOT).iterdir()] for name in LANGUAGES}, {name: ["request.yml"] for name in LANGUAGES})
+        assert_same_request(self, "en", "operator bot")
 
     def test_titles_that_nhctl_reads(self):
         for name, texts in LANGUAGES.items():

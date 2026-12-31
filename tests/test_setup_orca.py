@@ -332,6 +332,22 @@ class RulesTest(StepCase):
         self.assertNotIn("{{", self.section())
         self.assertNotIn("There is no operator bot here", self.section())
 
+    def test_plan_shows_the_whole_text_of_a_new_file(self):
+        self.choose()
+        _known, out = self.plan("rules")
+        self.assertFalse(self.path.exists())
+        self.done("rules")
+        added = [line.strip()[1:] for line in out.splitlines() if line.strip().startswith("+")]
+        self.assertEqual(added, [line.rstrip() for line in self.path.read_text(encoding="utf-8").splitlines()])
+        self.assertNotIn("SHA-256", out)
+
+    def test_the_section_cannot_be_left_out(self):
+        self.assertNotIn("rules_left_out", self.nhctl("setup", "status", "rules")[1])
+        self.assert_refused("settings", "--set", "rules_left_out=true", says="with an operator bot, the section for the agents cannot be left out")
+        path = self.world.folder / "config" / "instance.yaml"
+        path.write_text(path.read_text(encoding="utf-8") + "\nrules_left_out: true\n", encoding="utf-8")
+        self.assertEqual(self.state("rules"), "blocked", "somebody has written it by hand")
+
     def test_section_as_the_manual_makes_it(self):
         self.choose()
         self.done("rules")
@@ -438,6 +454,64 @@ class RulesWithoutBotTest(StepCase):
             self.assertEqual(self.state(step), "left out")
         code, _out, _err = self.nhctl("setup", "status")
         self.assertEqual(code, 0, "everything is done")
+
+    def test_left_out(self):
+        self.assert_person("rules", r"--set rules_left_out=true")
+        self.assertEqual(self.nhctl("setup", "status")[0], 1, "nobody has decided")
+        self.done("settings", "--set", "rules_left_out=true")
+        self.assertIs(self.settings()["rules_left_out"], True)
+        self.assertEqual(self.state("rules"), "left out")
+        code, out, _err = self.nhctl("setup", "status")
+        self.assertEqual(code, 0, out)
+        self.assertIn("--unset rules_left_out", self.nhctl("setup", "status", "rules")[1])
+        self.assert_refused("settings", "--set", f"paths.rules_files={self.world.home / 'rules.md'}", says="add --unset rules_left_out to the same command")
+        self.assert_refused("settings", "--set", "operator.bot=Operator", says="--unset rules_left_out in the same command")
+        self.done("settings", "--unset", "rules_left_out")
+        self.assertNotIn("rules_left_out", self.settings())
+        self.assertEqual(self.state("rules"), "for a person")
+
+    def test_left_out_while_a_file_has_the_section(self):
+        path = self.world.home / "rules.md"
+        self.done("settings", "--set", f"paths.rules_files={path}")
+        self.done("rules")
+        for options in ((), ("--unset", "paths.rules_files")):
+            with self.subTest(options=options):
+                self.done("settings", "--set", "rules_left_out=true", *options)
+                report = self.report("rules")
+                self.assertEqual(report["state"], "for a person")
+                self.assertIn(f"{path} still has the section", json.dumps(report))
+        path.write_text("# Mine\n\n## My notes on needs-human\n", encoding="utf-8")
+        self.assertEqual(self.state("rules"), "left out", "a heading of the owner is not the section")
+
+    def test_left_out_while_a_usual_file_has_the_section(self):
+        self.done("settings", "--set", "rules_left_out=true")
+        path = self.world.home / ".claude" / "CLAUDE.md"
+        path.parent.mkdir(exist_ok=True)
+        marks = "<!-- needs-human rules: {0} -->\nx\n<!-- end of needs-human rules: {0} -->\n"
+        for text, state in ((marks.format("alice/inbox"), "for a person"), ("## Rules for needs-human (alice/inbox)\n", "for a person"),
+                            (marks.format("alice/other"), "left out"), ("", "left out")):
+            with self.subTest(text=text):
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(self.state("rules"), state)
+
+    def test_health(self):
+        code, out, err = self.nhctl("setup", "health")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("no operator bot", out)
+        self.assertNotIn("Everything was read", out)
+
+    def test_forms_follow_the_bot(self):
+        form = self.world.folder / ".github" / "ISSUE_TEMPLATE" / "request.yml"
+        self.assertNotIn("operator bot", form.read_text(encoding="utf-8"))
+        self.done("settings", "--set", "operator.bot=Operator", "--set", "timezone=Europe/Berlin")
+        self.assertEqual(self.state("forms"), "to do")
+        self.done("forms")
+        self.assertIn("The operator bot works it out from the text or asks.", form.read_text(encoding="utf-8"))
+        self.done("settings", "--unset", "operator.bot")
+        self.assertEqual(self.state("forms"), "to do")
+        self.done("forms")
+        self.assertNotIn("operator bot", form.read_text(encoding="utf-8"))
+        self.assertEqual(self.state("forms"), "done")
 
 
 class BotTest(StepCase):

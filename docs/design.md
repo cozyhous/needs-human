@@ -247,7 +247,7 @@ owner's token (scope `project`), because the App has no access to a board of a p
 ### Issue forms
 
 The instance folder has one form for each type in `.github/ISSUE_TEMPLATE/`: Decision, Discussion, Review, Approval and Work request. They are made from the examples in `templates/instance/issue-forms/<language>/` with
-`nhctl config render`. Blank issues are turned off for everybody without write access. GitHub still offers them to the owner.
+`nhctl config render`. Without an operator bot, the form for work requests comes from `templates/instance/issue-forms/<language>/without-bot/`. Blank issues are turned off for everybody without write access. GitHub still offers them to the owner.
 
 - In all forms: project, priority, background, related issues and pull requests, and a confirmation that there are no secrets. In all but the work request: Blocking, options, recommendation and reason, what a delay would block, and
   who requested it (an Agent ID).
@@ -415,7 +415,7 @@ the tool repository.
 | --- | --- | --- |
 | Tool | `nhctl/`, `bin/`, `skills/`, `docs/` and `tools/` in the tool folder | the same for every instance |
 | Example instance | `templates/instance/` in the tool folder | examples of the settings, the Registry and the issue forms, to copy or fill in for a new instance |
-| Settings | `config/instance.yaml` in the instance folder | login of the owner, repository, whether numbers without a name count (`link_bare_numbers`), owner and number of the board, name, App ID and Installation ID of the App, name and account of the Keychain item with its key, Agent ID of the operator bot and its name in Orca, language of issues and forms (`language`), language in which the operator bot writes (`operator.language`), state folder and folder of the hourly check, branch that the tool follows (`update.tool_branch`), folder and limits of the watches (`watch.*`) |
+| Settings | `config/instance.yaml` in the instance folder | login of the owner, repository, whether numbers without a name count (`link_bare_numbers`), whether the section for the agents is left out (`rules_left_out`, only without an operator bot), owner and number of the board, name, App ID and Installation ID of the App, name and account of the Keychain item with its key, Agent ID of the operator bot and its name in Orca, language of issues and forms (`language`), language in which the operator bot writes (`operator.language`), state folder and folder of the hourly check, branch that the tool follows (`update.tool_branch`), folder and limits of the watches (`watch.*`) |
 | Registry | `registry/projects.yaml` and `registry/agents.yaml` in the instance folder | projects and agents |
 | Issue forms | `.github/ISSUE_TEMPLATE/*.yml` in the instance folder | A form cannot read the settings, so it is made by filling in an example. `nhctl config check` tests that the forms fit the settings and the Registry, that blank issues are off, and that a Decision or Approval is assigned to the owner |
 | Rules for the prompts | `config/prompts/*.md` in the instance folder (optional) | rules that only this instance needs. They fill the slot `{{INSTANCE_RULES}}` of a prompt |

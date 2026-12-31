@@ -358,7 +358,7 @@ nhctl setup import-key <file>                            # for a person: puts th
 
 - The steps, in their order: `install`, `system`, `settings`, `repository`, `project`, `labels`, `board`, `views`, `workflows`, `forms`, `app`, `installation`, `watches`, `skills`, `rules`, `bot`, `connectors`, `webhook`, `automations`, `trial`.
   `nhctl setup plan <step> --help` shows the options of a step.
-- `status`, `plan` and `health` change nothing. `status` ends with 1 while something is left, `plan` when the step is blocked or could not be read, `health` when something was not read.
+- `status`, `plan` and `health` change nothing. `status` ends with 1 while something is left, `plan` when the step is blocked or could not be read, `health` when something was not read. Without an operator bot there is no scheduled check: `health` says so and ends with 0.
 - `apply` carries out only the plan with this ID. When GitHub, Orca, a file or an option is different from what `plan` saw, it stops and changes nothing. It also ends with 1 when it did everything and the
   rest of the step is for a person.
 - When `apply` was interrupted, plan and apply the step again. What it has begun to make and cannot find, it does not make a second time.
