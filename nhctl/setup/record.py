@@ -6,7 +6,7 @@
 - confirmed: what a person has seen on a screen, with the IDs that it is about. It does not count for another ID.
 - values: settings that `setup app` or `import-key` wrote into the file of the instance and that no commit has yet.
 - publish: a change of files of the instance that is not on GitHub yet (files.py).
-- app: the last try to make a GitHub App.
+- app: the last try to make a GitHub App, and the ID of the App in the settings that it is to replace.
 - untried: what setup has written and has to try out before anything relies on it.
 
 It holds no secrets.
@@ -97,8 +97,8 @@ class Record:
     def set_publish(self, value: Optional[Mapping[str, Any]]) -> None:
         self._set("publish", value)
 
-    def set_app(self, name: str) -> None:
-        self._set("app", {"name": name, "at": self._now()})
+    def set_app(self, name: str, instead_of: Optional[str] = None) -> None:
+        self._set("app", {"name": name, "at": self._now(), **({"instead_of": instead_of} if instead_of else {})})
 
     def _set(self, part: str, value: Any) -> None:
         if value is None:

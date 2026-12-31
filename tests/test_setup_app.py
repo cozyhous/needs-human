@@ -1,6 +1,7 @@
 """`nhctl setup`: the App, its key and its installation. Every secret of the fake GitHub is another random value, and all of them are looked for afterwards."""
 
 import base64
+import copy
 import os
 import subprocess
 import unittest
@@ -466,9 +467,9 @@ class InstallationTest(AppCase):
         other = self.world.add_repository("alice/diary")
         for more, repositories, says in (
             ({}, (), "cannot use any repository.*click Save"),
-            ({}, (other,), "can use alice/diary.*click Save"),
-            ({}, (self.inbox, other), "can use alice/inbox, alice/diary.*click Save"),
-            ({"repository_selection": "all"}, (), "can use every repository of alice"),
+            ({}, (other,), "other repositories than alice/inbox: alice/diary. .*do not take them away from it. Make an App for this installation alone"),
+            ({}, (self.inbox, other), "other repositories than alice/inbox: alice/diary. .*do not take them away from it. Make an App for this installation alone"),
+            ({"repository_selection": "all"}, (), "other repositories than alice/inbox: alice/diary. .*do not take them away from it. Make an App for this installation alone"),
             ({"permissions": {"issues": "read", "metadata": "read"}}, (self.inbox,), "issues: read"),
             ({"permissions": {"issues": "write", "metadata": "read", "contents": "read"}}, (self.inbox,), "contents: read"),
             ({"suspended_at": "2030-01-01T00:00:00Z"}, (self.inbox,), "Unsuspend"),
@@ -484,6 +485,42 @@ class InstallationTest(AppCase):
     def test_all_repositories_of_an_account_with_one(self):
         self.world.install(self.app, repository_selection="all")
         self.person("can use every repository of alice")
+
+    def test_app_that_works_for_others_too(self):
+        """It is left as it is, and this installation gets an App of its own, in the browser or by hand."""
+        others = [self.world.add_repository(f"alice/r{number}") for number in range(7)]
+        self.world.install(self.app, repositories=(self.inbox, *others), permissions={"issues": "write", "metadata": "read", "contents": "write"})
+        report = self.report("installation")
+        self.assertEqual(len(report["person"]), 1, "nothing about its permissions")
+        self.assertIn("alice/r0, alice/r1, alice/r2, alice/r3, alice/r4 and 2 more.", report["person"][0])
+        before, old = copy.deepcopy(self.world.installations), dict(self.world.keychain)
+        kept = self.base.with_name("start-others")
+        state = self.keep(kept)
+        for way in ("browser", "manual"):
+            with self.subTest(way):
+                self.restore(kept, state)
+                self.assertIn("nhctl setup plan settings --set github_app.keychain.service=<new name>", report["person"][0])
+                self.assertIn("nhctl setup app --again --name <name of the new App>", report["person"][0])
+                self.done("settings", "--set", "github_app.keychain.service=own-key")
+                self.assertIn("nhctl setup app --again --name", self.report("app")["person"][0])
+                if way == "browser":
+                    code, out, err = self.nhctl("setup", "app", "--again", "--name", "alice-inbox")
+                else:
+                    made = self.world.add_app("alice-inbox")
+                    self.file.write_bytes(self.world.app_key(made))
+                    self.refuses("import-key", self.file, "--app-id", made["id"], says="nhctl setup app --again --manual")
+                    self.assertEqual(self.nhctl("setup", "app", "--again", "--manual", "--name", "alice-inbox")[0], 0)
+                    self.assertIn("First look whether the App alice-inbox", self.report("app")["person"][0])
+                    code, out, err = self.nhctl("setup", "import-key", self.file, "--app-id", made["id"])
+                self.assertEqual(code, 0, out + err)
+                self.finish()
+                new = next(item for item in self.world.apps.values() if item["slug"] == "alice-inbox")
+                self.world.install(new, repositories=(self.world.repository(),))
+                self.done("installation")
+                self.assertEqual(self.values(), (str(new["id"]), "alice-inbox"))
+                self.assertEqual(self.world.installations[:-1], before)
+                self.assertLessEqual(old.items(), self.world.keychain.items())
+                self.refuses("import-key", self.file if way == "manual" else self.world.home / "x.pem", "--app-id", 1, says="not 1|is not there")
 
     def test_two_installations(self):
         for _ in range(2):
