@@ -96,6 +96,7 @@ again (steps 7, 9 and 10).
   ```
 
 - Run `nhctl self-update` and `nhctl --agent <operator-id> board sync` now and then, and always after you moved cards or opened an issue with a form.
+- When you open a Discussion or a Review with the form, tell each agent that you named in it, in its session and with the link. Nobody else does.
 - When you open a work request with the form, choose the project and the receiving agent yourself. Then run `board sync`, which turns the answers into labels, set the request to Ready with `nhctl --agent <operator-id> status set <number> ready`, and tell an agent to accept it.
 - When you add a project (step 12), tell the agents yourself what item 7 says. `orca orchestration send` needs Orca.
 

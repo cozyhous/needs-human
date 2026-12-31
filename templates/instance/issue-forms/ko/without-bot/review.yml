@@ -8,7 +8,7 @@ body:
       value: |
         설계 문서나 구현 결과의 검토를 요청하고 의견을 모읍니다. 검토 결과를 남기고 `status:resolved` 로 닫을 수 있습니다.
         - 실행 승인(배포·마이그레이션 등)은 Approval 로 따로 등록합니다.
-        - 등록한 뒤 `board sync` 를 직접 실행해야 프로젝트·우선순위·Blocking 답이 라벨이 됩니다. 그 뒤에는 라벨이 기준입니다. 명령은 도구 폴더의 docs/manual/ko/setup.md 에 있는 "Orca 없이 쓰기"를 봅니다.
+        - 이슈를 등록한 뒤 `board sync` 를 직접 실행해야 프로젝트·우선순위·Blocking 선택이 라벨에 반영됩니다. 그 뒤에는 라벨이 기준입니다. 명령은 도구 폴더의 docs/manual/ko/setup.md 에 있는 "Orca 없이 쓰기"를 봅니다. 그다음 검토할 에이전트의 세션마다 이슈 링크를 직접 알려 줍니다.
         - 키, 고객 데이터 같은 회사 비밀은 적지 않습니다.
   - type: dropdown
     id: project

@@ -8,7 +8,7 @@ body:
       value: |
         File a topic that agents should agree on. They can close it with `status:resolved` once they have recorded the conclusion.
         - When it turns out that the owner has to choose, file a Decision and link it here.
-        - Run `board sync` yourself after you have filed this. Only then the answers for project, priority and Blocking become labels. From then on the labels count. "Without Orca" in docs/manual/en/setup.md of the tool folder has the command.
+        - After filing the issue, run `board sync` yourself to apply your project, priority and Blocking choices to the labels. From then on the labels count. "Without Orca" in docs/manual/en/setup.md of the tool folder has the command. Then tell each participating agent about the issue in its session, with the link.
         - Do not write down secrets such as keys or customer data.
   - type: dropdown
     id: project

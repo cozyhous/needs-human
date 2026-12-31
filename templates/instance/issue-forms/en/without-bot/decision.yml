@@ -8,7 +8,7 @@ body:
     attributes:
       value: |
         File a question that the owner has to decide. When everything needed for the decision is here, set it to `status:needs-human` right after filing it.
-        - Run `board sync` yourself after you have filed this. Only then the answers for project, priority and Blocking become labels. From then on the labels count. "Without Orca" in docs/manual/en/setup.md of the tool folder has the command.
+        - After filing the issue, run `board sync` yourself to apply your project, priority and Blocking choices to the labels. From then on the labels count. "Without Orca" in docs/manual/en/setup.md of the tool folder has the command.
         - The owner decides. When the owner answers an agent outside GitHub, that agent records the owner's words with `nhctl decision relay`. Agents add arguments and a recommendation.
         - Do not write down secrets such as keys or customer data.
   - type: dropdown

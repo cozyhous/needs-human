@@ -255,7 +255,7 @@ The instance folder has one form for each type in `.github/ISSUE_TEMPLATE/`: Dec
   review, the scope and the reviewing agents (Review), and the task, when it is done, scope and limits, and the receiving agent (Work request).
 - Pull requests are given with their full link (`https://github.com/<org>/<repo>/pull/<number>`). In the issue repository a bare `#<number>` points to an issue there, and the owner would have to search for the pull request.
 - A form sets the labels `type:*` and `status:open` (`status:draft` for a work request) and puts the issue on the board. A Decision or Approval is assigned to the owner.
-- A form cannot set labels from the answers in its dropdowns. The labels for project, priority and Blocking are set when the operator bot syncs the new issue. nhctl reads only the selection fields at the start of the
+- A form cannot set labels from the answers in its dropdowns. The labels for project, priority and Blocking are set the first time `board sync` processes the issue. nhctl reads only the selection fields at the start of the
   body, because the free text below them may quote a form. When somebody added a note above or between these fields, the fields below the note count as unreadable: they are not used, and nhctl says how to set the value.
 - Issues that nhctl files do not use the form. `nhctl issue template` prints its text sections for the body. The selection fields (project, priority, Blocking, receiving agent, who asks) are options of `issue create`, which
   sets the labels and the header from them. nhctl does not check whether a body has these sections.

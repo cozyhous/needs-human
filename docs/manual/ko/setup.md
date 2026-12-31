@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 0336e98c10b0fbb75f7b5be1a00ce16d4a3d4e7aa44b6f8845220848ff732532 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 13d7a77e0d264ffe8c65041087d468f1291fcc94509605db3e3112807686a7ae -->
 
 # needs-human 처음 구성하기
 
@@ -95,6 +95,7 @@ checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두�
   ```
 
 - `nhctl self-update`와 `nhctl --agent <operator-id> board sync`를 가끔 실행합니다. 카드를 옮겼거나 양식으로 이슈를 연 뒤에는 꼭 실행합니다.
+- 양식으로 Discussion이나 Review를 열었으면 양식에 적은 에이전트의 세션마다 이슈 링크를 직접 알려 줍니다. 대신 알려 주는 봇이 없습니다.
 - 양식으로 작업 요청을 열 때는 프로젝트와 받을 에이전트를 직접 고릅니다. 요청을 연 다음 `board sync`를 실행하면 양식의 답이 라벨이 됩니다. 이어서 `nhctl --agent <operator-id> status set <번호> ready`로 요청을 Ready로 바꾸고, 에이전트에게 받으라고 말합니다.
 - 프로젝트를 추가할 때는(12단계) 7번의 내용을 에이전트에게 직접 알려 줍니다. `orca orchestration send`는 Orca가 있어야 쓸 수 있습니다.
 
