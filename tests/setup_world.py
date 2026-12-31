@@ -361,7 +361,8 @@ class World(OrcaWorld):
                 found.update(body)
             return 200, found
         if rest == "issues":
-            return 200, [{"number": number} for number in self.issues][:1]
+            wanted = asked.get("state", "open")  # GitHub leaves out closed issues unless it is asked for them
+            return 200, [{"number": number} for number, issue in self.issues.items() if wanted in ("all", issue.state)][:1]
         if rest == "commits":
             return (200, [{"sha": self.main(found["full_name"])}]) if self.main(found["full_name"]) else (409, {"message": "Git Repository is empty."})
         if rest.startswith("contents/"):
