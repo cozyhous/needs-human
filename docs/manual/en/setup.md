@@ -459,15 +459,20 @@ mkdir -p <instance-dir>/.github/ISSUE_TEMPLATE
 for form in <tool-dir>/templates/instance/issue-forms/$(nhctl config get language)/*.yml; do
   nhctl config render "$form" > <instance-dir>/.github/ISSUE_TEMPLATE/"$(basename "$form")"
 done
+```
+
+Without an operator bot, run the loop once more with `without-bot/*.yml` in place of `*.yml`. The form for work requests then says what you do yourself. After that, look at the result:
+
+```bash
 nhctl config check
 nhctl projects
 ```
 
 - This fills in the assignee (`assignees`), the board (`projects`) and the choices for the project. Make the forms again when the owner, the board, the
   projects or the language change, and when you add or remove the operator bot. `nhctl setup plan forms` can do all of this.
-- Without an operator bot, run the loop a second time with `without-bot/*.yml` in place of `*.yml`. This puts another form for work requests in place, one that leaves nothing to the bot.
 - `config check` tells whether the settings, the Registry and the forms agree. It also reports unknown settings, a `config.yml` that allows blank
   issues, a Decision or Approval form that does not assign the owner, and a state folder that belongs to another repository.
+  It does not see whether the form for work requests fits an installation with or without a bot. `nhctl setup status forms` does.
 
 Now commit `config/instance.yaml` together with the forms. `nhctl self-update` refuses an instance folder that has
 changes in tracked files, and then the operator bot is woken every hour. Look at the changes first, as in step 4 (`status`, `log`, `diff`). This block has the same conditions as the one there. It takes the settings and

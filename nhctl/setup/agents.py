@@ -35,6 +35,7 @@ _START_RE = re.compile(r"<!-- needs-human rules: (\S+) -->")
 _END_RE = re.compile(r"<!-- end of needs-human rules: (\S+) -->")
 _HEADING_RE = re.compile(r"#{1,6}\s.*\bneeds-human\b", re.IGNORECASE)
 _DRY = "[dry-run] "
+_BOM = "\ufeff"
 # Where the global instructions of the agents usually are, below the home folder.
 _USUAL = (".claude/CLAUDE.md", ".codex/AGENTS.md", ".codex/AGENTS.override.md", ".agents/AGENTS.md")
 
@@ -108,27 +109,53 @@ def section(setup: Setup) -> str:
     return f"<!-- needs-human rules: {value.repository} -->\n{text.strip()}\n<!-- end of needs-human rules: {value.repository} -->\n"
 
 
+def files_with_section(setup: Setup, files: tuple) -> list:
+    """Those of these files in which the section of this instance stands now."""
+    found = []
+    for path in _targets(files):
+        try:
+            text = _read(path)
+        except Blocked:
+            continue
+        if text and _what_is_left(text, setup.value("repository")):
+            found.append(path)
+    return found
+
+
 def _look_left_out(setup: Setup) -> Report:
     """The owner wants no section. One that is still there would go on telling the agents to use needs-human, so it is not passed over."""
     if setup.has_bot:
         raise Blocked("rules_left_out is true in the settings, but with an operator bot the section is needed. First: nhctl setup plan settings --unset rules_left_out")
     repository = setup.value("repository")
     paths = _targets((*(setup.optional("paths.rules_files") or ()), *setup.record.rules, *(Path.home() / name for name in _USUAL)))
-    person = [f"{path} still has the section, and the agents go on reading it: {where}" for path in paths for where in [_what_is_left(_read(path) or "", repository)] if where]
+    # What is a folder by now is no file with instructions.
+    paths = [path for path in paths if path.is_file() or not os.path.lexists(path)]
+    person = [f"{path} seems to have the section still, and agents that read this file go on following it: {where}" for path in paths for where in [_what_is_left(_read(path) or "", repository)] if where]
     if person:
         return Report(PERSON, ["rules_left_out is true: the section is to stand in no file"], [*person, "Or, when the section is to stay: nhctl setup plan settings --unset rules_left_out"])
     return Report(LEFT_OUT, ["the owner has decided that the section stands in no file (rules_left_out in the settings). Agents use needs-human only when somebody tells them to in a session",
-                             f"looked for it in: {', '.join(map(str, paths))}", "to have it after all: nhctl setup plan settings --unset rules_left_out"])
+                             f"not found in: {', '.join(map(str, paths))}. Files that these take in with @, and other folders for the instructions, are not looked at", "to have it after all: nhctl setup plan settings --unset rules_left_out"])
 
 
 def _what_is_left(text: str, repository: str) -> str:
-    """How to take the section of this repository out of a text. Empty when it has none."""
-    found = _marks(text)
-    if any(name.lower() == repository.lower() for _at, name in (*found.starts, *found.ends)):
+    """What to do about the section of this repository in a text. Empty when it has none."""
+    found = _marks(text.lstrip(_BOM))
+    starts, ends = ([at for at, name in marks if name.lower() == repository.lower()] for marks in (found.starts, found.ends))
+    if len(starts) == len(ends) == 1 and starts[0] < ends[0]:
         return f"delete everything from the line <!-- needs-human rules: {repository} --> to the line <!-- end of needs-human rules: {repository} -->"
-    # Pasted by hand. The heading of the template names the repository. Another heading about needs-human may be a rule of the owner.
-    heading = next((line.strip() for line in found.lines if _HEADING_RE.match(line) and f"({repository})".lower() in line.lower()), None)
-    return f"delete the part that begins with \"{heading}\"" if heading else ""
+    if starts or ends:
+        return f"its marks are not one pair ({len(starts)} at its start, {len(ends)} at its end). Look at the file yourself, and delete the marks and what belongs to the section"
+    # Pasted by hand, perhaps with a title of the owner. The heading of the template names the repository.
+    heading = next((line.strip() for line in found.lines if _HEADING_RE.match(_unindented(line)) and f"({repository})".lower() in line.lower()), None)
+    if heading is None:
+        return ""
+    return f"look at the part that begins with \"{heading[:80]}\". When it is the section, delete it. When it is a note of your own, take ({repository}) out of its heading"
+
+
+def _unindented(line: str) -> str:
+    """Markdown allows up to three spaces before a heading."""
+    rest = line.lstrip(" ")
+    return rest if len(line) - len(rest) <= 3 else line
 
 
 @dataclass(frozen=True)
@@ -196,11 +223,11 @@ def _write_action(setup: Setup, path: Path, old: Optional[str], new: str) -> Act
 
     def run() -> None:
         mode = 0o644
+        setup.record.note_rules(path)
         if old is not None:
             mode = stat.S_IMODE(os.stat(path).st_mode)
             setup.tools.write(copy, old.encode(), mode=0o600)
             check()
-        setup.record.note_rules(path)
         setup.tools.write(path, new.encode(), mode=mode, new=old is None)
 
     known = old is not None and _START_RE.search(old) is not None

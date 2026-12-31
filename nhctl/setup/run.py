@@ -119,14 +119,14 @@ def with_instance(out: TextIO, args: argparse.Namespace) -> Any:
 
 class _Commands:
     def __init__(self, out: TextIO, command: str):
-        self._out, self._command = out, command
+        self.plain, self._command = out, command
 
     def write(self, text: str) -> int:
         # Not in a message of a commit, "... (nhctl setup board)".
-        return self._out.write(re.sub(r"nhctl setup (?!\w+\))", lambda _found: self._command, text))
+        return self.plain.write(re.sub(r"nhctl setup (?!\w+\))", lambda _found: self._command, text))
 
     def flush(self) -> None:
-        self._out.flush()
+        self.plain.flush()
 
 
 def show_status(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optional[Tools] = None) -> int:
@@ -164,7 +164,8 @@ def show_plan(args: argparse.Namespace, out: TextIO, err: TextIO, tools: Optiona
     _write_report(out, report)
     for number, action in enumerate(report.actions, 1):
         out.write(f"{number}. {action.target}\n   now:   {action.before}\n   then:  {action.after}\n" + (f"   also:  {action.effect}\n" if action.effect else ""))
-        out.write("".join(f"      {line}\n" for line in action.detail))
+        # The content of a file as it will be, so without --instance in it.
+        getattr(out, "plain", out).write("".join(f"      {line}\n" for line in action.detail))
     if report.actions:
         known = plan_id(step.name, header, report)
         out.write(f"plan\t{known}\nnext\twhen the owner agrees: the same command with `apply` instead of `plan`, and --yes --plan {known}\n")

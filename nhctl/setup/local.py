@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import os
 import sys
@@ -12,6 +13,7 @@ from typing import Any, Mapping, Optional
 from .. import checkup, config
 from ..errors import NhctlError
 from ..registry import Registry, read_document
+from . import agents as rules
 from . import board, github, labels
 from .base import DONE, TODO, Action, Blocked, Changed, Report, fingerprint
 from .context import MADE_BY, Setup
@@ -115,7 +117,7 @@ def look_settings(setup: Setup, options: Optional[argparse.Namespace]) -> Report
         if changes:
             _check_changes(setup, changes, (path / SETTINGS).read_text(encoding="utf-8"))
             names = ", ".join(changes)
-            return _settings_left(setup, pointer, change_settings(setup, "settings", f"Set {names} (nhctl setup settings)", changes))
+            return _settings_left(setup, pointer, _remember_rules(setup, changes, change_settings(setup, "settings", f"Set {names} (nhctl setup settings)", changes)))
         return _settings_left(setup, pointer, [])
     if options is None and not all((path / name).is_file() for name in MADE_FILES):
         missing = [name for name in MADE_FILES if not (path / name).is_file()]
@@ -438,6 +440,20 @@ def _registry_documents(setup: Setup) -> tuple:
         if not (setup.path / name).is_file():
             raise Blocked(f"{setup.path / name} does not exist yet. Start with: nhctl setup plan settings")
     return read_document(setup.path / PROJECTS), read_document(setup.path / AGENTS)
+
+
+def _remember_rules(setup: Setup, changes: Mapping[str, Any], actions: list) -> list:
+    """A file that has the section and is no longer in the settings is noted first. Nothing else would name it."""
+    if not actions or "paths.rules_files" not in changes:
+        return actions
+    before = setup.optional("paths.rules_files") or ()
+
+    def run() -> None:
+        for path in rules.files_with_section(setup, before):
+            setup.record.note_rules(path)
+        actions[0].run()
+
+    return [dataclasses.replace(actions[0], run=run), *actions[1:]]
 
 
 def _add_project(setup: Setup, options: argparse.Namespace, projects: dict, agents: dict, facts: list) -> Report:

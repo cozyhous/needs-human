@@ -425,19 +425,34 @@ class RulesTest(StepCase):
         good = self.path.read_text(encoding="utf-8")
         self.write(good.replace("Decision", "Choice"))
         self.assert_stops("rules", says="is not the plan", change=lambda: self.write(good.replace("Decision", "Question")))
-        self.write("mine\n")
-        known, _out = self.plan("rules")
         real = type(self.world.tools()).write
+        for other in ("backup", "record.json"):
+            with self.subTest(after=other):
+                self.write("mine\n")
+                known, _out = self.plan("rules")
+                seen = []
 
-        def write(tools, path, content, mode=0o644, new=False):
-            real(tools, path, content, mode, new)
-            if "backup" in str(path):
-                self.write("mine\nand more\n")
+                def write(tools, path, content, mode=0o644, new=False, other=other, seen=seen):
+                    real(tools, path, content, mode, new)
+                    if other in str(path):
+                        seen.append(path)
+                        self.write("mine\nand more\n")
 
-        with mock.patch.object(type(self.world.tools()), "write", write):
-            code, _out, err = self.nhctl("setup", "apply", "rules", "--yes", "--plan", known)
-        self.assertEqual((code, self.path.read_text(encoding="utf-8")), (1, "mine\nand more\n"))
-        self.assertIn("was changed since the plan was made", err)
+                with mock.patch.object(type(self.world.tools()), "write", write):
+                    code, _out, err = self.nhctl("setup", "apply", "rules", "--yes", "--plan", known)
+                self.assertTrue(seen)
+                self.assertEqual((code, self.path.read_text(encoding="utf-8")), (1, "mine\nand more\n"))
+                self.assertIn("was changed since the plan was made", err)
+                self.world.pass_time()
+
+    def test_plan_with_instance_shows_the_text_as_it_will_be(self):
+        """--instance is added to commands, and not to what goes into the file."""
+        self.write("mine\n")
+        self.choose()
+        self.done("rules")
+        self.write(self.path.read_text(encoding="utf-8").replace("`nhctl whoami`", "`nhctl setup status`"))
+        _code, out, _err = self.nhctl("--instance", self.world.folder, "setup", "plan", "rules")
+        self.assertRegex(out, r"(?m)^ +-.*`nhctl setup status`")
 
 
 class RulesWithoutBotTest(StepCase):
@@ -479,7 +494,7 @@ class RulesWithoutBotTest(StepCase):
                 self.done("settings", "--set", "rules_left_out=true", *options)
                 report = self.report("rules")
                 self.assertEqual(report["state"], "for a person")
-                self.assertIn(f"{path} still has the section", json.dumps(report))
+                self.assertIn(f"{path} seems to have the section still", json.dumps(report))
         path.write_text("# Mine\n\n## My notes on needs-human\n", encoding="utf-8")
         self.assertEqual(self.state("rules"), "left out", "a heading of the owner is not the section")
 
@@ -487,12 +502,46 @@ class RulesWithoutBotTest(StepCase):
         self.done("settings", "--set", "rules_left_out=true")
         path = self.world.home / ".claude" / "CLAUDE.md"
         path.parent.mkdir(exist_ok=True)
-        marks = "<!-- needs-human rules: {0} -->\nx\n<!-- end of needs-human rules: {0} -->\n"
-        for text, state in ((marks.format("alice/inbox"), "for a person"), ("## Rules for needs-human (alice/inbox)\n", "for a person"),
-                            (marks.format("alice/other"), "left out"), ("", "left out")):
+        start, end = "<!-- needs-human rules: {} -->\n", "<!-- end of needs-human rules: {} -->\n"
+        mine, other = "alice/inbox", "alice/other"
+        for text, says in ((start.format(mine) + "x\n" + end.format(mine), "delete everything from the line"), ("\ufeff" + start.format(mine) + "x\n" + end.format(mine), "delete everything from the line"),
+                           (start.format(mine) + "x\n", "1 at its start, 0 at its end"), (end.format(mine) + start.format(mine), "not one pair"),
+                           ("## needs-human (alice/inbox)\n", "look at the part"), ("  ## needs-human (alice/inbox)\n", "look at the part"), ("\ufeff## needs-human (alice/inbox)\n", "look at the part"),
+                           ("## My notes on needs-human (alice/inbox)\n", "When it is a note of your own"),
+                           (start.format(other) + "x\n" + end.format(other), None), ("    ## needs-human (alice/inbox)\n", None), ("## My notes on needs-human\n", None), ("", None)):
             with self.subTest(text=text):
                 path.write_text(text, encoding="utf-8")
-                self.assertEqual(self.state("rules"), state)
+                report = self.report("rules")
+                self.assertEqual(report["state"], "for a person" if says else "left out")
+                self.assertIn(says or "", " ".join(report["person"]))
+
+    def test_left_out_after_the_file_was_written_by_an_older_version(self):
+        """Its notes do not name the file. The settings do, until they are changed."""
+        path, other = self.world.home / "rules.md", self.world.home / "other.md"
+        for options in (("--unset", "paths.rules_files"), ("--set", f"paths.rules_files={other}")):
+            with self.subTest(options=options):
+                self.done("settings", "--set", f"paths.rules_files={path}")
+                self.done("rules")
+                notes = self.world.home / ".local" / "state" / "needs-human" / "setup" / "record.json"
+                data = json.loads(notes.read_text(encoding="utf-8"))
+                del data["rules"]
+                notes.write_text(json.dumps(data), encoding="utf-8")
+                self.done("settings", *options)
+                self.done("settings", "--set", "rules_left_out=true")
+                self.assertIn(str(path), " ".join(self.report("rules")["person"]))
+                path.unlink()
+                self.assertEqual(self.state("rules"), "left out")
+                self.done("settings", "--unset", "rules_left_out")
+
+    def test_left_out_when_the_file_became_a_folder(self):
+        path = self.world.home / "rules.md"
+        self.done("settings", "--set", f"paths.rules_files={path}")
+        self.done("rules")
+        path.unlink()
+        path.mkdir()
+        self.assertEqual(self.state("rules"), "blocked", "it is still the file for the section")
+        self.done("settings", "--set", "rules_left_out=true", "--unset", "paths.rules_files")
+        self.assertEqual(self.state("rules"), "left out")
 
     def test_health(self):
         code, out, err = self.nhctl("setup", "health")
