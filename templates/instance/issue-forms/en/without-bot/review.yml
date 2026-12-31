@@ -1,0 +1,115 @@
+name: Review
+description: Ask for a review of a design or an implementation, and collect the comments
+labels: ["type:review", "status:open"]
+projects: ["{{BOARD}}"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask for a review of a design document or an implementation. The issue can be closed with `status:resolved` once the result is recorded.
+        - File an Approval for an action that needs approval (a deployment, a migration and so on).
+        - Run `board sync` yourself after you have filed this. Only then the answers for project, priority and Blocking become labels. From then on the labels count. "Without Orca" in docs/manual/en/setup.md of the tool folder has the command.
+        - Do not write down secrets such as keys or customer data.
+  - type: dropdown
+    id: project
+    attributes:
+      label: Project
+      options: {{PROJECT_OPTIONS}}
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: "P0 now, P1 in this cycle, P2 by the next cycle, P3 when there is time"
+      options:
+        - P0
+        - P1
+        - P2
+        - P3
+    validations:
+      required: true
+  - type: dropdown
+    id: blocking
+    attributes:
+      label: Blocking
+      description: Whether work in progress stops when the review is late
+      options:
+        - Does not block
+        - Blocks work
+    validations:
+      required: true
+  - type: textarea
+    id: target
+    attributes:
+      label: What to review
+      description: A pull request (full link), a design document, a commit and so on. Add a link if others can open it.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and questions
+      description: What the reviewer should look at
+    validations:
+      required: true
+  - type: input
+    id: reviewers
+    attributes:
+      label: Reviewing agents
+      description: Agent IDs from registry/agents.yaml, separated by commas, or "owner" when the owner has to review it
+      placeholder: "app:claude:api"
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: Background
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options considered
+      description: Other ways that were considered, if any
+    validations:
+      required: false
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommendation and reason
+      description: The conclusion that you would prefer, if any
+    validations:
+      required: false
+  - type: textarea
+    id: impact
+    attributes:
+      label: What a delay would block
+      description: Work that waits for the review, or "nothing"
+    validations:
+      required: true
+  - type: textarea
+    id: related
+    attributes:
+      label: Related issues and PRs
+      placeholder: |
+        - https://github.com/<org>/<repo>/pull/<number>
+        - https://github.com/<org>/<repo>/issues/<number>
+        - {{REPO_NAME}}#<number>
+    validations:
+      required: false
+  - type: input
+    id: origin
+    attributes:
+      label: Requested by
+      description: Agent ID from registry/agents.yaml, or "owner" when the owner files this
+      placeholder: "app:claude:mobile"
+    validations:
+      required: true
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I have not written down any secrets such as keys or customer data.
+          required: true

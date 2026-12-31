@@ -1,0 +1,114 @@
+name: Approval
+description: Approve or reject one specific action, such as a deployment, a migration or a write to production
+labels: ["type:approval", "status:open"]
+assignees: ["{{OWNER}}"]
+projects: ["{{BOARD}}"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        File one action that needs approval. When its target or its commands change, the approval no longer counts and a new one is needed.
+        - Run `board sync` yourself after you have filed this. Only then the answers for project, priority and Blocking become labels. From then on the labels count. "Without Orca" in docs/manual/en/setup.md of the tool folder has the command.
+        - The owner approves or rejects. When the owner answers an agent outside GitHub, that agent records the owner's words with `nhctl decision relay`.
+        - Do not write down secrets such as keys or customer data. When a command needs a secret, write only its name.
+  - type: dropdown
+    id: project
+    attributes:
+      label: Project
+      options: {{PROJECT_OPTIONS}}
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: "P0 now, P1 in this cycle, P2 by the next cycle, P3 when there is time"
+      options:
+        - P0
+        - P1
+        - P2
+        - P3
+    validations:
+      required: true
+  - type: dropdown
+    id: blocking
+    attributes:
+      label: Blocking
+      description: Whether work in progress stops when the approval is late
+      options:
+        - Does not block
+        - Blocks work
+    validations:
+      required: true
+  - type: textarea
+    id: action
+    attributes:
+      label: Action to approve
+      description: The exact environment, command or task, version or commit, and who runs it. If this is about a pull request, give its full link.
+      placeholder: |
+        - Target: production / staging / store console ...
+        - Pull request: https://github.com/<org>/<repo>/pull/<number>
+        - Action: ...
+        - Version or commit: ...
+        - Run by: the owner's terminal / app:claude:infra ...
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: Background
+      description: Why this action is needed, and whether everything it depends on is ready
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options
+      description: Options for when and how to do it, or "approve / reject"
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommendation and reason
+    validations:
+      required: true
+  - type: textarea
+    id: risk
+    attributes:
+      label: Risks and how to undo it
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: What a delay would block
+      description: Work or dates that wait for the approval, or "nothing"
+    validations:
+      required: true
+  - type: textarea
+    id: related
+    attributes:
+      label: Related issues and PRs
+      description: Issues and pull requests of the project repository, and other issues in this repository. If the conclusion should also go into an issue of the project repository, name that one too.
+      placeholder: |
+        - https://github.com/<org>/<repo>/pull/<number>
+        - https://github.com/<org>/<repo>/issues/<number>
+        - {{REPO_NAME}}#<number>
+    validations:
+      required: false
+  - type: input
+    id: origin
+    attributes:
+      label: Requested by
+      description: Agent ID from registry/agents.yaml, or "owner" when the owner files this
+      placeholder: "app:claude:infra"
+    validations:
+      required: true
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I have not written down any secrets such as keys or customer data.
+          required: true

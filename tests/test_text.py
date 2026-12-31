@@ -332,18 +332,16 @@ class EnglishPhrasesTest(unittest.TestCase):
                 self.assertNotRegex(text, pattern)
 
 
-def request_forms(name: str) -> tuple:
-    """The lines of the form for work requests with an operator bot, and without one."""
-    return tuple((folder / "request.yml").read_text(encoding="utf-8").splitlines() for folder in (FORMS / name, FORMS / name / WITHOUT_BOT))
-
-
-def assert_same_request(case: unittest.TestCase, name: str, bot: str) -> None:
-    """The two forms differ in the lines that name the operator bot, and in no other one."""
-    usual, other = request_forms(name)
-    case.assertEqual(len(usual), len(other))
-    changed = [old for old, new in zip(usual, other) if old != new]
-    case.assertEqual(changed, [line for line in usual if bot in line])
-    case.assertEqual((len(changed), [line for line in other if bot in line]), (4, []))
+def assert_same_forms(case: unittest.TestCase, name: str, bot: str) -> None:
+    """The forms with and without an operator bot differ in the lines that name it, and in no other one. Then a person runs `board sync`."""
+    for file, count in (("approval.yml", 1), ("decision.yml", 1), ("discussion.yml", 1), ("request.yml", 4), ("review.yml", 1)):
+        with case.subTest(language=name, file=file):
+            usual, other = ((folder / file).read_text(encoding="utf-8").splitlines() for folder in (FORMS / name, FORMS / name / WITHOUT_BOT))
+            case.assertEqual(len(usual), len(other))
+            changed = [(old, new) for old, new in zip(usual, other) if old != new]
+            case.assertEqual([old for old, _new in changed], [line for line in usual if bot in line])
+            case.assertEqual((len(changed), [line for line in other if bot in line]), (count, []))
+            case.assertEqual(len([new for _old, new in changed if "`board sync`" in new]), 1)
 
 
 class IssueFormsTest(unittest.TestCase):
@@ -371,10 +369,11 @@ class IssueFormsTest(unittest.TestCase):
                 with self.subTest(language=name, file=file):
                     self.assertEqual(structure(form), structure(original[file]))
 
-    def test_request_without_an_operator_bot(self):
-        """tests/korean/test_reading.py looks at the Korean one."""
-        self.assertEqual({name: [form.name for form in (FORMS / name / WITHOUT_BOT).iterdir()] for name in LANGUAGES}, {name: ["request.yml"] for name in LANGUAGES})
-        assert_same_request(self, "en", "operator bot")
+    def test_forms_without_an_operator_bot(self):
+        """All but config.yml, which says nothing about it. tests/korean/test_reading.py looks at the Korean ones."""
+        for name in LANGUAGES:
+            self.assertEqual({path.name for path in (FORMS / name / WITHOUT_BOT).iterdir()}, set(self.forms(name)) - {"config.yml"})
+        assert_same_forms(self, "en", "operator bot")
 
     def test_titles_that_nhctl_reads(self):
         for name, texts in LANGUAGES.items():

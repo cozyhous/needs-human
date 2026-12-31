@@ -610,17 +610,31 @@ class RulesWithoutBotTest(StepCase):
         self.assertNotIn("Everything was read", out)
 
     def test_forms_follow_the_bot(self):
-        form = self.world.folder / ".github" / "ISSUE_TEMPLATE" / "request.yml"
-        self.assertNotIn("operator bot", form.read_text(encoding="utf-8"))
-        self.done("settings", "--set", "operator.bot=Operator", "--set", "timezone=Europe/Berlin")
-        self.assertEqual(self.state("forms"), "to do")
-        self.done("forms")
-        self.assertIn("The operator bot works it out from the text or asks.", form.read_text(encoding="utf-8"))
-        self.done("settings", "--unset", "operator.bot")
-        self.assertEqual(self.state("forms"), "to do")
-        self.done("forms")
-        self.assertNotIn("operator bot", form.read_text(encoding="utf-8"))
-        self.assertEqual(self.state("forms"), "done")
+        """All five forms, in both directions."""
+        folder = self.world.folder / ".github" / "ISSUE_TEMPLATE"
+        names = {f"{name}.yml" for name in ("approval", "decision", "discussion", "request", "review")}
+
+        def texts() -> dict:
+            return {path.name: path.read_text(encoding="utf-8") for path in folder.iterdir()}
+
+        without = texts()
+        self.assertEqual({name for name, text in without.items() if "`board sync`" in text}, names)
+        self.assertEqual({name for name, text in without.items() if "operator bot" in text}, set())
+        for options, named, not_named in ((("--set", "operator.bot=Operator", "--set", "timezone=Europe/Berlin"), "operator bot", "`board sync`"),
+                                          (("--unset", "operator.bot"), "`board sync`", "operator bot")):
+            with self.subTest(options=options):
+                before = texts()
+                self.done("settings", *options)
+                self.assertEqual(self.state("forms"), "to do")
+                _known, out = self.plan("forms")
+                self.assertEqual({name for name in before if f"ISSUE_TEMPLATE/{name}" in out}, names)
+                self.done("forms")
+                after = texts()
+                self.assertEqual({name for name in after if after[name] != before[name]}, names)
+                self.assertEqual({name for name, text in after.items() if named in text}, names)
+                self.assertEqual({name for name, text in after.items() if not_named in text}, set())
+                self.assertEqual(self.state("forms"), "done")
+        self.assertEqual(texts(), without)
 
 
 class BotTest(StepCase):

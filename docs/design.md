@@ -247,7 +247,7 @@ owner's token (scope `project`), because the App has no access to a board of a p
 ### Issue forms
 
 The instance folder has one form for each type in `.github/ISSUE_TEMPLATE/`: Decision, Discussion, Review, Approval and Work request. They are made from the examples in `templates/instance/issue-forms/<language>/` with
-`nhctl config render`. Without an operator bot, the form for work requests comes from `templates/instance/issue-forms/<language>/without-bot/`. Blank issues are turned off for everybody without write access. GitHub still offers them to the owner.
+`nhctl config render`. Without an operator bot, these five forms come from `templates/instance/issue-forms/<language>/without-bot/`. Blank issues are turned off for everybody without write access. GitHub still offers them to the owner.
 
 - In all forms: project, priority, background, related issues and pull requests, and a confirmation that there are no secrets. In all but the work request: Blocking, options, recommendation and reason, what a delay would block, and
   who requested it (an Agent ID).

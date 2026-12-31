@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 4566a8748f3171c5932eeaeea9ed7dea209a6a159b949576e9762848e747392a -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 0336e98c10b0fbb75f7b5be1a00ce16d4a3d4e7aa44b6f8845220848ff732532 -->
 
 # needs-human 처음 구성하기
 
@@ -450,7 +450,7 @@ for form in <tool-dir>/templates/instance/issue-forms/$(nhctl config get languag
 done
 ```
 
-운영 봇이 없으면 위 `for` 문에서 `*.yml`을 `without-bot/*.yml`로 바꿔 한 번 더 실행합니다. 그러면 직접 처리하는 방법을 안내하는 작업 요청 양식으로 바뀝니다. 그다음 확인합니다.
+운영 봇이 없으면 위 `for` 문에서 `*.yml`을 `without-bot/*.yml`로 바꿔 한 번 더 실행합니다. 그러면 양식 다섯 개가 직접 할 일을 안내하는 것으로 바뀌고, `config.yml`은 그대로 남습니다. 그다음 확인합니다.
 
 ```bash
 nhctl config check

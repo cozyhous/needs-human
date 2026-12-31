@@ -461,7 +461,7 @@ for form in <tool-dir>/templates/instance/issue-forms/$(nhctl config get languag
 done
 ```
 
-Without an operator bot, run the loop once more with `without-bot/*.yml` in place of `*.yml`. The form for work requests then says what you do yourself. After that, look at the result:
+Without an operator bot, run the loop once more with `without-bot/*.yml` in place of `*.yml`. The five forms then say what you do yourself, and `config.yml` stays as it is. After that, look at the result:
 
 ```bash
 nhctl config check

@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 a145807724304509703e057517e811eabf8676982089949a1d0637db76ca130e -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 8e5f06666f3fb4eeed2518261b90cfe5b86b2892d31670406449ce276b805cf3 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -287,7 +287,7 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 
 마지막 확인은 없습니다. `nhctl setup health`도 볼 점검이 없다고 알려 주고 0으로 끝납니다. 대신 질문 하나를 처음부터 끝까지 보내 봅니다. 프로젝트의 새 세션에서 `nhctl whoami`가 에이전트의 ID를 출력하는지 봅니다. 그 에이전트에게 프로젝트의 작은 선택 하나를 Decision으로 등록하고 판단을 요청하게 합니다. 예를 들면 날짜를 숫자로 보여 줄지 월 이름으로 보여 줄지입니다. 파일은 고치지 말라고 합니다. 보드의 Needs me 뷰에 질문이 보입니다. 댓글로 답하고, 그 세션에 댓글을 읽고 결정으로 기록해 달라고 합니다. 그다음 `nhctl decision show <이슈 저장소 이름>#<번호>`(예: `inbox#1`)를 실행하면 닫힌 이슈와 지금 유효한 답이 나옵니다.
 
-나중에 봇을 더하려면 프로젝트에 아직 없는 값을 먼저 채워 커밋하고 push합니다. `registry/projects.yaml`에는 프로젝트의 `orca.repo`와 `orca.root`를, `registry/agents.yaml`에는 에이전트의 `orca.terminal_title`을 적습니다. 그다음 `operator.bot`을 정하면 `status`가 남은 단계를 알려 줍니다. 봇이 있으면 작업 요청 양식의 설명이 달라지므로 `forms`도 다시 해야 합니다. 절을 넣지 않기로 했었다면 같은 명령에 `--unset rules_left_out`을 더합니다. 봇이 있으면 절이 꼭 필요합니다.
+나중에 봇을 더하려면 프로젝트에 아직 없는 값을 먼저 채워 커밋하고 push합니다. `registry/projects.yaml`에는 프로젝트의 `orca.repo`와 `orca.root`를, `registry/agents.yaml`에는 에이전트의 `orca.terminal_title`을 적습니다. 그다음 `operator.bot`을 정하면 `status`가 남은 단계를 알려 줍니다. 봇이 있으면 양식의 설명이 달라지므로 `forms`도 다시 해야 합니다. 절을 넣지 않기로 했었다면 같은 명령에 `--unset rules_left_out`을 더합니다. 봇이 있으면 절이 꼭 필요합니다.
 전에 봇을 쓰던 설치라면 App의 webhook을 다시 켜고 Issues와 Issue comment 이벤트를 고릅니다. `status`는 전에 쓰던 자동화를 기억하므로, 자동화가 꺼져 있어도 봇에 관한 단계를 `done`으로 보여 줄 수 있습니다. 그래서 `nhctl setup plan trial --new`로 최종 점검을 반드시 다시 합니다. 점검이 끝나면 1시간 점검이 켜지고, 기다리는 세션 점검이 있으면 그것도 켜집니다. 손으로 만든 자동화는 꺼진 채로 남습니다. 계속 쓸 것을 Orca에서 직접 켜고 `orca automations list`로 켜졌는지 확인합니다.
 
 ## 단계가 멈출 때
