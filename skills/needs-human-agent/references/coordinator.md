@@ -31,14 +31,14 @@ with `orca terminal list --json`, by the path of the workspace and the title of 
 
 What the message says:
 
-1. Read the needs-human section of `~/.agents/AGENTS.md` and the skill `needs-human-agent` again.
+1. Read the needs-human section of your global instructions and the skill `needs-human-agent` again.
 2. Check your Agent ID with `nhctl whoami` in your own worktree. (Send along the table of IDs that you have checked.)
 3. If a choice (Decision) or an action (Approval) needs the owner, file it yourself from your own session, not through the coordinator or
    the to-do document (`issue template` → `issue create` → `decision request`).
 4. If the owner answers you directly in your session, record it right away with `nhctl decision relay`, in the owner's exact words.
 5. If the operator bot forwards a question of the owner, answer it in the issue with `nhctl issue comment <number> --reply-to <comment ID> --body "<answer>"`.
 6. After filing, tell the coordinator only the number. In the last message of your session, do not repeat the question. Leave only the line "Waiting for an answer in …",
-   worded as the needs-human section of `~/.agents/AGENTS.md` gives it, and the link of the issue.
+   worded as the needs-human section of your global instructions gives it, and the link of the issue.
 7. When a pull request waits only for the owner to have it marked as ready and merged (reviews and checks are done), the session that made it files
    an Approval right away and merges it after the approval (SKILL.md, "Pull requests that only wait for the merge decision").
 8. When you receive a work request that is Ready, accept it with `nhctl request accept <number>`. Leave progress, questions, links to pull requests

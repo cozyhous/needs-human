@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 97339c703d48bf300770a297de8aaf490d692dc7d005d2e932ee204076daf417 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 73388dcee2c7adeb4456ec3125a66ae51432fe13f10222f9c2b6f9886b028eaa -->
 
 # needs-human 처음 구성하기
 
@@ -28,7 +28,7 @@ needs-human을 손으로 구성하는 순서입니다. 단계마다 확인 방�
 checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두고, 도구 폴더의 파일은 고치지 않습니다.
 
 값은 인스턴스 폴더의 `config/instance.yaml` 하나에 모읍니다.
-[templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml)을 복사해 채웁니다. 아래 단계에서
+2단계의 명령이 [templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml)을 이 파일로 복사하면 거기에 채웁니다. 아래 단계에서
 새로 얻는 값(보드 번호, App ID, Installation ID)은 얻는 즉시 채웁니다. nhctl과 스킬의 스크립트, 템플릿이 이 파일을 읽습니다.
 자리표시자를 모두 채운 뒤에는(4단계 이후) `nhctl config show`로 값을 봅니다.
 
@@ -42,10 +42,10 @@ checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두�
 | `<keychain-account>` | 이 Keychain 항목의 계정. 보통 오너입니다 | `github_app.keychain.account` | `alice` |
 | `<operator-id>` | 운영 봇의 Agent ID | `operator.agent_id` | `global:claude:operator` |
 | `<bot>` | Orca에서 쓰는 운영 봇 이름 | `operator.bot` | 봇을 만들 때 정한 이름 |
-| `<항목>` | 운영 봇이 기록을 남기는 Orca 항목. 9단계 전에 봇의 대화에서 `orca bot item add --title "needs-human 기록"`으로 만듭니다 | `operator.log_item`(선택) | `item 7` |
+| `<항목>` | 운영 봇이 기록을 남기는 Orca 항목. 9단계 전에 봇의 대화에서 `orca bot item add --title "needs-human 기록"`으로 만듭니다. 항목을 두지 않으면 9단계와 10단계의 `<항목>`에 `this chat`을 적습니다 | `operator.log_item`(선택) | `item 7` |
 | (없음) | nhctl이 이슈에 쓰는 글과 이슈 양식의 언어 | `language`(선택) | `en`(기본), `ko` |
 | (없음) | 운영 봇이 쓰는 글의 언어. 영어 이름으로 적습니다 | `operator.language`(선택) | `language`의 언어(기본), `Japanese` |
-| (없음) | 자동화의 시간대. IANA 이름으로 적습니다 | `timezone`(선택) | `Europe/Berlin` |
+| (없음) | 자동화의 시간대. IANA 이름으로 적습니다. 예시 파일에는 주석으로 들어 있습니다 | `timezone`(운영 봇이 있으면 필수) | `Europe/Berlin` |
 | `<tool-dir>` | 도구 폴더의 절대 경로 | (없음). nhctl이 자기 실행 위치로 압니다. `config show`와 `config get`에는 `paths.tool_dir`로 나옵니다 | `~/work/needs-human` |
 | `<instance-dir>` | 인스턴스 폴더의 절대 경로(2단계에서 정합니다) | (없음). 고른 인스턴스에 따라 정해집니다. `config show`와 `config get`에는 `paths.instance_dir`로 나옵니다 | `~/work/inbox` |
 | `<hourly-dir>` | 1시간 점검 결과를 두는 폴더 | `paths.hourly_dir`(선택) | `~/.local/state/needs-human/operator-hourly` |
@@ -87,10 +87,15 @@ checkout입니다. 환경마다 다른 값은 모두 인스턴스 폴더에 두�
 
 - Decision이나 Approval에 댓글로 답했으면 물어본 에이전트에게 알려 줍니다. 에이전트가 댓글을 읽고 `nhctl decision relay <번호> --comment ...`로
   답을 기록합니다. Discussion, Review, 작업 요청에는 이런 기록을 쓰지 않습니다. 그때도 에이전트에게 알려 주면 이어서 진행합니다.
-- 도구 프로젝트의 이슈(needs-human 자체에 관한 것으로, 에이전트가 그리로 옮깁니다)에는 운영 봇만 쓸 수 있습니다. 여기에 댓글로 답했으면 프로젝트 워크스페이스 밖에서 `nhctl --agent <operator-id> decision relay <번호> --comment ...`로
-  직접 기록하고, 물어본 에이전트에게 알려 줍니다.
+- 도구 프로젝트의 이슈(needs-human 자체에 관한 것으로, 에이전트가 그리로 옮깁니다)에는 운영 봇만 쓸 수 있습니다. 여기에 댓글로 답했으면 프로젝트 워크스페이스 밖에서 직접 기록합니다.
+  댓글의 ID와 `updated_at`은 `nhctl issue show <번호> --json`에 나옵니다. 그다음 물어본 에이전트에게 알려 줍니다.
+
+  ```bash
+  nhctl --agent <operator-id> decision relay <번호> --comment <댓글 ID> --at "<updated_at>" --decision "<결정>" --action "<이어서 할 일>"
+  ```
+
 - `nhctl self-update`와 `nhctl --agent <operator-id> board sync`를 가끔 실행합니다. 카드를 옮겼거나 양식으로 이슈를 연 뒤에는 꼭 실행합니다.
-- 양식으로 연 작업 요청은 `nhctl --agent <operator-id> status set <번호> ready`로 Ready로 바꾸고, 에이전트에게 받으라고 말합니다.
+- 양식으로 작업 요청을 열 때는 프로젝트와 받을 에이전트를 직접 고릅니다. 비워 두면 운영 봇이 정한다는 양식의 설명은 여기에 해당하지 않습니다. 연 요청은 `nhctl --agent <operator-id> status set <번호> ready`로 Ready로 바꾸고, 에이전트에게 받으라고 말합니다.
 - 프로젝트를 추가할 때는(12단계) 7번의 내용을 에이전트에게 직접 알려 줍니다. `orca orchestration send`는 Orca가 있어야 쓸 수 있습니다.
 
 ## 2. 저장소와 폴더
@@ -146,13 +151,13 @@ gh repo create <repo> --private &&
   - 두 Registry 파일에서 시범 프로젝트의 이름은 `example`입니다. 자리표시자가 아니라 보통 값이어서, 그대로 두어도 알려 주는 것이 없습니다. `key`, `name`,
     `label`(`project:<key>`), `board_option`, `project`와 모든 Agent ID(`<key>:claude:main`, `coordinator`와 `writer`에 적힌 것도)에서 `<key>`로 바꿉니다. `terminal_title`,
     `orca.repo`, `orca.root`, `orca.workspaces`에는 Orca에서 쓰는 값을 적습니다. 세션이 하나뿐이면 두 번째 에이전트(`example:claude:api`)와 그 워크스페이스 `api`를
-    지웁니다. 2단계와 3단계에서 같은 이름으로 라벨과 보드 옵션을 만듭니다.
+    지웁니다. 프로젝트의 `repositories`와 `write_back`은 선택입니다. 지우거나, 실제로 있는 저장소만 남깁니다. 운영 봇은 남긴 저장소의 머지된 PR을 읽습니다(12단계의 8번). 2단계와 3단계에서 같은 이름으로 라벨과 보드 옵션을 만듭니다.
 - 이슈 양식에는 보드 번호가 필요하므로 5단계에서 만듭니다.
 - 다른 저장소에서 이슈를 옮겨 와 글에 옛 번호가 남아 있으면 `link_bare_numbers`를 `false`로 둡니다. 그러면 nhctl이 이름 없이 적은
   `#<번호>`를 관계나 언급으로 세지 않습니다. GitHub 화면에서는 그대로 링크로 보입니다.
 - `gh issue transfer`는 이슈가 실제로 옮겨지기 전에 답합니다. 30초쯤 걸릴 수 있습니다. 그동안 옛 이슈는 열려 있고, 새 저장소에는 라벨이 없는 사본이 보일 수 있습니다. 옮긴 이슈는 번호가 새로 붙고, 이슈와 댓글의 ID도
   바뀝니다.
-- 파일을 커밋해 `main`에 push합니다. 빠진 값을 다 채운 뒤 5단계에서 한 번 더 커밋합니다.
+- `config/`, `registry/`, `.gitignore`를 커밋해 `main`에 push합니다. 그 뒤로 두 번 더 커밋합니다. 4단계에서 키를 Keychain에 넣기 전에 보드 번호 등 그때까지 채운 값을, 5단계에서 App의 값과 양식을 커밋합니다.
 
 확인:
 
@@ -348,7 +353,7 @@ git -C <instance-dir> diff HEAD -- config/instance.yaml registry/projects.yaml r
 - `log`는 아무것도 출력하지 않아야 합니다. `>`로 시작하는 줄은 GitHub에 없는 커밋이고, `<`로 시작하는 줄은 여기에 없는 커밋입니다. 누구의 커밋인지 먼저 확인합니다.
 - diff에는 직접 채운 것만 있어야 합니다. 아무것도 없으면 다음 두 블록은 건너뜁니다.
 - `status`에 다른 파일이 나오면 그대로 둡니다. 다음 블록은 이 세 파일만 커밋합니다.
-- 이 세 파일 가운데 하나라도 `status`의 첫 칸에 글자가 있으면(`M `이나 `MM`) 스테이징해 둔 내용이 있는 것입니다. 위의 diff에는 나오지 않고, 커밋하면 사라집니다. `git -C <instance-dir> diff --cached`로
+- 이 세 파일 가운데 하나라도 `status`의 첫 칸에 글자가 있으면(`M `이나 `MM`) 스테이징해 둔 내용이 있는 것입니다. 위의 diff는 마지막 커밋과 지금 파일을 비교합니다. 그래서 스테이징한 뒤 파일에서 없어진 내용은 나오지 않고, 커밋하면 사라집니다. `git -C <instance-dir> diff --cached`로
   봅니다. 직접 한 것이면 `git -C <instance-dir> restore --staged <파일>`로 스테이징을 취소합니다. 파일의 내용은 그대로 남습니다. 직접 한 것이 아니면 먼저 물어봅니다.
 
 ```bash
@@ -378,7 +383,7 @@ nhctl setup import-key <받은 파일>.pem --app-id <App ID>
   않습니다.
 - 항목 이름과 계정은 `instance.yaml`의 `github_app.keychain`에 있습니다. 같은 이름의 항목에 다른 키가 들어 있으면 그대로 두고 멈춥니다. 그때는 다른 이름을 정합니다.
 - 키를 Keychain에 넣었다고 나오면 명령이 알려 준 대로 `rm`으로 이 파일 하나만 지웁니다. 휴지통을 거치지 않고 바로 지워집니다. 중간에 멈췄으면 파일을 남겨 둡니다. 메시지를 보고 다시 합니다.
-- 이제 `instance.yaml`에 App ID와 slug가 적혀 있습니다. 5단계에서 커밋합니다.
+- 이제 `instance.yaml`에 App ID와 slug가 적혀 있습니다. 5단계에서 커밋합니다. 명령이 다음에 하라고 알려 주는 `nhctl setup plan app`은 명령으로 설치할 때의 순서이고, 두 값을 바로 커밋합니다. 손으로 할 때는 건너뜁니다.
 - 키를 채팅, 이슈, 파일로 보내지 않습니다. 에이전트는 Keychain 항목의 이름만 씁니다.
 - 같은 macOS 사용자의 다른 프로그램도 `security`로 이 항목을 읽을 수 있습니다.
 
@@ -550,7 +555,7 @@ nhctl config render "$T/agents-md-section.md" --set SCOPE='<적용할 프로젝�
 | `TOOL_DIR`, `INSTANCE_DIR` | 도구 폴더와 인스턴스 폴더 |
 | `PROJECT_OPTIONS`, `TOOL_PROJECT` | Registry에서 가져옵니다. 프로젝트들의 보드 옵션과, 운영 봇이 맡는 도구 프로젝트의 키입니다 |
 | `SKILL_DIR` | `~/.agents/skills/needs-human-operator` |
-| `ITEM` | `--set ITEM="<운영 봇이 기록을 남기는 항목, 예: item 7>"` |
+| `ITEM` | `--set ITEM="<운영 봇이 기록을 남기는 항목, 예: item 7>"`. 항목이 없으면 `--set ITEM="this chat"` |
 | `AUTOMATION` | `--set AUTOMATION="<자동화 이름>"`: 이 프롬프트를 쓰는 자동화의 `--name`(9단계). 이 이름으로 지난 실행의 채팅을 찾습니다 |
 | `SCOPE` | `--set SCOPE='<적용할 프로젝트>'` |
 | `INSTANCE_RULES` | `--set INSTANCE_RULES="..."`. 이 인스턴스에만 필요한 규칙이고, 10단계의 프롬프트 두 개에 들어갑니다. 비워 둘 수 없으므로 규칙이 없으면 없다고 적습니다 |
@@ -562,10 +567,12 @@ nhctl config render "$T/agents-md-section.md" --set SCOPE='<적용할 프로젝�
 
 ## 8. Orca 연결
 
+이 연결은 새 이슈와 업스트림 저장소를 보는 선택 자동화(10단계)에만 필요합니다. 둘 다 쓰지 않으면 9단계로 넘어갑니다.
+
 Orca 설정의 GitHub 연결에 오너 계정과 `<repo>`를 추가합니다. 연결을 확인하려면 운영 봇의 채팅에서 `orca bot connectors`를 실행해 달라고 합니다.
 이 명령은 실행한 채팅의 봇이 쓰는 연결을 보여 줍니다.
 
-**이것만으로는 부족합니다.** 봇들이 오너 계정으로 일하기 때문에, Orca의 GitHub 이벤트는 오너가 단 댓글이나 닫기, 라벨 변경으로는 시작되지 않습니다. 에이전트(App)의 댓글로는
+**9단계의 webhook을 대신하지는 않습니다.** 봇들이 오너 계정으로 일하기 때문에, Orca의 GitHub 이벤트는 오너가 단 댓글이나 닫기, 라벨 변경으로는 시작되지 않습니다. 에이전트(App)의 댓글로는
 시작됩니다. 그런데 이슈 저장소에서 중요한 것은 바로 오너의 댓글과 닫은 이슈입니다. 그래서 App이 이슈 이벤트를 Orca 자동화의 주소로 직접 보내게 합니다(9단계).
 
 ## 9. Webhook
@@ -872,6 +879,9 @@ orca automations create --bot "<bot>" --name "업스트림 수정" \
 - 처리 순서는 스킬 `needs-human-operator`의 `references/upstreams.md`에 있습니다.
 
 ## 11. 전체 흐름
+
+9단계와 10단계의 확인만으로는 답이 프로젝트까지 가는지 알 수 없습니다. 그래서 마지막에 질문 하나를 처음부터 끝까지 보내 봅니다. 프로젝트 에이전트의 세션을 새로 열고 [README의 예](../../../README.ko.md#간단한-예)처럼 질문을 등록하게 합니다.
+댓글로 답합니다. 이슈가 Decided로 닫히고 그 세션에 답이 도착하면 설치가 제대로 된 것입니다.
 
 ```text diagram
 오너가 하는 일

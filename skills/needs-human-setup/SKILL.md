@@ -41,15 +41,15 @@ commands exactly as printed.
 2. Run `command -v nhctl` in the shell of the owner, and `<tool-dir>/install.sh --dry-run`. If something else is called nhctl, stop and show it.
 3. Tell the owner what `install.sh` does: it downloads two Python packages into `<tool-dir>/.venv` and makes the link `~/.local/bin/nhctl`. After a yes, run
    `<tool-dir>/install.sh`. If it stops, show what it says, and do not go on. From now on call `~/.local/bin/nhctl` with its path.
-4. Run `~/.local/bin/nhctl setup status`. If an instance is there already, go on from the step after `next`. Do not start again.
+4. Run `~/.local/bin/nhctl setup status`. If an instance is there already, go on with the command that it shows beside `next`. Do not start again.
 5. For a new installation, ask in one message for:
    - the GitHub login of the owner, and the name of the issue repository. It will be private
    - the instance folder, outside of any other repository
    - the language of the issues (`en` or `ko`) and the time zone
    - whether Orca shall deliver the answers, and then the name of the operator bot. It may be a bot that is there already
    - the first project: key (short, in lower case), name, the folder in which its agent works, and with Orca the name in `orca repo list` and the title of the
-     terminal
-   - the file with the global instructions of their agents. Say that every agent of this user reads it, also in other projects
+     terminal (`title` in `orca terminal list --json`. Exactly one terminal may have it in this folder, which is `worktreePath` there). For another engine than Claude Code, also the engine (`--engine codex`)
+   - the file with the global instructions of their agents: `~/.claude/CLAUDE.md` for Claude Code, `~/.codex/AGENTS.md` for Codex, or a file that these take in. Say that every agent of this user reads it, also in other projects
 
    Suggest what you can see yourself (login of `gh`, time zone of the Mac, folders, `orca repo list`).
 6. The owner may name more values, for a trial or because a name is taken. Use each one where it belongs, and repeat all of them before the first `apply`. Do not ask for them otherwise:
@@ -86,9 +86,9 @@ commands exactly as printed.
 | `app` | the owner runs `nhctl setup app` in their own terminal and says when it is done. Then you plan `app`, and the owner looks whether the App is private: `confirm app-private` |
 | `installation` | the owner installs the App for the one repository. For a 404, ask first whether they clicked Save. When the App can use other repositories, never have them taken away: ask whether something works with it there, and if so, or if nobody is sure, do what `status` says: an App for this installation alone, but no other App once the present one has written issues or decisions |
 | `watches` | if there is a list, go through it with the owner, entry by entry. What is on it is never reported again |
-| `skills`, `rules` | first set `paths.rules_files`. Afterwards check that the agents really read this file: Claude Code reads `~/.claude/CLAUDE.md`, Codex reads `~/.codex/AGENTS.md`, and each of them may take in another file. Running sessions do not have the new section |
+| `skills`, `rules` | first set `paths.rules_files`. Before the yes to `rules`, say that the section lets the agent that made a pull request merge it once the owner has approved that merge on an issue, and how the owner goes on merging alone (`docs/manual/en/install.md`, step 5). Afterwards check that the agents really read this file: Claude Code reads `~/.claude/CLAUDE.md`, Codex reads `~/.codex/AGENTS.md`, and each of them may take in another file. Running sessions do not have the new section |
 | `bot` | the owner makes the bot in the Orca app |
-| `webhook`, `automations` | run them in an ordinary terminal or session. In a chat of a bot, Orca would tie the automation to that chat. For `webhook` the owner copies the address from Orca to the page of the App: give them the name, the bot and the ID of the automation as `status` prints them, and say twice that the address is a secret. Then `confirm webhook` |
+| `webhook`, `automations` | ask whether the owner wants the check for waiting sessions, and add `--with agent-wait` only after a yes. Say before that which sessions it reads and what it keeps (`docs/manual/en/install.md`, step 6). Run them in an ordinary terminal or session. In a chat of a bot, Orca would tie the automation to that chat. For `webhook` the owner copies the address from Orca to the page of the App: give them the name, the bot and the ID of the automation as `status` prints them, and say twice that the address is a secret. Then `confirm webhook` |
 | `trial` | see below |
 
 ## The final check

@@ -190,7 +190,7 @@ TEXTS = Texts(
     decision_requested="This needs the owner's decision.",
     trial_title="Trial: does an answer reach the agent? ({mark})",
     trial_body=(
-        "This is the trial decision of a new installation (`nhctl setup trial`). Nothing depends on it.\n\n"
+        "This is the trial decision of a new installation (progress: `nhctl setup status trial`). Nothing depends on it.\n\n"
         "**Options**\n\n- A: the trial goes on with the text \"blue\"\n- B: the trial goes on with the text \"green\"\n\n"
         "**How to answer:** write a comment on this issue in your own words, for example \"A, please\". Do not close the issue and do not move its card. "
         "The operator bot records the answer, closes the issue and tells the agent.\n\n"

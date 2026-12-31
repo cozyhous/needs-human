@@ -40,7 +40,7 @@ class InstallPageTest(SetupCase):
         super().setUp()
         self.text = INSTALL.read_text(encoding="utf-8")
         self.values = {
-            "<tool-dir>": "/tool", "<instance-dir>": self.world.folder, "<owner>": "alice", "<repo>": "alice/inbox", "<Area/City>": "Europe/Berlin", "<bot>": "Operator", "<key>": "app",
+            "<tool-dir>": "/tool", "<instance-dir>": self.world.folder, "<owner>": "alice", "<repo>": "alice/inbox", "<en or ko>": "en", "<Area/City>": "Europe/Berlin", "<bot>": "Operator", "<key>": "app",
             "<name of the project>": "App", "<folder of its agent>": self.project_folder, "<name in orca repo list>": "app", "<title of its terminal>": "app-main",
             "<file with your global instructions>": self.world.home / ".agents" / "AGENTS.md",
         }
@@ -90,12 +90,12 @@ class InstallPageTest(SetupCase):
         plan, confirm, cancel, turn_off = lines_of(part(self.text, "7. The final check", "Without an operator bot"))
         self.world.add_terminal(self.project_folder)
         self.follow([plan])
-        self.assertEqual([item["enabled"] for item in self.world.automations], [True, False, False], "1. only the webhook automation is on")
+        self.assertEqual([item["enabled"] for item in self.world.automations], [True, False], "1. only the webhook automation is on")
         # What the page says for a part that fails: the plan alone turns nothing off.
         known, _out = self.plan(*shlex.split(cancel)[3:])
         self.assertTrue(self.world.automations[0]["enabled"])
         code, out, err = self.nhctl(*shlex.split(turn_off.replace("<ID>", known))[1:])
-        self.assertEqual((code, [item["enabled"] for item in self.world.automations]), (0, [False, False, False]), out + err)
+        self.assertEqual((code, [item["enabled"] for item in self.world.automations]), (0, [False, False]), out + err)
         self.follow([plan])
         self.world.redeliver()
         self.follow([plan])
@@ -104,8 +104,7 @@ class InstallPageTest(SetupCase):
         self.values["<ID of the run>"] = self.world.runs[0]["id"]
         self.follow([confirm, plan])
         self.assertTrue(all(item["enabled"] for item in self.world.automations), "6. all are on")
-        for name in ("hourly", "waiting"):
-            self.world.scheduled_run(name)
+        self.world.scheduled_run("hourly")
         self.follow([plan])
         self.assertEqual(self.states(), dict.fromkeys(names, "done"))
 

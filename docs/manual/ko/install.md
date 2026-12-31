@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 e0944afd25c88635faae70a1996f74637f4af63d3a223bf74a1bb8abb6c95a16 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 313222928bf242cb539d5ea28f8530fd7febc2e9bcec25407e4dbd3830378aeb -->
 
 # 명령으로 needs-human 설치하기
 
@@ -28,11 +28,11 @@
 | 이슈에 쓰는 글의 언어. `en` 또는 `ko` | `ko` |
 | 운영 봇의 시간대 | `Asia/Seoul` |
 | Orca에서 운영 봇의 이름. 이미 있는 봇이어도 됩니다 | `Operator` |
-| 에이전트가 전역 지침으로 읽는 파일. 이 사용자의 모든 에이전트가, 다른 프로젝트에서도 읽습니다 | `~/.agents/AGENTS.md` |
+| 에이전트가 전역 지침으로 읽는 파일. 이 사용자의 모든 프로젝트에서 Claude Code는 `~/.claude/CLAUDE.md`를, Codex는 `~/.codex/AGENTS.md`를 읽습니다. 공유 파일은 두 파일이 [불러올 때](setup.md#7-에이전트-규칙)만 적용됩니다 | `~/.claude/CLAUDE.md` |
 
 ## 에이전트와 함께 하기
 
-도구를 clone하고 에이전트에게 맡깁니다. 에이전트는 이 문서를 따르는 스킬 `needs-human-setup`을 읽습니다.
+도구를 아직 clone하지 않았으면 clone하고 에이전트에게 맡깁니다. 에이전트는 이 문서를 따르는 스킬 `needs-human-setup`을 읽습니다.
 
 ```bash
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
@@ -91,21 +91,26 @@ command -v nhctl
 
 ## 2. 파일, 저장소, 첫 프로젝트
 
-여기부터는 `plan` 줄이 출력한 내용을 읽은 뒤, 같은 줄에서 `plan`을 `apply`로 바꾸고 끝에 `--yes --plan <ID>`를 붙여 실행합니다. 뒤의 단계도 모두 같습니다.
+여기부터는 `plan` 줄이 출력한 내용을 읽은 뒤, 같은 줄에서 `plan`을 `apply`로 바꾸고 끝에 `--yes --plan <ID>`를 붙여 실행합니다. 뒤의 단계도 모두 같습니다. 그러니 블록을 통째로 실행하지 않고 한 줄씩 실행합니다.
+
+- `plan`은 바꿀 것이 있을 때만 ID를 출력합니다. ID가 없으면 `apply`할 것도 없습니다.
+- `for a person`은 직접 할 차례라는 뜻입니다. 나온 대로 하고 결과를 눈으로 본 다음에 `confirm` 줄을 실행합니다. 이때 `apply`는 맡은 일을 다 하고도 1로 끝납니다. 오류가 아닙니다.
+- `waiting`이면 나중에 다시 봅니다.
 
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
-  --set language=en --set timezone=<Area/City> --set operator.bot=<bot>
+  --set language=<en 또는 ko> --set timezone=<Area/City> --set operator.bot=<bot>
 nhctl setup plan repository
 nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <에이전트가 일하는 폴더> \
   --orca-repo <orca repo list에 나오는 이름> --terminal-title <터미널 제목>
 ```
 
-- `settings`는 설정, Registry, 그리고 `~/.config/needs-human/instance`를 만듭니다. 마지막 파일은 이 사용자의 모든 nhctl이 쓸 인스턴스 폴더를 가리킵니다. 이슈에 한국어로 쓰려면 `language=ko`로 합니다. 정할 수 있는 키는 모두
+- `settings`는 설정, Registry, 그리고 `~/.config/needs-human/instance`를 만듭니다. 마지막 파일은 이 사용자의 모든 nhctl이 쓸 인스턴스 폴더를 가리킵니다. 이슈에 한국어로 쓰려면 `language`를 `ko`로 합니다. 정할 수 있는 키는 모두
   [templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml)에 있습니다.
 - 운영 봇이 일지를 적을 Orca 항목이 있으면 `--set operator.log_item="<item>"`을 더합니다. 없으면 봇은 자기 대화에 일지를 남깁니다.
 - `repository`는 비공개 저장소와 첫 커밋을 만듭니다.
-- `project`는 에이전트가 하나인 프로젝트를 더합니다. 에이전트 ID는 `<key>:claude:main`입니다. 뒤의 두 부분은 `--engine`과 `--role`로 바꿉니다. 프로젝트 자기 저장소의 이슈에 관한 옵션은
+- `project`는 에이전트가 하나인 프로젝트를 더합니다. 에이전트 ID는 `<key>:claude:main`입니다. 뒤의 두 부분은 `--engine`과 `--role`로 바꿉니다. Codex라면 `--engine codex`를 더합니다. `<key>`는 직접 정하는 짧은 이름이고, 프로젝트의 GitHub 저장소는 없어도 됩니다.
+  터미널마다 제목(`title`)과 폴더(`worktreePath`)는 `orca terminal list --json`에 나옵니다. 이 폴더에 이 제목의 터미널이 정확히 하나여야 답을 전달할 수 있습니다. 프로젝트 자기 저장소의 이슈에 관한 옵션은
   [setup.md의 12단계](setup.md#12-프로젝트-추가하기)에 있습니다.
 
 ## 3. 라벨, 보드, 양식
@@ -126,7 +131,7 @@ nhctl setup plan forms
   할 일로 계속 나옵니다.
 - **`confirm views` 전에:** 탭 일곱 개가 `status`에 나온 순서대로 있고 Needs me가 맨 앞인지, 표마다 제목 뒤에 필드 다섯 개가 보이는지 봅니다(Decisions에는 정렬 때문에 Updated도 보일 수 있습니다). 아니면 끌어서 옮깁니다. 탭의 순서는 GitHub가 명령에
   알려 주지 않습니다.
-- **`confirm workflows` 전에:** Auto-add to project와 Auto-archive items를 뺀 자동화가 모두 꺼져 있어야 합니다. GitHub는 새 보드에 자동화 몇 개를 켜 두는데, 어떤 것인지는 바뀔 수 있습니다. GitHub가 켜져 있다고
+- **`confirm workflows` 전에:** Auto-add to project와 Auto-archive items를 뺀 자동화가 모두 꺼져 있어야 합니다. 이 둘은 켜도 되고 꺼 두어도 됩니다. GitHub는 새 보드에 자동화 몇 개를 켜 두는데, 어떤 것인지는 바뀔 수 있습니다. GitHub가 켜져 있다고
   알려 주는 것은 `status workflows`에 모두 나옵니다. 그 목록에 빠진 것이 있을 수 있으니 페이지에서도 끝까지 봅니다. 켜 두면 카드를 보드에 올리거나 옮기고, 보드 동기화는 그것을 오너가 한 일로 봅니다. 쓸모 있는 두 자동화를 설정하는 방법은
   [setup.md의 "기본 자동화"](setup.md#기본-자동화)에 있습니다.
 
@@ -138,7 +143,7 @@ nhctl setup plan forms
 nhctl setup app
 ```
 
-브라우저가 열립니다. 오너로 로그인해 버튼을 누르고, 이어서 Create GitHub App을 누릅니다. App은 이슈를 읽고 쓰는 권한만 받습니다. 개인 키는 곧바로 Keychain에 들어갑니다. 화면에 나오지 않고 파일로도 남지
+브라우저가 열립니다. 오너로 로그인해 버튼을 누르고, 이어서 Create GitHub App을 누릅니다. App은 이슈를 읽고 쓰는 권한을 받습니다. 여기에 GitHub가 저장소 메타데이터를 읽는 권한을 더하고, 다른 권한은 없습니다. 개인 키는 곧바로 Keychain에 들어갑니다. 화면에 나오지 않고 파일로도 남지
 않습니다. 그다음은 에이전트를 통해서 해도 됩니다.
 
 ```bash
@@ -187,11 +192,13 @@ nhctl setup plan settings --set paths.rules_files=<전역 지침 파일>
 nhctl setup plan rules
 ```
 
-- `watches`는 운영 봇이 언제부터의 일을 알릴지 정합니다. 새 저장소에서는 잃을 것이 없습니다. 전에 쓰던 저장소라면 처리한 것으로 치게 될 결정, 늦은 댓글, 작업 요청을 모두 보여 줍니다(최근 이슈 1,000개와 작업 요청 200개까지). 이 목록을 하나씩
+- `watches`는 운영 봇의 1시간 점검이 결정, 늦은 댓글, 작업 요청을 언제부터 볼지 정합니다. GitHub에서 저장소를 구독하는 Watch와는 관계가 없습니다. 새 저장소에서는 잃을 것이 없습니다. 전에 쓰던 저장소라면 처리한 것으로 치게 될 결정, 늦은 댓글, 작업 요청을 모두 보여 줍니다(최근 이슈 1,000개와 작업 요청 200개까지). 이 목록을 하나씩
   확인합니다. 더 볼 것이 하나도 없을 때만 `--restart-from-now`를 붙여 다시 plan합니다.
 - `skills`는 Claude Code와 Codex에 스킬을 링크합니다. 같은 이름의 링크가 다른 곳을 가리키고 있으면 그대로 두고, 어디를 가리키는지 알려 줍니다.
 - `rules`는 에이전트의 전역 지침에 절 하나를 두 표시 줄 사이에 넣습니다. 그 바깥은 그대로 둡니다. 나중에 설정을 바꾸면 차이가 보이고, `plan rules`로 절을 다시 맞춥니다. 에이전트는
-  다음 세션을 시작할 때 이 절을 읽습니다. 파일이 여럿이면 `:`로 나눕니다.
+  다음 세션을 시작할 때 이 절을 읽습니다. 프로젝트 폴더에서 세션을 새로 열어 needs-human 절을 읽었는지 물어봅니다. 파일이 여럿이면 `:`로 나눕니다.
+- **`rules`에 동의하기 전에:** 이 절은 PR을 만든 에이전트에게 ready 전환과 머지도 맡깁니다. 바로 그 머지를 이슈에서 승인했고 checks가 통과했을 때만입니다. 그 과정에서 에이전트가 최신 main을 반영하고 충돌을 풀 수 있습니다.
+  앞으로도 직접 머지하려면 같은 파일의 표시 바깥에 "머지는 모두 오너가 한다. needs-human 절의 내용과 상관없이 에이전트는 머지하지 않는다."처럼 직접 한 줄을 적습니다.
 
 ## 6. 운영 봇과 자동화
 
@@ -201,14 +208,16 @@ nhctl setup plan rules
 nhctl setup plan bot
 nhctl setup plan webhook
 nhctl setup confirm webhook --yes
-nhctl setup plan automations --with agent-wait
+nhctl setup plan automations
 ```
 
-- 자동화는 모두 **꺼진 상태로** 만듭니다. 마지막 단계에서 켭니다.
+- 자동화는 모두 **꺼진 상태로** 만듭니다. 마지막 단계에서 켭니다. 켠 뒤에 webhook 자동화는 오너가 댓글을 달거나 이슈를 바꿀 때마다 실행됩니다. 1시간 점검은 매시 정각에 실행됩니다. 도구 폴더를 `release` 브랜치로, 인스턴스 폴더를 `main`으로 갱신하고(스킬도 함께 새 버전이
+  됩니다), 보드를 맞추고, 놓친 것이 있는지 찾습니다.
 - **`confirm webhook` 전에:** Orca에서 `status webhook`이 알려 주는 이름, 봇, ID의 자동화를 열어 **Copy URL**을 누르고, 그 주소를 App 페이지(General, Webhook URL)에 붙여 넣습니다. Active를 켜고 Save changes를 누릅니다. 이어서 Permissions & events의
   Subscribe to events에서 Issues와 Issue comment를 고르고 Save changes를 누릅니다. 이 주소는 비밀입니다. 아는 사람은 누구나 실행을 시작할 수 있습니다. 다른 곳에는, 에이전트와의 대화에도 붙여 넣지
   않습니다.
-- `--with agent-wait`은 넣지 않아도 됩니다. 세션에서 오래 답을 기다리는 질문을 이슈로 등록하게 하는 자동화입니다.
+- 선택: `nhctl setup plan automations --with agent-wait`을 쓰면 답을 기다리는 세션을 10분마다 찾아 그 질문을 이슈로 등록하게 하는 자동화도 만듭니다. 등록하지 않은 것까지 Orca에 있는 그 프로젝트의 워크스페이스를 모두 봅니다. 찾아낸 세션의 마지막
+  메시지를 상태 폴더에 저장하고, 봇이 그 세션을 더 읽을 수도 있습니다([setup.md의 10단계](setup.md#답을-기다리는-세션선택)).
 - 나머지 선택 자동화(프로젝트 이슈의 변화, 새 이슈, 업스트림의 수정)는 [setup.md의 10단계](setup.md#10-1시간-점검과-감시)대로 손으로 만듭니다. Orca의 GitHub 연결은 그중 일부에만
   필요합니다.
 
@@ -233,7 +242,7 @@ nhctl setup plan trial
    nhctl setup confirm delivery --run <실행 ID> --yes
    ```
 
-6. 나머지 자동화를 켭니다. 다음 1시간 점검이 제시간에 실행됩니다. 점검이 모두 읽었으면 시험이 끝납니다.
+6. 나머지 자동화를 켭니다. 이제 자동화가 저마다 예약된 시각에 한 번씩 실행되기를 기다립니다. 1시간 점검은 다음 정각에 실행되므로 한 시간 가까이 걸릴 수 있습니다. 손으로 시작한 실행은 치지 않습니다. 점검이 모두 읽었으면 `plan`과 `apply`를 마지막으로 한 번 더 실행합니다. 그러면 시험을 통과했다고 기록됩니다.
 
 어느 부분이 실패해 더 진행하지 않으려면 시험을 취소합니다. `plan`만으로는 아무것도 꺼지지 않으므로, 이어서 나오는 `apply` 줄까지 실행합니다.
 
@@ -254,13 +263,15 @@ Orca가 없어도 등록하고 읽고 기록할 수 있습니다. 자동으로 �
 
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
-  --set language=en --set timezone=<Area/City> --unset operator.bot
+  --set language=<en 또는 ko> --set timezone=<Area/City> --unset operator.bot
 nhctl setup plan repository
 nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <에이전트가 일하는 폴더>
 ```
 
 그러면 `watches`, `bot`, `connectors`, `webhook`, `automations`, `trial` 단계는 `left out`이 되고, 전역 지침의 절에는 봇이 할 일을 오너가 직접 한다고 적힙니다. 무엇을 해야 하는지는
-[setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다. 나중에 봇을 더하려면 `operator.bot`을 정합니다. 그러면 `status`가 남은 단계를 알려 줍니다.
+[setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다. `nhctl setup status`에 `done`과 `left out`만 나오면 설치가 끝난 것입니다. 마지막 확인은 없고, `nhctl setup health`로 볼 것도 없습니다. 대신 프로젝트 폴더에서 `nhctl whoami`를 실행해 보고, 그 에이전트에게 첫 질문을 등록하게 합니다.
+
+나중에 봇을 더하려면 프로젝트에 아직 없는 값을 먼저 채워 커밋하고 push합니다. `registry/projects.yaml`에는 프로젝트의 `orca.repo`와 `orca.root`를, `registry/agents.yaml`에는 에이전트의 `orca.terminal_title`을 적습니다. 그다음 `operator.bot`을 정하면 `status`가 남은 단계를 알려 줍니다.
 
 ## 단계가 멈출 때
 

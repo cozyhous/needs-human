@@ -26,11 +26,11 @@ Decide before you start:
 | language of the texts in the issues, `en` or `ko` | `en` |
 | time zone of the operator bot | `Europe/Berlin` |
 | name of the operator bot in Orca. It may be a bot that you have already | `Operator` |
-| the file in which your agents read their global instructions. Every agent of this user reads it, also in other projects | `~/.agents/AGENTS.md` |
+| the file in which your agents read their global instructions. Claude Code reads `~/.claude/CLAUDE.md` and Codex `~/.codex/AGENTS.md`, for every project of this user. A shared file counts only when these two [take it in](setup.md#7-rules-for-the-agents) | `~/.claude/CLAUDE.md` |
 
 ## With an agent
 
-Clone the tool and tell an agent to go on. It reads the skill `needs-human-setup`, which follows this page:
+Clone the tool, if you have not done that yet, and tell an agent to go on. It reads the skill `needs-human-setup`, which follows this page:
 
 ```bash
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
@@ -89,11 +89,15 @@ to your shell profile. Then run `command -v nhctl` in a new terminal: it has to 
 
 ## 2. Files, repository, first project
 
-Here and in all later steps, read what a `plan` line prints. Then run the same line with `apply` instead of `plan` and `--yes --plan <ID>` at its end.
+Here and in all later steps, read what a `plan` line prints. Then run the same line with `apply` instead of `plan` and `--yes --plan <ID>` at its end. So run the lines of a block one by one, not the block as a whole:
+
+- `plan` prints an ID only when there is something to change. Without one, there is nothing to apply.
+- `for a person` means that it is your turn. Do what the text says, look at the result, and only then run the `confirm` line. `apply` ends with 1 there, although it did its part: that is no error.
+- With `waiting`, look again later.
 
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
-  --set language=en --set timezone=<Area/City> --set operator.bot=<bot>
+  --set language=<en or ko> --set timezone=<Area/City> --set operator.bot=<bot>
 nhctl setup plan repository
 nhctl setup plan project --key <key> --name "<name of the project>" --folder <folder of its agent> \
   --orca-repo <name in orca repo list> --terminal-title <title of its terminal>
@@ -103,7 +107,8 @@ nhctl setup plan project --key <key> --name "<name of the project>" --folder <fo
   [templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml).
 - With an item in Orca in which the operator bot shall keep its log, add `--set operator.log_item="<item>"`. Without it the bot keeps its log in its chat.
 - `repository` makes the private repository and the first commit.
-- `project` adds a project with one agent, `<key>:claude:main`. `--engine` and `--role` change the last two parts. The options for issues of the project's own repository are in
+- `project` adds a project with one agent, `<key>:claude:main`. `--engine` and `--role` change the last two parts: for Codex, add `--engine codex`. `<key>` is a short name of your choice, and a GitHub repository of the project is not needed.
+  `orca terminal list --json` shows the title of each terminal (`title`) and its folder (`worktreePath`). Exactly one terminal may have this title in this folder, or answers cannot be delivered. The options for issues of the project's own repository are in
   [setup.md, step 12](setup.md#12-adding-a-project).
 
 ## 3. Labels, board, forms
@@ -123,7 +128,7 @@ Two of them need your eyes on the page of the board. `nhctl setup status views` 
   first click sorts ascending, the second one descending) → Save view → Save in the window "Save display options for …?". Without this last Save nothing is saved, and `status` goes on asking for it.
 - **Before `confirm views`:** the seven tabs are in the order that `status` names, Needs me first, and the tables show the five fields after the title (Decisions may show Updated too, because of its sort). Drag what is not. GitHub does not say how
   the tabs are ordered.
-- **Before `confirm workflows`:** every workflow is off except Auto-add to project and Auto-archive items. GitHub turns on some of them for a new board, and which ones can change. `status workflows` names all that
+- **Before `confirm workflows`:** every workflow is off except Auto-add to project and Auto-archive items. You may turn on these two, but you do not have to. GitHub turns on some of them for a new board, and which ones can change. `status workflows` names all that
   GitHub lists as on. Go through the page too, because that list may not be complete. Left on, they put cards on the board or move them, and board sync would take that for you. How to set the two useful ones is in
   [setup.md, "Built-in workflows"](setup.md#built-in-workflows).
 
@@ -135,7 +140,7 @@ This part is yours, in your own terminal. An agent must not run it, and the comm
 nhctl setup app
 ```
 
-It opens your browser. Log in as the owner and click the button, then Create GitHub App. The App gets the permission to read and write issues and nothing else. Its private key goes straight into the Keychain. It is never
+It opens your browser. Log in as the owner and click the button, then Create GitHub App. The App gets the permission to read and write issues. GitHub adds reading the metadata of the repository, and there is nothing else. Its private key goes straight into the Keychain. It is never
 shown and never in a file. Then go on, also through the agent:
 
 ```bash
@@ -184,11 +189,13 @@ nhctl setup plan settings --set paths.rules_files=<file with your global instruc
 nhctl setup plan rules
 ```
 
-- `watches` sets the point from which the operator bot reports. In a new repository there is nothing to lose. In one that was used before, it lists every decision, late comment and work request that would
+- `watches` sets the point from which the hourly check of the operator bot looks for decisions, late comments and work requests. It has nothing to do with watching a repository on GitHub. In a new repository there is nothing to lose. In one that was used before, it lists every decision, late comment and work request that would
   count as handled, up to the newest 1,000 issues and 200 work requests. Go through this list. Only when nothing on it is still needed, plan again with `--restart-from-now`.
 - `skills` links the skills for Claude Code and Codex. A link with one of these names that leads somewhere else stays, and the step says where it leads.
 - `rules` puts a section into the global instructions of your agents, between two marks. Everything outside of them stays. Later changes of the settings show up as a difference, and
-  `plan rules` brings the section up to date. An agent reads it when its next session starts. Several files are separated with `:`.
+  `plan rules` brings the section up to date. An agent reads it when its next session starts: open one in the folder of the project and ask whether it has read the needs-human section. Several files are separated with `:`.
+- **Before you agree to `rules`:** the section also lets the agent that made a pull request mark it as ready and merge it, once you have approved exactly this merge on an issue and the checks have passed. The agent may bring in the latest main and solve conflicts for that.
+  To go on merging yourself, write a line of your own into the same file, outside of the marks, such as "The owner merges every pull request. Agents never merge, whatever the needs-human section says."
 
 ## 6. The operator bot and its automations
 
@@ -198,14 +205,16 @@ Create the bot in the Orca app, with the name from the settings. Then:
 nhctl setup plan bot
 nhctl setup plan webhook
 nhctl setup confirm webhook --yes
-nhctl setup plan automations --with agent-wait
+nhctl setup plan automations
 ```
 
-- All automations are made **turned off**. The last step turns them on.
+- All automations are made **turned off**. The last step turns them on. The webhook automation then runs for each of your comments and each issue that you change. The hourly check runs at every full hour: it updates the tool folder from the branch `release` and the instance folder from `main`, which also
+  brings new versions of the skills, then syncs the board and looks for what was missed.
 - **Before `confirm webhook`:** in Orca, open the automation with the name, the bot and the ID that `status webhook` shows, click **Copy URL**, and paste the address into the page of the App (General, Webhook URL). Check Active and click Save changes. Then, under
   Permissions & events, check Issues and Issue comment under Subscribe to events, and click Save changes. The address is a secret: everybody who has it can start runs. Do not paste it anywhere else, also not into a
   chat with an agent.
-- `--with agent-wait` is optional. It has a question filed that waits in a session for a long time.
+- Optional: `nhctl setup plan automations --with agent-wait` also makes a check every 10 minutes for sessions that wait for your answer, and has their questions filed. It covers all workspaces of the project in Orca, also those that are not registered. It keeps the last
+  messages of the sessions that it reports in the state folder, and the bot may read more of such a session ([setup.md, step 10](setup.md#sessions-that-wait-for-an-answer-optional)).
 - The other optional automations (changes of project issues, new issues, upstream fixes) are made by hand, as in [setup.md, step 10](setup.md#10-the-hourly-check-and-the-watches). Only some of them need the
   GitHub connection of Orca.
 
@@ -230,7 +239,7 @@ Run `plan` and `apply` again after each part, until `status` says `done`. In bet
    nhctl setup confirm delivery --run <ID of the run> --yes
    ```
 
-6. The other automations are turned on, and the next hourly check runs by itself. When it has read everything, the trial has passed.
+6. The other automations are turned on. Now wait until each of them has run on its schedule. For the hourly check that is the next full hour, so it can take up to an hour. A run that you start by hand does not count. When they have read everything, run `plan` and `apply` a last time. This notes that the trial has passed.
 
 If a part fails and you do not want to go on, cancel the trial. `plan` alone turns nothing off, so run the `apply` line that it shows:
 
@@ -251,13 +260,15 @@ Without Orca you can file, read and record, and nothing is forwarded by itself. 
 
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
-  --set language=en --set timezone=<Area/City> --unset operator.bot
+  --set language=<en or ko> --set timezone=<Area/City> --unset operator.bot
 nhctl setup plan repository
 nhctl setup plan project --key <key> --name "<name of the project>" --folder <folder of its agent>
 ```
 
 The steps `watches`, `bot`, `connectors`, `webhook`, `automations` and `trial` are `left out` then, and the section for the global instructions says that you do by hand what the bot would do. What that is, is in
-[setup.md, "Without Orca"](setup.md#without-orca). To add a bot later, set `operator.bot`, and `status` names what is left.
+[setup.md, "Without Orca"](setup.md#without-orca). The installation is complete when `nhctl setup status` shows only `done` and `left out`. There is no final check, and `nhctl setup health` has nothing to look at. Instead, run `nhctl whoami` in the folder of the project and have its agent file a first question.
+
+To add a bot later, first add what the project has no values for yet, and commit and push it: `orca.repo` and `orca.root` of the project in `registry/projects.yaml`, and `orca.terminal_title` of the agent in `registry/agents.yaml`. Then set `operator.bot`, and `status` names what is left.
 
 ## When a step stops
 

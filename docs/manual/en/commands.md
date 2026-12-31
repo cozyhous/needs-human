@@ -342,8 +342,8 @@ Results:
 
 ## Setting up
 
-`nhctl setup` makes an installation step by step and looks at one that is there. [install.md](install.md) goes through all steps and explains the states. These commands work with the `gh` login of the owner, not
-with the App.
+`nhctl setup` makes an installation step by step and looks at one that is there. [install.md](install.md) goes through all steps and explains the states. These commands work with the `gh` login of the owner. Some steps also
+call GitHub as the App, to see that its key, its installation and its webhook work, and `trial` files its issue through the App.
 
 ```bash
 nhctl setup status [<step>] [--json]                     # how far the installation is, or one step with its details

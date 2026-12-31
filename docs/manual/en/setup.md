@@ -28,8 +28,8 @@ There are two folders. The **tool folder** is a checkout of this repository. The
 holds your issues (the issue repository). Everything that differs between environments belongs in the instance folder. Do not change
 files in the tool folder.
 
-The values are collected in one file, `config/instance.yaml` of the instance folder. Copy
-[templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml) and fill it in. Some values come up only in the steps
+The values are collected in one file, `config/instance.yaml` of the instance folder. The commands of step 2 make it as a copy of
+[templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml), and you fill it in there. Some values come up only in the steps
 below (board number, App ID, Installation ID). Fill them in as soon as you have them. nhctl, the scripts of the skills and the templates read this
 file. Once every placeholder is filled in (after step 4), `nhctl config show` prints the values.
 
@@ -43,10 +43,10 @@ file. Once every placeholder is filled in (after step 4), `nhctl config show` pr
 | `<keychain-account>` | account of this Keychain item, normally the owner | `github_app.keychain.account` | `alice` |
 | `<operator-id>` | Agent ID of the operator bot | `operator.agent_id` | `global:claude:operator` |
 | `<bot>` | name of the operator bot in Orca | `operator.bot` | the name you gave the bot |
-| `<item>` | item in Orca in which the operator bot keeps its log. Make it before step 9, in the chat of the bot: `orca bot item add --title "needs-human log"` | `operator.log_item` (optional) | `item 7` |
+| `<item>` | item in Orca in which the operator bot keeps its log. Make it before step 9, in the chat of the bot: `orca bot item add --title "needs-human log"`. Without an item, write `this chat` for `<item>` in steps 9 and 10 | `operator.log_item` (optional) | `item 7` |
 | (none) | language of the texts that nhctl writes into issues and of the issue forms | `language` (optional) | `en` (default), `ko` |
 | (none) | language in which the operator bot writes, by its English name | `operator.language` (optional) | the language of `language` (default), `Japanese` |
-| (none) | time zone of the automations, as an IANA name | `timezone` (optional) | `Europe/Berlin` |
+| (none) | time zone of the automations, as an IANA name. In the example file it is commented out | `timezone` (required with an operator bot) | `Europe/Berlin` |
 | `<tool-dir>` | absolute path of the tool folder | (none). nhctl knows it from where it runs. `config show` and `config get` have it as `paths.tool_dir` | `~/work/needs-human` |
 | `<instance-dir>` | absolute path of the instance folder (chosen in step 2) | (none). It comes from the choice of the instance. `config show` and `config get` have it as `paths.instance_dir` | `~/work/inbox` |
 | `<hourly-dir>` | folder for the results of the hourly check | `paths.hourly_dir` (optional) | `~/.local/state/needs-human/operator-hourly` |
@@ -89,9 +89,14 @@ again (steps 7, 9 and 10).
 - When you answered a Decision or Approval with a comment, tell the agent that asked. It reads the comment and records your answer with
   `nhctl decision relay <number> --comment ...`. A Discussion, a Review and a work request have no such record. Tell the agent there too, and it goes on.
 - On an issue of the tool project (issues about needs-human itself, which agents move there) only the operator bot can write. Record your comment there yourself, outside of the
-  workspaces of your projects, with `nhctl --agent <operator-id> decision relay <number> --comment ...`. Then tell the agent that asked.
+  workspaces of your projects. `nhctl issue show <number> --json` has the ID and the `updated_at` of your comment. Then tell the agent that asked.
+
+  ```bash
+  nhctl --agent <operator-id> decision relay <number> --comment <comment ID> --at "<updated_at>" --decision "<your decision>" --action "<what follows>"
+  ```
+
 - Run `nhctl self-update` and `nhctl --agent <operator-id> board sync` now and then, and always after you moved cards or opened an issue with a form.
-- Set a work request that you opened with the form to Ready with `nhctl --agent <operator-id> status set <number> ready`, and tell an agent to accept it.
+- When you open a work request with the form, choose the project and the receiving agent yourself, although the form says that the operator bot can do it. Then set it to Ready with `nhctl --agent <operator-id> status set <number> ready`, and tell an agent to accept it.
 - When you add a project (step 12), tell the agents yourself what item 7 says. `orca orchestration send` needs Orca.
 
 ## 2. The repository and the folders
@@ -148,13 +153,15 @@ gh repo create <repo> --private &&
   - The pilot project is called `example` in both Registry files. This is an ordinary value and not a placeholder, so nothing tells you when it is left. Replace it with
     `<key>` in `key`, `name`, `label` (`project:<key>`), `board_option`, `project` and in every Agent ID (`<key>:claude:main`, also under `coordinator` and
     `writer`), and set `terminal_title`, `orca.repo`, `orca.root` and `orca.workspaces` to what they are in Orca. Delete the second agent (`example:claude:api`)
-    and its workspace `api` if you have only one session. Steps 2 and 3 create the label and the board option with the same names.
+    and its workspace `api` if you have only one session. `repositories` and `write_back` of the project are optional: delete them, or keep only the repositories that you have.
+    The operator bot reads the merged pull requests of the ones that you keep (item 8 of step 12). Steps 2 and 3 create the label and the board option with the same names.
 - The issue forms need the number of the board, so you make them in step 5.
 - If you brought over issues from another repository and their texts still have the old numbers, set `link_bare_numbers` to `false`. Then
   nhctl does not count a `#<number>` without a name as a relation or a mention. GitHub still shows it as a link.
 - `gh issue transfer` answers before the issue has moved. That can take half a minute. Until then the old issue is still open, and the new repository may show a copy without labels. The moved issue has
   a new number, and it and its comments have new IDs.
-- Commit the files and push them to `main`. You commit again in step 5, when the missing values are filled in.
+- Commit `config/`, `registry/` and `.gitignore` and push them to `main`. You commit again in step 4 before the key goes into the Keychain (the board number and whatever else you filled in by then), and in
+  step 5 (the values of the App, and the forms).
 
 Check:
 
@@ -354,7 +361,7 @@ git -C <instance-dir> diff HEAD -- config/instance.yaml registry/projects.yaml r
 - `log` has to print nothing. A line with `>` is a commit that GitHub does not have, and a line with `<` is one that is missing here. Find out first whose they are.
 - The difference may only have what you have filled in. When there is none, leave out the next two blocks.
 - When `status` names other files, they stay as they are: the next block takes only these three.
-- When one of these three has a letter in the first column of `status` (`M ` or `MM`), something of it is staged, and the difference above does not show it. The commit would drop it. Look at it with
+- When one of these three has a letter in the first column of `status` (`M ` or `MM`), something of it is staged. The difference above compares the last commit with the file as it is now. So it does not show what is staged but no longer in the file, and the commit would drop that. Look at it with
   `git -C <instance-dir> diff --cached`. When it is yours, take it out of the index with `git -C <instance-dir> restore --staged <file>`. The file itself stays as it is. When it is not yours, ask first.
 
 ```bash
@@ -384,7 +391,7 @@ nhctl setup import-key <downloaded file>.pem --app-id <App ID>
   of processes.
 - The name of the item and the account are in `github_app.keychain` of `instance.yaml`. When there is an item with this name that has another key, it stays as it is and the command stops. Choose another name then.
 - When the command says that the key is in the Keychain, delete this one file with `rm`, as the command shows it. It is gone at once and does not go through the trash. When the command stops, the file has to stay. Look at the message and try again.
-- The ID of the App and the slug are now changes in `instance.yaml`. You commit them in step 5.
+- The ID of the App and the slug are now changes in `instance.yaml`. You commit them in step 5. The command also names `nhctl setup plan app` as the next one. That is the way with the commands, which commits the two values at once. By hand, leave it out.
 - Do not send the key through a chat, an issue or a file. Agents use only the name of the Keychain item.
 - Other programs of the same macOS user can read the item with `security` too.
 
@@ -562,7 +569,7 @@ The files in `templates/` have slots written `{{NAME}}`. `nhctl config render` f
 | `TOOL_DIR`, `INSTANCE_DIR` | the tool folder and the instance folder |
 | `PROJECT_OPTIONS`, `TOOL_PROJECT` | from the Registry: the board options of the projects, and the key of the tool project that the operator bot coordinates |
 | `SKILL_DIR` | `~/.agents/skills/needs-human-operator` |
-| `ITEM` | `--set ITEM="<item where the operator bot keeps its log, for example item 7>"` |
+| `ITEM` | `--set ITEM="<item where the operator bot keeps its log, for example item 7>"`, or `--set ITEM="this chat"` without one |
 | `AUTOMATION` | `--set AUTOMATION="<name of the automation>"`: the `--name` of the automation that gets this prompt (step 9), so that it finds the chats of its earlier runs |
 | `SCOPE` | `--set SCOPE='<projects it applies to>'` |
 | `INSTANCE_RULES` | `--set INSTANCE_RULES="..."`: rules that only your instance needs, for two prompts of step 10. It cannot be empty, so say that there are none |
@@ -574,10 +581,12 @@ The files in `templates/` have slots written `{{NAME}}`. `nhctl config render` f
 
 ## 8. Connecting Orca
 
+Only the optional automations for new issues and upstream repositories (step 10) need this connection. If you want neither, go on with step 9.
+
 Add the owner's account and `<repo>` to the GitHub connection of Orca (in the settings of Orca). To check the connection, ask the operator bot in
 its chat to run `orca bot connectors`. The command shows the connections of the bot in whose chat it runs.
 
-**This is not enough.** The GitHub events of Orca do not start from comments, closing or labels by the owner, because the bots work with
+**It does not replace the webhook of step 9.** The GitHub events of Orca do not start from comments, closing or labels by the owner, because the bots work with
 the owner's account. They do start from comments of agents (the App). But in the issue repository it is exactly the owner's comments and closed issues
 that matter. So the App sends the issue events directly to an address of an Orca automation (step 9).
 
@@ -917,6 +926,9 @@ orca automations create --bot "<bot>" --name "Upstream fixes" \
 - The procedure is in `references/upstreams.md` of the skill `needs-human-operator`.
 
 ## 11. How it all works together
+
+The checks of steps 9 and 10 do not show yet whether an answer reaches your project. So send one question the whole way at the end: open a new session of the agent of your project and have it file a question as in
+[the example of the README](../../../README.md#a-short-example). Answer with a comment. When the issue is closed as Decided and the answer has arrived in that session, the installation works.
 
 ```text diagram
 What the owner does

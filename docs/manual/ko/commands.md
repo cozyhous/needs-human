@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/commands.md, SHA-256 21aa767dccc69224297fe7aec78f1386bf5df39a04c82b3ba989749852a5b35f -->
+<!-- Translated from docs/manual/en/commands.md, SHA-256 ab33f3c47b678531b08a1941f5363d6ee806fa197eeaf2fe2823fb091ef007c4 -->
 
 # nhctl 명령
 
@@ -50,7 +50,7 @@ nhctl whoami
 nhctl issue template --type decision > body.md
 # 이제 body.md를 채운다. 비어 있는 항목이 있어도 nhctl은 알려 주지 않는다.
 nhctl issue create --type decision --project app --priority P1 --blocking \
-  --title "repository 계층을 둘까요?" --body-file body.md
+  --title "데이터 접근 계층을 따로 둘까요?" --body-file body.md
 
 # 조회. 관계를 빼면 다른 이슈를 읽지 않아 빠르다.
 nhctl issue show 42 [--json] [--no-comments] [--no-relations]
@@ -310,8 +310,8 @@ nhctl --agent global:claude:operator board sync --json      # 자동화에 쓸 J
 
 ## 설치와 점검
 
-`nhctl setup`은 needs-human을 단계별로 설치하고, 이미 있는 설치를 점검합니다. 전체 순서와 상태의 뜻은 [install.md](install.md)에 있습니다. 이 명령들은 App이 아니라 오너의 `gh` 로그인으로
-동작합니다.
+`nhctl setup`은 needs-human을 단계별로 설치하고, 이미 있는 설치를 점검합니다. 전체 순서와 상태의 뜻은 [install.md](install.md)에 있습니다. 이 명령들은 오너의 `gh` 로그인으로
+동작합니다. 키, 설치, webhook이 되는지 볼 때는 App으로도 GitHub를 호출하고, `trial`은 App으로 이슈를 등록합니다.
 
 ```bash
 nhctl setup status [<단계>] [--json]                     # 설치가 어디까지 됐는지. 단계를 주면 그 단계를 자세히

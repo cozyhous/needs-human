@@ -25,11 +25,11 @@ the name and run the command again.
 **Language.** Write titles, bodies and comments in the language of `nhctl config get operator.language`. Some fixed text follows another
 setting, `nhctl config get language`, because nhctl and scripts look for it: `Conclusion: …`, "Waiting for an answer in …" and the word for
 a merge in the title of a merge Approval. The two settings can differ. This skill quotes the fixed text in English. The needs-human section of the
-global instructions (`~/.agents/AGENTS.md`) has it as your instance uses it. Copy it from there. What nhctl prints is always English.
+global instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or a file that they take in) has it as your instance uses it. Copy it from there. What nhctl prints is always English.
 
 ## Before you start
 
-1. Check in the needs-human section of `~/.agents/AGENTS.md` that it applies to you. If not, do not write to needs-human.
+1. Check in the needs-human section of your global instructions that it applies to you. If not, do not write to needs-human.
 2. Run `nhctl whoami` in your working folder to see your Agent ID and what you may do. If you are outside the registered workspaces or you are a bot, give
    `--agent <ID>`. `nhctl agents` lists the IDs. They are in `registry/agents.yaml` of the instance folder (`nhctl config get paths.instance_dir`),
    next to `registry/projects.yaml`. Never write under the ID of another agent.

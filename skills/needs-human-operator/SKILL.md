@@ -40,7 +40,7 @@ Former IDs of the operator bot still work if the Registry lists them as `aliases
 **Language.** Write to the owner, to sessions and on issues in the language of `operator.language`. The fixed text that nhctl and the scripts look
 for follows another setting, `language`: `Decision:`, `Conclusion:`, "Waiting for an answer in …", the field names of the forms and the word for a merge in the
 title of a merge Approval. The two settings can differ. These documents quote the fixed text in English. The prompts of the automations and the
-needs-human section of `~/.agents/AGENTS.md` have it as your instance uses it. Copy it from there. What nhctl prints is always English.
+needs-human section of your global instructions have it as your instance uses it. Copy it from there. What nhctl prints is always English.
 
 ## Rules
 

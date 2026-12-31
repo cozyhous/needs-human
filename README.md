@@ -14,9 +14,9 @@ Agents write up the decisions they need from you as GitHub issues, with the back
 
 ## What it does
 
-- **One list of open questions.** Every question is an issue with its background, options and a recommendation. A GitHub Projects board shows what waits for you, how urgent it is and what it blocks, for all projects together.
+- **One list of open questions.** Every question is an issue with its background, options and a recommendation. A GitHub Projects board shows what waits for you, how urgent it is and what it blocks, for all projects together. A question that you leave unanswered in a session for 30 minutes becomes an issue (you can change the time). A pull request that only waits for you to merge it becomes one at once. This goes for sessions that start after the installation.
 - **Answers that stay on record.** You answer with a comment or in the session of the agent. Either way the issue keeps your own words, the time and what follows from them. When you change your mind, the latest answer counts.
-- **Decisions stay yours.** Agents write through a GitHub App and a command line tool, `nhctl`. It refuses to settle a decision without your answer.
+- **Decisions stay yours.** Agents write through a GitHub App and a command line tool, `nhctl`. It settles a decision only with your answer. For a comment on GitHub it checks that your account wrote it. For an answer in a session it needs your words, the place and the time, but it cannot check them there: that part rests on the agent quoting you correctly.
 - **Delivery to the right session.** An operator bot in [Orca](https://orca.dev) notices your answer, records it and passes it to the session of the agent that asked. An hourly check looks for what was missed.
 - **Work requests.** You can also hand out work with an issue. The operator bot sends it to an agent suited to the task, and the progress and result come back to the same issue.
 - **English or Korean.** The texts that `nhctl` writes into issues and the issue forms come in both languages. The tool itself speaks English.
@@ -36,10 +36,11 @@ Your own values, such as the names of your repositories and projects, never go i
 ## What you need
 
 - macOS only. The private key of the GitHub App is kept in the macOS Keychain, so needs-human does not work on Linux. This includes Linux containers run with Docker, even on a Mac.
-- Python 3.11 or newer. The two packages that `nhctl` needs come with `install.sh`.
-- [GitHub CLI](https://cli.github.com) with your login and the scopes `repo` and `project`.
-- A private repository for the issues, a Projects board, and a GitHub App of your own. All three are made during the installation.
-- Orca, if answers are to be delivered automatically. Without Orca you can still file, read and record with `nhctl`. The setup manual says [what you leave out and do yourself](docs/manual/en/setup.md#without-orca).
+- Python 3.11 or newer, the Command Line Tools of Xcode, and git with your name and email address. `install.sh` downloads the two Python packages that `nhctl` needs.
+- [GitHub CLI](https://cli.github.com) with your login and the scopes `repo` and `project`: `gh auth login`, then `gh auth refresh -s project`.
+- A private repository for the issues, a Projects board, and a GitHub App of your own. All three are made during the installation, and GitHub Free is enough. The App can read and write the issues of this one repository. The board is updated with your own `gh` login.
+- Projects that may see each other's questions. Every registered agent can read all issues in the repository, and other programs of your macOS user can read the key of the App in the Keychain.
+- Orca on one Mac, if answers are to be delivered automatically. The text of an issue or comment then goes through Orca Cloud, which can keep it for up to 7 days. Orca and the models of your agents have their own terms and prices. The hourly check runs a script first and starts the bot only when there is something to do. Without Orca you can still file, read and record with `nhctl`. The setup manual says [what you leave out and do yourself](docs/manual/en/setup.md#without-orca).
 
 ## Installation
 
@@ -59,20 +60,20 @@ The agent asks you a few questions, shows what each step would change, and goes 
 
 You can also do it yourself:
 
-- **With the commands.** Run `<tool-dir>/install.sh`, then `~/.local/bin/nhctl setup status`. It names the next step. [The installation manual](docs/manual/en/install.md) goes through all of them.
-- **By hand.** [The setup manual](docs/manual/en/setup.md) has every step with its reasons and a check.
+- **With the commands.** Go on with [step 1 of the installation manual](docs/manual/en/install.md#1-nhctl): `<tool-dir>/install.sh`, then `~/.local/bin/nhctl setup status`, which names the next step.
+- **By hand.** [The setup manual](docs/manual/en/setup.md) has every step with its reasons and a check. You have done the clone of its step 2 already, so run only `<tool-dir>/install.sh` there.
 
 `install.sh` puts two Python packages into the tool folder and links `~/.local/bin/nhctl`. It never replaces an `nhctl` that is already there: [another program has the same name](docs/manual/en/setup.md#5-installing-nhctl).
 
 ## A short example
 
-An agent of the project `app` needs a decision. It starts with an empty outline:
+An agent needs a decision. It works in the folder of a project that is registered with the key `app`, so `nhctl whoami` shows its Agent ID there. The issue repository is `alice/inbox`. The agent starts with an empty outline:
 
 ```bash
 nhctl issue template --type decision > body.md
 ```
 
-It writes the background, the options and its recommendation into `body.md` and files the question:
+It writes the background, the options and its recommendation into `body.md`. Here, option A moves database access into a repository layer that runs as a service of its own. Option B leaves the queries where they are and needs no extra service. Then it files the question. `P1` means that it needs an answer in this cycle, and `--blocking` that work has stopped for it:
 
 ```bash
 nhctl issue create --type decision --project app --priority P1 --blocking \
@@ -91,7 +92,7 @@ This command sets the status Needs Human and mentions you. The question is now a
 
 *An example of the view Needs me with made-up projects and issues: the decisions and approvals that wait for a person. Click it to see it in full size.*
 
-You read the issue `inbox#42` and answer in a comment, or you tell the agent in its session. The answer is recorded with your words, and the issue is closed as Decided:
+You read the issue `inbox#42` and answer in your own words, in a comment or in the session of the agent. That is all you do: you run no command and do not close the issue. When you answered in the session, the agent records it, which closes the issue as Decided:
 
 ```bash
 nhctl decision relay 42 --quote "Let's go with B. Running costs matter more." \
@@ -103,7 +104,7 @@ When you answered on GitHub, the operator bot records it with the ID of your com
 
 ## When an answer cannot be delivered
 
-- The operator bot looks for the session of the agent at the moment of delivery. If there is none, or more than one fits, it does not guess. It holds the answer, writes the reason on the issue and tells you.
+- The operator bot looks for the session of the agent at the moment of delivery. If there is none, or more than one fits, it does not guess. It writes the reason on the issue and tells you. The answer stays on the issue and is not sent again by itself. Open a session of the agent later and have it run `nhctl decision show inbox#42`.
 - Without Orca nothing is delivered automatically. Tell the agent that you answered. It reads your comment on the issue and, for a Decision or Approval, records it with `nhctl decision relay`. On issues about needs-human itself you record your answer yourself ([Without Orca](docs/manual/en/setup.md#without-orca)).
 - Webhooks can be lost. The hourly check looks for open issues in which the last comment is yours. If you still see no reaction to a comment, [send the event again](docs/manual/en/setup.md#13-troubleshooting).
 
