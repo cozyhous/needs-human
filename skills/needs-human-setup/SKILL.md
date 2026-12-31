@@ -158,10 +158,10 @@ A yes to the summary is not a yes to a step. Each step still shows its plan and 
 
 The step `rules` changes how every agent of this user works, so it gets a talk of its own before `plan settings --set paths.rules_files=<file>`. Tell the owner that you read their files now. That needs no yes. Then put items 1 to 5 into one or two messages.
 
-1. **Find out which file the agents really read.** Claude Code reads `~/.claude/CLAUDE.md`, Codex reads `~/.codex/AGENTS.md`. Follow links and lines such as `@~/.agents/AGENTS.md`. When both take in one shared file, choose that one,
+1. **Find out which file the agents really read.** Claude Code reads `~/.claude/CLAUDE.md`, Codex reads `~/.codex/AGENTS.md`, or `~/.codex/AGENTS.override.md` instead when there is one. Follow links and lines such as `@~/.agents/AGENTS.md`. When both take in one shared file, choose that one,
    and the section stands there once. Otherwise name both files, with `:` between them. When a file does not exist, setup makes it. Say so.
    When the summary has a file already, check that this is still right.
-2. **Read these files,** and `CLAUDE.md` and `AGENTS.md` in the folder of the project. Look for rules that say something else than the section, or the same thing in other words: where an agent asks its questions, who merges pull requests and when, when it may push or
+2. **Read these files,** and those that the agent reads in the folder of the project and in the folders above it: `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `AGENTS.override.md`. Look for rules that say something else than the section, or the same thing in other words: where an agent asks its questions, who merges pull requests and when, when it may push or
    comment without asking, the language of issues, the use of `gh`. Show each one with its line, and say what would not fit together. A section about needs-human without the marks of setup stops the step.
 3. **Explain the section** in the language of the owner. Read `skills/needs-human-operator/templates/agents-md-section.md` first. At least:
    - for which projects it is meant (setup takes them from the Registry), and that agents of other projects read it too
@@ -179,7 +179,7 @@ The step `rules` changes how every agent of this user works, so it gets a talk o
    - the line `<!-- end of needs-human rules: <repo> -->`
 
    For a new file, compare the number of lines and the SHA-256 with the plan. When they differ, say so, and look for the reason before you ask for a yes.
-4. **Settle what does not fit.** The owner decides for each rule. Do not change, move or delete a rule of theirs on your own: show the exact new wording, and write it only after a yes, or let the owner do it.
+4. **Settle what does not fit.** When the owner chooses another file here, do item 2 again for it before `plan rules`: what stands in it already, and which files the agent reads or no longer reads because of it. `plan rules` shows only the lines that change, not a rule in the same file that says the opposite. The owner decides for each rule. Do not change, move or delete a rule of theirs on your own: show the exact new wording, and write it only after a yes, or let the owner do it.
    "Just make it fit" is not that yes. The owner may answer for several rules at once, when each one is shown. Setup makes no copy before such a change of yours. Offer to make one first, and note the old wording in the talk.
    - Rules of the owner belong outside of the marks. What somebody changes between the marks is replaced at the next `apply rules`.
    - Nothing decides between the section and a rule outside of it that says the opposite. One session may follow the first, another one the second. So the rule outside has to say which one counts, for example "The owner merges every pull
@@ -187,7 +187,7 @@ The step `rules` changes how every agent of this user works, so it gets a talk o
    - A rule such as "ask only in the session" stops agents from filing anything. It needs an exception for the projects that use needs-human. "Never push without asking" does not fit together with the merge
      by an agent: before that, the agent brings the latest main into the branch and pushes it. Ask which one counts.
    - When the owner does not want the section in the file for all projects, propose a file as `paths.rules_files` that only this project reads and that is not in its repository. For Claude Code that is `CLAUDE.local.md` in its folder.
-     Have Git ignore it (`.git/info/exclude`). Every other worktree needs a file of its own, and by default Claude Code stops reading `AGENTS.md` there when the project has no `CLAUDE.md`. Codex has no such file: `AGENTS.override.md` takes the place of the `AGENTS.md` beside it.
+     Have Git ignore it: `git rev-parse --git-path info/exclude` names the file for that, also in a worktree. Before `apply rules`, `git ls-files CLAUDE.local.md` has to print nothing and `git check-ignore CLAUDE.local.md` its name. When Git tracks the file already, it is shared, as in the next point. Every other worktree needs a file of its own, and by default Claude Code stops reading `AGENTS.md` there when the project has no `CLAUDE.md`. Codex has no such file: `AGENTS.override.md` takes the place of the `AGENTS.md` beside it.
    - `CLAUDE.md` or `AGENTS.md` of the project itself is a part of its repository: a worktree has it only after a commit, and everybody who can read the repository can read it. The section names **every** registered project with its folders, the issue repository and the
      tool folder, not only this project. Before the first commit, show the whole text, say who can read it, and ask whether it may be shared with them. That is a yes of its own. When a project is added later, `apply rules` writes it into this file too, so ask again before that.
    - When the owner does not want it at all: with an operator bot, say that the installation cannot be finished like this, and let them choose again. Without one, leave out `rules`. Agents file and record only when the owner tells them to in a session, and `status` goes on listing this step.

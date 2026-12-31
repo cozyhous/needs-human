@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 b4d81cd2aab98f74b6ddd6e7cf014d0ce369820e01e94279ea8ce0df45c08731 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 a0a2d3fb49f7bf27bcbacf7197bbe8f143b3b58f86a87803875f1058199e3708 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -210,7 +210,7 @@ nhctl setup plan rules
 - **`rules`에 동의하기 전에:** 이 절은 PR을 만든 에이전트에게 ready 전환과 머지도 맡깁니다. 바로 그 머지를 이슈에서 승인했고 checks가 통과했을 때만입니다. 그 과정에서 에이전트가 최신 main을 반영하고 충돌을 풀 수 있습니다.
   앞으로도 직접 머지하려면 같은 파일의 표시 바깥에 "PR의 ready 전환과 머지는 모두 오너가 한다. needs-human 절의 내용과 상관없이 에이전트는 둘 다 하지 않는다."처럼 직접 한 줄을 적습니다.
 - `plan rules`는 바뀌는 줄을 보여 줍니다. 새 파일이면 줄 수와 SHA-256의 앞부분만 보여 줍니다. 그 전에 내용을 읽으려면 `nhctl config render <tool-dir>/skills/needs-human-operator/templates/agents-md-section.md --set SCOPE='<프로젝트>'`를 실행합니다. setup은 등록된 모든 프로젝트와 그 폴더를 직접 채우고, 앞뒤에 표시 줄을 넣습니다. 운영 봇이 없으면 제목 아래에 [한 줄](setup.md#orca-없이-쓰기)을 더 넣습니다.
-- 운영 봇을 쓰면 `rules`가 끝나야 마지막 확인을 시작할 수 있습니다. 모든 프로젝트가 읽는 파일에 절을 넣고 싶지 않으면 그 프로젝트의 세션만 읽고 저장소에는 들어가지 않는 파일을 적습니다. Claude Code라면 프로젝트 폴더의 `CLAUDE.local.md`이고, Git이 무시하게 해 둡니다. 다른 worktree에는 파일을 따로 만들어야 합니다. 프로젝트에 `CLAUDE.md`가 없으면 Claude Code는 기본 설정에서 그 폴더의 `AGENTS.md`를 더 읽지 않습니다.
+- 운영 봇을 쓰면 `rules`가 끝나야 마지막 확인을 시작할 수 있습니다. 모든 프로젝트가 읽는 파일에 절을 넣고 싶지 않으면 그 프로젝트의 세션만 읽고 저장소에는 들어가지 않는 파일을 적습니다. Claude Code라면 프로젝트 폴더의 `CLAUDE.local.md`이고, Git이 무시하게 해 둡니다(그러면 `git check-ignore CLAUDE.local.md`가 파일 이름을 출력합니다). 이 파일에 절과 어긋나는 규칙이 이미 있는지 먼저 봅니다. 다른 worktree에는 파일을 따로 만들어야 합니다. 프로젝트에 `CLAUDE.md`가 없으면 Claude Code는 기본 설정에서 그 폴더의 `AGENTS.md`를 더 읽지 않습니다.
 - **프로젝트의 `CLAUDE.md`나 `AGENTS.md`는** 그 저장소를 읽을 수 있는 사람 모두에게 공개되고, worktree에는 커밋한 뒤에야 들어갑니다. 이 절에는 등록된 모든 프로젝트와 그 폴더, 이슈 저장소, 도구 폴더가 나옵니다. 커밋하기 전에 전체 내용을 읽어 보고, 프로젝트를 추가할 때도 다시 확인합니다.
 
 ## 6. 운영 봇과 자동화
