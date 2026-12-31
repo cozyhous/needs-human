@@ -540,6 +540,8 @@ class WebhookTest(StepCase):
         self.done("settings", "--set", "operator.automation_prefix=[trial]")
         self.make()
         self.assertEqual(self.world.automations[0]["name"], "[trial] needs-human owner activity (webhook)")
+        # By this name its runs find the chats of earlier ones.
+        self.assertIn("nh_finished_chats.py '[trial] needs-human owner activity (webhook)'", self.world.automations[0]["prompt"])
 
     def test_fields_that_somebody_changed(self):
         self.make()

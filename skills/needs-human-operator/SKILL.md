@@ -118,6 +118,7 @@ needs-human section of `~/.agents/AGENTS.md` have it as your instance uses it. C
 | `scripts/nh_watch_common.py` | Settings, state files and locks that the watches share |
 | `scripts/nh_text.py`, `nh_text_en.py`, `nh_text_ko.py` | The fixed texts that the scripts look for, for each language |
 | `scripts/nh_hourly_attention.py` | Decides whether to wake the bot. `--list` prints the open issues whose last comment, apart from those of board sync, is the owner's and older than 10 minutes. When it cannot read them, it prints `-1` and ends with 1 |
+| `scripts/nh_finished_chats.py` | Closes the chats of earlier runs of the webhook automation, because each run has a chat of its own |
 | `templates/nh-webhook-prompt.md` | prompt of the webhook automation |
 | `templates/nh-hourly-prompt.md` | prompt of the hourly check |
 | `templates/nh-agent-wait-prompt.md` | prompt of the check for sessions that wait for an answer |

@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 e5ab0fda54dc38848bdf1a957a5eb2178b012f366f2886d75ef49099c4813d0f -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 97339c703d48bf300770a297de8aaf490d692dc7d005d2e932ee204076daf417 -->
 
 # needs-human 처음 구성하기
 
@@ -551,6 +551,7 @@ nhctl config render "$T/agents-md-section.md" --set SCOPE='<적용할 프로젝�
 | `PROJECT_OPTIONS`, `TOOL_PROJECT` | Registry에서 가져옵니다. 프로젝트들의 보드 옵션과, 운영 봇이 맡는 도구 프로젝트의 키입니다 |
 | `SKILL_DIR` | `~/.agents/skills/needs-human-operator` |
 | `ITEM` | `--set ITEM="<운영 봇이 기록을 남기는 항목, 예: item 7>"` |
+| `AUTOMATION` | `--set AUTOMATION="<자동화 이름>"`: 이 프롬프트를 쓰는 자동화의 `--name`(9단계). 이 이름으로 지난 실행의 채팅을 찾습니다 |
 | `SCOPE` | `--set SCOPE='<적용할 프로젝트>'` |
 | `INSTANCE_RULES` | `--set INSTANCE_RULES="..."`. 이 인스턴스에만 필요한 규칙이고, 10단계의 프롬프트 두 개에 들어갑니다. 비워 둘 수 없으므로 규칙이 없으면 없다고 적습니다 |
 
@@ -577,7 +578,7 @@ Orca 설정의 GitHub 연결에 오너 계정과 `<repo>`를 추가합니다. �
 `$T`는 7단계에서, `$S`는 10단계에서 정합니다. 새 터미널을 열었으면 다시 정합니다.
 
 ```bash
-nhctl config render "$T/nh-webhook-prompt.md" --set ITEM="<항목>" > <instance-dir>/tmp/nh-webhook-prompt.md
+nhctl config render "$T/nh-webhook-prompt.md" --set ITEM="<항목>" --set AUTOMATION="needs-human owner activity (webhook)" > <instance-dir>/tmp/nh-webhook-prompt.md
 orca automations create --bot "<bot>" --name "needs-human 오너 활동(webhook)" \
   --on 'webhook.call where="headers.x-github-event in issue_comment,issues" where="body.sender.login = <owner>" where="body.repository.full_name = <repo>" pick=headers.x-github-event,body.action,body.issue.number,body.comment.id,body.comment.created_at,body.sender.login subject-from=body.issue.number' \
   --runs-in new --results-to chat \
@@ -587,7 +588,8 @@ orca automations create --bot "<bot>" --name "needs-human 오너 활동(webhook)
 - `where=` 세 개는 이벤트가 `issues`나 `issue_comment`이고, 보낸 사람이 오너이고, 저장소가 `<repo>`일 때만 실행하게 합니다.
 - `pick=`은 실행에 넘길 필드입니다. 본문 전체는 봇 폴더의 파일에 남습니다.
 - `subject-from=body.issue.number`는 실행이 끝나지 않은 동안 같은 이슈의 이벤트를 그 실행으로 모읍니다.
-- `--runs-in new`는 실행마다 새 대화를 엽니다. 결과는 봇의 Chat에 나옵니다(`--results-to chat`).
+- `--runs-in new`는 실행마다 새 채팅을 엽니다. 결과는 봇의 Chat에 나옵니다(`--results-to chat`). 실행할 때마다, 끝난 지 1시간이 넘은 지난 실행의 채팅을 닫습니다. 기록은 Orca에 남습니다(`orca bot chats --all`).
+  자동화 이름으로 찾으므로, 이름을 바꾸면 프롬프트를 다시 만들어 넣습니다.
 - 운영 봇이 기록을 남기는 항목에 실행을 묶으려면 `--item <번호>`를 더합니다.
 
 확인: `orca automations show --id <자동화 ID> --json`에서 `on[0].where`가 세 개, `pick`이 여섯 개, `subjectFrom`이 `body.issue.number`,

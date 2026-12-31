@@ -308,9 +308,8 @@ def look_automation(setup: Setup, kind: Automation) -> tuple:
 
 def wanted_fields(setup: Setup, kind: Automation) -> dict:
     """What the automation has to be, under the names that setup shows."""
-    prefix = setup.optional("operator.automation_prefix")
     script = Path.home() / ".agents" / "skills" / "needs-human-operator" / "scripts" / "nh_watch_precheck.py"
-    fields = {"name": f"{prefix} {kind.name}" if prefix else kind.name, "prompt": prompt(setup, kind), "runs in": kind.runs_in, "results to": "chat"}
+    fields = {"name": _name(setup, kind), "prompt": prompt(setup, kind), "runs in": kind.runs_in, "results to": "chat"}
     if kind.schedule:
         fields.update({"schedule": kind.schedule, "time zone": setup.value("timezone"), "precheck": f"/usr/bin/python3 -I {script} {kind.precheck}", "precheck timeout": kind.precheck_timeout, "events": []})
     else:
@@ -321,12 +320,17 @@ def wanted_fields(setup: Setup, kind: Automation) -> dict:
     return fields
 
 
+def _name(setup: Setup, kind: Automation) -> str:
+    prefix = setup.optional("operator.automation_prefix")
+    return f"{prefix} {kind.name}" if prefix else kind.name
+
+
 def prompt(setup: Setup, kind: Automation) -> str:
     """The template of the automation, filled in."""
     value = config.load_instance(setup.path)
     template = (TEMPLATES / kind.template).read_text(encoding="utf-8")
     slots = config.template_slots(template)
-    extra = {"ITEM": setup.optional("operator.log_item") or NO_ITEM, **Registry.load(setup.folder.registry_dir).template_values(slots, value.operator_agent)}
+    extra = {"ITEM": setup.optional("operator.log_item") or NO_ITEM, "AUTOMATION": _name(setup, kind), **Registry.load(setup.folder.registry_dir).template_values(slots, value.operator_agent)}
     if "INSTANCE_RULES" in slots:
         rules = setup.path / INSTANCE_RULES
         extra["INSTANCE_RULES"] = (rules.read_text(encoding="utf-8").strip() if rules.is_file() else "") or NO_INSTANCE_RULES
