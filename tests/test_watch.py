@@ -55,8 +55,6 @@ def load_script(name: str):
 
 
 OPERATOR = "global:testbot:watcher"
-ROUTE = "<!-- needs-human:v1 request-route -->\nAgent    global:testbot:watcher"
-ACCEPT = "<!-- needs-human:v1 request-accept -->\nAgent    shop:testbot:main"
 
 # A fake command. It logs its arguments and prints the response file named after them (first 240 characters). Without a response it exits with 1.
 # If failures has a file of that name, its content goes to stderr and the command exits with 1.
@@ -218,7 +216,7 @@ class RequestWatchTest(WatchCase):
         self.assertEqual(self.read("request/state.json")["items"], {"7": 31})
 
     def test_routed_but_unaccepted_uses_configured_minutes(self):
-        routed = [{"body": ROUTE, "created_at": ago(minutes=50), "to": "shop:testbot:main"}]
+        routed = [{"marks": ["request-route"], "created_at": ago(minutes=50), "to": "shop:testbot:main"}]
         self.requests(request(6), comments={6: routed})
         self.assert_code(0, self.run_script("nh_request_watch.py", "init"))
         self.assertEqual(self.check(10)["changes"], [])
@@ -229,13 +227,7 @@ class RequestWatchTest(WatchCase):
         self.assertEqual(self.check(10)["changes"], [])
 
     def test_accepted_request_is_quiet(self):
-        """Also with marks from the time when the command had another name, and with both kinds on one issue."""
-        def accepted(route: str, accept: str) -> list:
-            return [{"body": route, "created_at": ago(hours=5), "to": "a"}, {"body": accept, "created_at": ago(hours=4)}]
-
-        former_route, former_accept = (text.replace("needs-human:v1", "cpctl:v1") for text in (ROUTE, ACCEPT))
-        self.requests(request(6), request(7), request(8),
-                      comments={6: accepted(ROUTE, ACCEPT), 7: accepted(former_route, former_accept), 8: accepted(former_route, ACCEPT)})
+        self.requests(request(6), comments={6: [{"marks": ["request-route"], "created_at": ago(hours=5), "to": "a"}, {"marks": ["request-accept"], "created_at": ago(hours=4)}]})
         self.assert_code(0, self.run_script("nh_request_watch.py", "init"))
         self.assertEqual(self.check(10)["changes"], [])
 
@@ -1067,8 +1059,8 @@ impact forwarded 1 "$key" sent >/dev/null
                 self.assertEqual(len((out / "sent").read_text(encoding="utf-8").splitlines()), 1, errors)
 
 
-class BaselineTest(WatchCase):
-    """`init --list` and `init --expect`, with the real nhctl. Only the answers of GitHub are faked."""
+class RealNhctlCase(WatchCase):
+    """Watches with the real nhctl. Only the answers of GitHub are faked."""
 
     IMPACT, REQUEST = "nh_decision_impact.py", "nh_request_watch.py"
     ASKED = "<!-- needs-human:v1 -->\nAgent    app:claude:main\n\n---\n\nQuestion"
@@ -1088,6 +1080,47 @@ class BaselineTest(WatchCase):
 
     def save(self):
         file_github.save(self.base / "store.json", self.issues, self.comments)
+
+
+class RequestMarksTest(RealNhctlCase):
+    """Only the App of the settings says who has a work request. nhctl decides whose marks count, so the watch and `request accept` agree."""
+
+    ROUTE = "<!-- needs-human:v1 request-route -->\nAgent    global:claude:operator\nTo       app:claude:main"
+    ACCEPT = "<!-- needs-human:v1 request-accept -->\nAgent    app:claude:main"
+    # The owner, another person, another App, and an App that this instance had before.
+    OTHERS = (OWNER, "somebody", "another-app[bot]", "former-app[bot]")
+
+    def found(self):
+        self.assert_code(0, self.run_script(self.REQUEST, "check"))
+        return {(change["number"], change["kind"]): change["after"]["receiver"] for change in self.take(self.REQUEST)[0]["changes"]}
+
+    def test_marks_of_the_app(self):
+        """Also those from the time when the command had another name, and both kinds on one issue."""
+        former = [text.replace("needs-human:v1", "cpctl:v1") for text in (self.ROUTE, self.ACCEPT)]
+        for number, (route, accept) in enumerate(((self.ROUTE, self.ACCEPT), former, (former[0], self.ACCEPT)), 1):
+            self.issue(number, "request", "ready", comments=[make_comment(number * 10, BOT, route, created_at=ago(hours=5)), make_comment(number * 10 + 1, BOT, accept, created_at=ago(hours=4))])
+        self.issue(4, "request", "ready", comments=[make_comment(40, BOT, former[0], created_at=ago(hours=5))])
+        self.assertEqual(self.found(), {**{(number, "new"): "app:claude:main" for number in (1, 2, 3, 4)}, (4, "routed-unaccepted"): "app:claude:main"})
+
+    def test_acceptance_that_somebody_else_wrote(self):
+        """The request still waits, so the operator bot hears of it."""
+        for number, author in enumerate(self.OTHERS, 1):
+            self.issue(number, "request", "ready", comments=[make_comment(number * 10, BOT, self.ROUTE, created_at=ago(hours=5)), make_comment(number * 10 + 1, author, self.ACCEPT, created_at=ago(hours=4))])
+        self.assertEqual({number for number, kind in self.found() if kind == "routed-unaccepted"}, {1, 2, 3, 4})
+
+    def test_routing_that_somebody_else_wrote(self):
+        """It neither makes a request a sent one, nor hides an acceptance or changes the receiver of a request that was sent."""
+        forged = self.ROUTE.replace("app:claude:main", "app:claude:api")
+        for number, author in enumerate(self.OTHERS, 1):
+            self.issue(number, "request", "ready", comments=[make_comment(number * 10, author, forged, created_at=ago(hours=5))])
+            self.issue(number + 10, "request", "ready", comments=[
+                make_comment(number * 10 + 1, BOT, self.ROUTE, created_at=ago(hours=6)), make_comment(number * 10 + 2, BOT, self.ACCEPT, created_at=ago(hours=5)),
+                make_comment(number * 10 + 3, author, forged, created_at=ago(hours=4))])
+        self.assertEqual(self.found(), {(number, "new"): "app:claude:main" for number in (11, 12, 13, 14)})
+
+
+class BaselineTest(RealNhctlCase):
+    """`init --list` and `init --expect`."""
 
     def comes_in(self, number, comment):
         """A new comment, or another version of one. Both change the update time of the issue."""

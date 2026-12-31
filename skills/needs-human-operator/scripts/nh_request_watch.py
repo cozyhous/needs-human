@@ -31,8 +31,8 @@ CHANGES = "changes.json"
 # How many requests are read, the newest first.
 LIST_LIMIT = 200
 
-_ROUTE_RE = common.mark_re("request-route")
-_ACCEPT_RE = common.mark_re("request-accept")
+ROUTE_MARK = "request-route"
+ACCEPT_MARK = "request-accept"
 # The status of an open request whose comments tell who has it.
 _MARKED = {"ready", "needs-human", "in-progress"}
 _FOLLOWED = {"in-progress", "needs-human", "resolved", "decided"}
@@ -215,12 +215,13 @@ def _show(number: int) -> dict:
 
 
 def _marks_in(data: dict) -> dict:
+    """Who has the request. nhctl gives marks only for comments of the App in the settings, so a comment of anybody else with the same first line does not count."""
     routed_at, receiver, accepted_after = None, None, False
     for comment in data.get("comments") or []:
-        first = (comment.get("body") or "").split("\n", 1)[0].strip()
-        if _ROUTE_RE.match(first):
+        marks = comment.get("marks") or []
+        if ROUTE_MARK in marks:
             routed_at, receiver, accepted_after = comment.get("created_at"), comment.get("to"), False
-        elif _ACCEPT_RE.match(first) and routed_at:
+        elif ACCEPT_MARK in marks and routed_at:
             accepted_after = True
     return {"routed_at": routed_at, "receiver": receiver, "accepted_after_route": accepted_after,
             "comments": len(data.get("comments") or [])}
