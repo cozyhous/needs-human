@@ -8,7 +8,7 @@
 - publish: a change of files of the instance that is not on GitHub yet (files.py).
 - app: the last try to make a GitHub App, and the ID of the App in the settings that it is to replace.
 - untried: what setup has written and has to try out before anything relies on it.
-- rules: the files that have or had the section for the agents. The settings may name others by now.
+- rules: the files that have or had the section for the agents, or may have it. The settings may name others by now.
 
 It holds no secrets.
 """

@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 7afb4d5629466e346d33f4ab0fb21cba4fa7313f9edd4c940aa053d5ea110bfc -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 4566a8748f3171c5932eeaeea9ed7dea209a6a159b949576e9762848e747392a -->
 
 # needs-human 처음 구성하기
 
@@ -459,7 +459,7 @@ nhctl projects
 
 - 담당자(`assignees`), 보드(`projects`), 프로젝트 선택지가 채워집니다. 오너, 보드, 프로젝트, 언어가 바뀌거나 운영 봇을 더하거나 빼면 양식을 다시 만듭니다. `nhctl setup plan forms`로도 할 수 있습니다.
 - `config check`는 설정, Registry, 양식이 서로 맞는지 봅니다. 모르는 설정 키, 빈 이슈를 막지 않는 `config.yml`, 오너가 담당자가 아닌
-  Decision·Approval 양식, 다른 저장소가 쓰는 상태 폴더도 알립니다. 작업 요청 양식이 운영 봇의 유무에 맞는지는 보지 않습니다. 이것은 `nhctl setup status forms`로 확인합니다.
+  Decision·Approval 양식, 다른 저장소가 쓰는 상태 폴더도 알립니다.
 
 이제 `config/instance.yaml`을 양식과 함께 커밋합니다. 추적하는 파일에 커밋하지 않은 변경이 남아 있으면 `nhctl self-update`가 인스턴스 폴더의
 갱신을 거절하고, 그 때문에 운영 봇이 매시간 깨어납니다. 4단계처럼 무엇이 바뀌었는지 먼저 봅니다(`status`, `log`, `diff`). 이 블록의 조건은 4단계의 블록과 같습니다. 설정 파일과 방금 만든
@@ -480,7 +480,7 @@ nhctl projects
 새 커밋에 이 파일들만 들어 있으면 4단계처럼 push합니다: `git -C <instance-dir> push origin <새 커밋의 SHA>:refs/heads/main`
 
 확인: `config check`가 0으로 끝나고, `nhctl projects`에 `<key>`와 `needs-human`이 나오고(`example`은 없어야 합니다), `git -C <instance-dir> status --short`가 아무것도 출력하지 않습니다.
-GitHub는 기본 브랜치의 양식만 보여 줍니다. push한 뒤 New issue 페이지에 양식 다섯 개가 보입니다. 쓰기 권한이 있는 사람, 곧 오너에게는 관리자용이라고 표시된 빈 이슈 항목이 남아 있을 수
+GitHub는 기본 브랜치의 양식만 보여 줍니다. push한 뒤 New issue 페이지에 양식 다섯 개가 보입니다. 양식이 운영 봇의 유무에 맞는지는 push한 뒤 `nhctl setup status forms`로 확인합니다. `config check`는 이것을 보지 않습니다. 쓰기 권한이 있는 사람, 곧 오너에게는 관리자용이라고 표시된 빈 이슈 항목이 남아 있을 수
 있습니다. 빈 이슈에는 라벨이 붙지 않으므로 쓰지 않습니다.
 
 ### 갱신과 보드

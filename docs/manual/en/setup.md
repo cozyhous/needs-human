@@ -472,7 +472,6 @@ nhctl projects
   projects or the language change, and when you add or remove the operator bot. `nhctl setup plan forms` can do all of this.
 - `config check` tells whether the settings, the Registry and the forms agree. It also reports unknown settings, a `config.yml` that allows blank
   issues, a Decision or Approval form that does not assign the owner, and a state folder that belongs to another repository.
-  It does not see whether the form for work requests fits an installation with or without a bot. `nhctl setup status forms` does.
 
 Now commit `config/instance.yaml` together with the forms. `nhctl self-update` refuses an instance folder that has
 changes in tracked files, and then the operator bot is woken every hour. Look at the changes first, as in step 4 (`status`, `log`, `diff`). This block has the same conditions as the one there. It takes the settings and
@@ -493,7 +492,7 @@ the six files that you have just made. Any other file in the folder of the forms
 When only these files are in the new commit, push it as in step 4: `git -C <instance-dir> push origin <SHA of the new commit>:refs/heads/main`.
 
 Check: `config check` ends with 0, `nhctl projects` lists `<key>` and `needs-human` (and no `example`), and `git -C <instance-dir> status --short` prints nothing. GitHub
-shows only forms on the default branch. After the push, the New issue page shows five forms. To you and to others with write access it may still offer a blank
+shows only forms on the default branch. After the push, the New issue page shows five forms, and `nhctl setup status forms` tells whether they fit an installation with or without a bot. `config check` does not look at that. To you and to others with write access it may still offer a blank
 issue, marked as meant for maintainers. Do not use it: a blank issue has no labels.
 
 ### Updates and the board

@@ -408,6 +408,8 @@ class RulesTest(StepCase):
             (f"{start}x\n{end}".replace("alice/inbox", "bob/questions"), r"has the section of another instance \(bob/questions\)"),
             ("# Mine\n\n## needs-human (alice/inbox)\n- x\n", r'without the marks of setup: "## needs-human \(alice/inbox\)"'),
             (f"## needs-human\n- x\n{start}x\n{end}", "without the marks of setup"),
+            ("  ## needs-human (alice/inbox)\n- x\n", "without the marks of setup"),
+            ("\ufeff## needs-human (alice/inbox)\n- x\n", "without the marks of setup.*When it is a note of your own"),
         ):
             with self.subTest(text=text):
                 self.write(text)
@@ -447,12 +449,14 @@ class RulesTest(StepCase):
 
     def test_plan_with_instance_shows_the_text_as_it_will_be(self):
         """--instance is added to commands, and not to what goes into the file."""
+        self.path = self.world.home / "nhctl setup notes" / "AGENTS.md"
         self.write("mine\n")
         self.choose()
         self.done("rules")
         self.write(self.path.read_text(encoding="utf-8").replace("`nhctl whoami`", "`nhctl setup status`"))
         _code, out, _err = self.nhctl("--instance", self.world.folder, "setup", "plan", "rules")
         self.assertRegex(out, r"(?m)^ +-.*`nhctl setup status`")
+        self.assertIn(f"1. {self.path}\n", out)
 
 
 class RulesWithoutBotTest(StepCase):
@@ -532,6 +536,31 @@ class RulesWithoutBotTest(StepCase):
                 path.unlink()
                 self.assertEqual(self.state("rules"), "left out")
                 self.done("settings", "--unset", "rules_left_out")
+
+    def test_left_out_while_a_file_cannot_be_read(self):
+        """Its section may still be there, so it stays on the list."""
+        folder = self.world.home / "mine"
+        folder.mkdir()
+        path = folder / "rules.md"
+        self.done("settings", "--set", f"paths.rules_files={path}")
+        self.done("rules")
+        notes = self.world.home / ".local" / "state" / "needs-human" / "setup" / "record.json"
+        kept = {**json.loads(notes.read_text(encoding="utf-8")), "rules": {}}
+        for closed, mode in ((path, 0o600), (folder, 0o700)):
+            for change in ((), ("--unset", "paths.rules_files")):
+                with self.subTest(closed=closed.name, change=change):
+                    notes.write_text(json.dumps(kept), encoding="utf-8")
+                    self.done("settings", "--set", "rules_left_out=true")
+                    os.chmod(closed, 0)
+                    self.addCleanup(lambda closed=closed, mode=mode: closed.exists() and os.chmod(closed, mode))
+                    self.done("settings", *change) if change else None
+                    report = self.report("rules")
+                    os.chmod(closed, mode)
+                    self.assertEqual(report["state"], "for a person")
+                    self.assertIn(f"{path} cannot be read", " ".join(report["person"]))
+                    self.assertIn("delete everything from the line", " ".join(self.report("rules")["person"]))
+                    self.done("settings", "--unset", "rules_left_out")
+                    self.done("settings", "--set", f"paths.rules_files={path}") if change else None
 
     def test_left_out_when_the_file_became_a_folder(self):
         path = self.world.home / "rules.md"

@@ -443,13 +443,13 @@ def _registry_documents(setup: Setup) -> tuple:
 
 
 def _remember_rules(setup: Setup, changes: Mapping[str, Any], actions: list) -> list:
-    """A file that has the section and is no longer in the settings is noted first. Nothing else would name it."""
+    """A file that may have the section and is no longer in the settings is noted first. Nothing else would name it."""
     if not actions or "paths.rules_files" not in changes:
         return actions
     before = setup.optional("paths.rules_files") or ()
 
     def run() -> None:
-        for path in rules.files_with_section(setup, before):
+        for path in rules.files_to_remember(setup, before):
             setup.record.note_rules(path)
         actions[0].run()
 

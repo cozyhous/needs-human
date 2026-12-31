@@ -109,17 +109,9 @@ def section(setup: Setup) -> str:
     return f"<!-- needs-human rules: {value.repository} -->\n{text.strip()}\n<!-- end of needs-human rules: {value.repository} -->\n"
 
 
-def files_with_section(setup: Setup, files: tuple) -> list:
-    """Those of these files in which the section of this instance stands now."""
-    found = []
-    for path in _targets(files):
-        try:
-            text = _read(path)
-        except Blocked:
-            continue
-        if text and _what_is_left(text, setup.value("repository")):
-            found.append(path)
-    return found
+def files_to_remember(setup: Setup, files: tuple) -> list:
+    """Those of these files in which the section of this instance stands now, or which cannot be read now."""
+    return [path for path in _targets(files) if _left_in(path, setup.value("repository"))]
 
 
 def _look_left_out(setup: Setup) -> Report:
@@ -128,13 +120,27 @@ def _look_left_out(setup: Setup) -> Report:
         raise Blocked("rules_left_out is true in the settings, but with an operator bot the section is needed. First: nhctl setup plan settings --unset rules_left_out")
     repository = setup.value("repository")
     paths = _targets((*(setup.optional("paths.rules_files") or ()), *setup.record.rules, *(Path.home() / name for name in _USUAL)))
-    # What is a folder by now is no file with instructions.
-    paths = [path for path in paths if path.is_file() or not os.path.lexists(path)]
-    person = [f"{path} seems to have the section still, and agents that read this file go on following it: {where}" for path in paths for where in [_what_is_left(_read(path) or "", repository)] if where]
+    person = [f"{path} {left}" for path in paths for left in [_left_in(path, repository)] if left]
     if person:
         return Report(PERSON, ["rules_left_out is true: the section is to stand in no file"], [*person, "Or, when the section is to stay: nhctl setup plan settings --unset rules_left_out"])
     return Report(LEFT_OUT, ["the owner has decided that the section stands in no file (rules_left_out in the settings). Agents use needs-human only when somebody tells them to in a session",
                              f"not found in: {', '.join(map(str, paths))}. Files that these take in with @, and other folders for the instructions, are not looked at", "to have it after all: nhctl setup plan settings --unset rules_left_out"])
+
+
+def _left_in(path: Path, repository: str) -> str:
+    """What a person has to do about this file, so that the section is in it no more. Empty when there is nothing to do."""
+    try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            # What is a folder by now is no file with instructions.
+            return ""
+        # The marks and the heading can be found in a text with another encoding too.
+        text = path.read_bytes().decode("utf-8", errors="replace")
+    except (FileNotFoundError, NotADirectoryError):
+        return ""
+    except OSError as exc:
+        return f"cannot be read ({exc.strerror}), so nobody can tell whether it has the section. Let this user read it, then look again"
+    what = _what_is_left(text, repository)
+    return f"seems to have the section still, and agents that read this file go on following it: {what}" if what else ""
 
 
 def _what_is_left(text: str, repository: str) -> str:
@@ -149,7 +155,7 @@ def _what_is_left(text: str, repository: str) -> str:
     heading = next((line.strip() for line in found.lines if _HEADING_RE.match(_unindented(line)) and f"({repository})".lower() in line.lower()), None)
     if heading is None:
         return ""
-    return f"look at the part that begins with \"{heading[:80]}\". When it is the section, delete it. When it is a note of your own, take ({repository}) out of its heading"
+    return f"look at the part that begins with \"{heading[:80]}\". When it is the section, delete it. When it is a note of your own, give it a heading without the word needs-human"
 
 
 def _unindented(line: str) -> str:
@@ -198,9 +204,12 @@ def _with_section(path: Path, old: Optional[str], text: str, repository: str) ->
         raise Blocked(f"The marks of the section in {path} are not one pair ({len(found.starts)} at its start, {len(found.ends)} at its end). Correct them by hand: everything between them is replaced.")
     first, last = (found.starts[0][0], found.ends[0][0]) if found.starts else (0, -1)
     outside = [line for at, line in enumerate(found.lines) if not first <= at <= last]
+    if not found.starts and outside:
+        # Before the section gets into a file, look as closely as `_what_is_left` does.
+        outside = [_unindented(line) for line in [outside[0].lstrip(_BOM), *outside[1:]]]
     loose = next((line.strip() for line in outside if _HEADING_RE.match(line)), None)
     if loose is not None:
-        raise Blocked(f"{path} has a section about needs-human without the marks of setup: \"{loose[:80]}\". Take over by hand what you changed in it, then delete it.")
+        raise Blocked(f"{path} has a section about needs-human without the marks of setup: \"{loose[:80]}\". Take over by hand what you changed in it, then delete it. When it is a note of your own, give it a heading without the word needs-human.")
     if found.starts:
         return "".join([*found.lines[:first], text, *found.lines[last + 1:]])
     end = "\r\n" if "\r\n" in old else "\n"
