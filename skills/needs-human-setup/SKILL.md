@@ -20,7 +20,7 @@ commands exactly as printed.
 
 - **Apply only what the owner has agreed to.** Show the plan, ask, and wait. A yes counts for the plan with this ID. If the ID is another one afterwards, show
   what is different and ask again. For a new repository, the owner may say yes to `labels`, `board`, `views` and `forms` together,
-  after you have told them what these make. Every other step gets its own yes.
+  after you have told them what these make, and that `views` deletes the empty first view of a new board. Plan each one all the same, and ask again when a plan has anything else in it. Every other step gets its own yes.
 - **Never handle a secret.** The private key of the App, the webhook URL and tokens must not get into this session. Do not run `nhctl setup app`
   or `nhctl setup import-key`, read a downloaded `.pem` file, read the item in the Keychain, or ask for any of them. If the owner pastes one here,
   do not repeat it. Tell them to make a new key (page of the App) or address (**Rotate key…** in Orca).
@@ -64,7 +64,8 @@ The owner may not know yet whether they want all of this. Talk with them before 
 - What only the owner can do: make and install the App, sort two views and check the workflows of the board, make the bot, paste the address of the webhook, and answer the question of the final check. With a
   bot, that check waits for the next full hour.
 - They can stop at any time. Every step shows its own plan first and needs its own yes.
-- The smallest version has no operator bot and no section in the global instructions. The repository, the board and the App are always needed. When the text of questions may not be on GitHub, needs-human is not for this owner or this project. Say so.
+- The smallest version has no operator bot. The repository, the board and the App are always needed. Without a bot, the section in the instructions can be left out too: then the step `rules` stays open, and the owner tells the agent in each session to use needs-human.
+  With a bot, the section is needed, because the final check does not start without it and the automations stay off. It can stand in the instructions of the one project instead. When the text of questions may not be on GitHub, needs-human is not for this owner or this project. Say so.
 
 **2. Look yourself** before you ask: the login and the scopes (`gh auth status`), the time zone (`readlink /etc/localtime`), which of `claude`, `codex` and `orca` are there (`command -v`), and which instruction files exist
 and where they lead (`ls -l ~/.claude/CLAUDE.md ~/.codex/AGENTS.md ~/.agents/AGENTS.md`). With Orca: `orca bot list --json`, `orca repo list --json`, `orca terminal list --json`. Say what you found, and ask only for what
@@ -78,7 +79,7 @@ settled. When the owner does not know, propose your recommendation and wait for 
 | --- | --- | --- |
 | Operator bot, or none | With one, answers on GitHub are noticed, recorded and brought to the session that asked, and an hourly check updates the tool and the board. It needs Orca and a few more steps of the owner. Without one, the owner tells the agent that they have answered, and runs `board sync` and `self-update` by hand | with one, when the owner uses Orca already and the text of the issues may go through Orca Cloud. Otherwise without. A bot can be added later |
 | New bot, or one that is there (only with a bot) | A bot of its own keeps the messages of the automations apart from other work, and can be deleted together with needs-human. One that is there saves a bot, but the runs and results appear in its Chat too | a new one. The present one only when the owner does not want another bot |
-| First project | Its agents file their questions from now on. Every registered agent can read all issues of the repository | one project that the owner works on now and whose agent asks often. No project whose questions the others must not see. To leave a project out is no lock: its agents read the global instructions too, so propose a line of the owner that forbids needs-human there. More projects after some days |
+| First project | One agent in one folder is registered, and the sessions in this folder and below it file their questions from now on. Worktrees elsewhere have to be added to the Registry. Every registered agent can read all issues of the repository | one project that the owner works on now and whose agent asks often. No project whose questions the others must not see. To leave a project out is no lock: its agents read the global instructions too, so propose a line of the owner that forbids needs-human there. More projects after some days |
 | File for the rules | only the file is chosen now. What stands in it is talked about at the step `rules` ([The global instructions](#the-global-instructions)), or now if the owner asks | the file that all their agents really read |
 | Language of the issues | `en` or `ko`: the texts that nhctl writes, and the forms. The operator bot can write in another language (`operator.language`). The output of nhctl is always English | the language in which the owner reads fastest |
 
@@ -176,10 +177,11 @@ The step `rules` changes how every agent of this user works, so it gets a talk o
    "Just make it fit" is not that yes. The owner may answer for several rules at once, when each one is shown. Setup makes no copy before such a change of yours. Offer to make one first, and note the old wording in the talk.
    - Rules of the owner belong outside of the marks. What somebody changes between the marks is replaced at the next `apply rules`.
    - Nothing decides between the section and a rule outside of it that says the opposite. One session may follow the first, another one the second. So the rule outside has to say which one counts, for example "The owner merges every pull
-     request. Agents never merge, whatever the needs-human section says." Ask also whether agents may mark a pull request as ready.
+     request. Agents never merge, whatever the needs-human section says." Ask also who marks a pull request as ready, and put that into the line.
    - A rule such as "ask only in the session" stops agents from filing anything. It needs an exception for the projects that use needs-human. "Never push without asking" does not fit together with the merge
      by an agent: before that, the agent brings the latest main into the branch and pushes it. Ask which one counts.
-   - When the owner does not want the section, leave out `rules`, and say what is missing then: agents file and record only when they are told to. `status` goes on listing this step.
+   - When the owner does not want the section in the file for all projects, propose the instructions of this project: `CLAUDE.md` or `AGENTS.md` in its folder as `paths.rules_files`. It is a part of that repository then: others see it, and a worktree has it only after a commit.
+   - When the owner does not want it at all: with an operator bot, say that the installation cannot be finished like this, and let them choose again. Without one, leave out `rules`. Agents file and record only when the owner tells them to in a session, and `status` goes on listing this step.
 5. **Say how to go back.** Before each change of a file that exists, a copy goes into `setup/backup` of the state folder (`~/.local/state/needs-human` by default). To take the section out, delete everything from one mark to the other. Copying the
    old file back also undoes everything that was changed in it since.
 6. Then `plan settings --set paths.rules_files=...`, `plan rules` and their `apply`, each with its own yes. Afterwards open a new session and ask whether it has read the section. Sessions that run already do not have it.
@@ -202,7 +204,7 @@ The step `rules` changes how every agent of this user works, so it gets a talk o
 ## At the end
 
 Tell the owner: the address of the repository and the board, which automations are on, in which file the rules for the agents are, how to answer a question (a comment on the issue,
-or in the session of the agent), and that `nhctl setup status` and `nhctl setup health` show later whether everything is still right. Mention what they did not want or
+or in the session of the agent), and that `nhctl setup status` shows later whether everything is still right (with an operator bot, also `nhctl setup health`). Without a bot, one question of the project goes the whole way first, as in `docs/manual/en/install.md`, "Without an operator bot". Mention what they did not want or
 what could not be checked.
 
 To remove needs-human, follow "Removing needs-human" in `docs/manual/en/setup.md`. Ask before you delete each thing, and never delete the issue repository or the board on your own: they hold the

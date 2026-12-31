@@ -79,7 +79,7 @@ goes straight to Needs Human.
 **Discussing → Needs Human.** The agent writes down the question for the owner, the options, the recommendation, and what a delay would block. When more reasons are needed, the issue goes back
 to Discussing.
 
-**Needs Human → Decided.** Only for a Decision or Approval. The owner writes a decision record as a comment and closes the issue. When the owner answered an agent directly, outside GitHub, that agent leaves a
+**Needs Human → Decided.** Only for a Decision or Approval. Usually the owner answers in plain words, in a comment or in a session, and an agent or the operator bot leaves a
 relay record with the owner's words and closes it ([Decision records](#decision-records)).
 
 **Discussing → Resolved.** An agent can close a Discussion or Review with the conclusion or the result of the review. When there are new reasons, the issue is opened again with a quote of the earlier record.
@@ -265,7 +265,7 @@ The instance folder has one form for each type in `.github/ISSUE_TEMPLATE/`: Dec
 Decisions are the owner's. When the owner explicitly decides or approves something, the agents do as they were told. If that answers a question in the issue repository, the agent quotes the owner's words in a record made with
 `nhctl decision relay`, and that record makes the issue Decided (see "Relaying an answer" below). No agent settles a decision without the owner's instruction.
 
-The owner answers a Decision or Approval with a comment in this format and closes the issue:
+The owner can also write the record themselves, without a relay: a comment in this format, and then they close the issue. For an answer in plain words this is not needed.
 
 ```text
 Decision: <the option you chose / approved / rejected>

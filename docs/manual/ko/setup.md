@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 73388dcee2c7adeb4456ec3125a66ae51432fe13f10222f9c2b6f9886b028eaa -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 b614e7403496dd76808edbb91fdd7df200f89cf783fd0f5ff7f457b4008db1c3 -->
 
 # needs-human 처음 구성하기
 
@@ -151,13 +151,13 @@ gh repo create <repo> --private &&
   - 두 Registry 파일에서 시범 프로젝트의 이름은 `example`입니다. 자리표시자가 아니라 보통 값이어서, 그대로 두어도 알려 주는 것이 없습니다. `key`, `name`,
     `label`(`project:<key>`), `board_option`, `project`와 모든 Agent ID(`<key>:claude:main`, `coordinator`와 `writer`에 적힌 것도)에서 `<key>`로 바꿉니다. `terminal_title`,
     `orca.repo`, `orca.root`, `orca.workspaces`에는 Orca에서 쓰는 값을 적습니다. 세션이 하나뿐이면 두 번째 에이전트(`example:claude:api`)와 그 워크스페이스 `api`를
-    지웁니다. 프로젝트의 `repositories`와 `write_back`은 선택입니다. 지우거나, 실제로 있는 저장소만 남깁니다. 운영 봇은 남긴 저장소의 머지된 PR을 읽습니다(12단계의 8번). 2단계와 3단계에서 같은 이름으로 라벨과 보드 옵션을 만듭니다.
+    지웁니다. Codex라면 Agent ID가 나오는 곳마다, 그리고 `engine`에 `claude` 대신 `codex`를 적습니다. 프로젝트의 `repositories`와 `write_back`은 선택입니다. 지우거나, 실제로 있는 저장소만 남깁니다. 운영 봇은 남긴 저장소의 머지된 PR을 읽습니다(12단계의 8번). 2단계와 3단계에서 같은 이름으로 라벨과 보드 옵션을 만듭니다.
 - 이슈 양식에는 보드 번호가 필요하므로 5단계에서 만듭니다.
 - 다른 저장소에서 이슈를 옮겨 와 글에 옛 번호가 남아 있으면 `link_bare_numbers`를 `false`로 둡니다. 그러면 nhctl이 이름 없이 적은
   `#<번호>`를 관계나 언급으로 세지 않습니다. GitHub 화면에서는 그대로 링크로 보입니다.
 - `gh issue transfer`는 이슈가 실제로 옮겨지기 전에 답합니다. 30초쯤 걸릴 수 있습니다. 그동안 옛 이슈는 열려 있고, 새 저장소에는 라벨이 없는 사본이 보일 수 있습니다. 옮긴 이슈는 번호가 새로 붙고, 이슈와 댓글의 ID도
   바뀝니다.
-- `config/`, `registry/`, `.gitignore`를 커밋해 `main`에 push합니다. 그 뒤로 두 번 더 커밋합니다. 4단계에서 키를 Keychain에 넣기 전에 보드 번호 등 그때까지 채운 값을, 5단계에서 App의 값과 양식을 커밋합니다.
+- `config/`, `registry/`, `.gitignore`를 커밋하고 `git -C <instance-dir> push -u origin main`으로 push합니다. 그 뒤 `nhctl setup status`에서 `repository` 단계가 `blocked`로 나올 수 있습니다. setup이 만든 저장소가 아니기 때문입니다. 4단계에서 `adopt`로 연결하므로 저장소를 또 만들지 않습니다. 그 뒤로 두 번 더 커밋합니다. 4단계에서 키를 Keychain에 넣기 전에 보드 번호 등 그때까지 채운 값을, 5단계에서 App의 값과 양식을 커밋합니다.
 
 확인:
 
@@ -531,6 +531,7 @@ GitHub는 기본 브랜치의 양식만 보여 줍니다. push한 뒤 New issue 
 - `{{SCOPE}}`에는 이 절을 적용할 프로젝트를 적습니다. 처음에는 프로젝트 하나로 시작합니다. 예:
   ``app 프로젝트(`~/work/app`와 `~/orca/workspaces/app/*`의 모든 checkout과 worktree)``
 - 시범 프로젝트에서 문제가 없으면 다른 프로젝트를 더합니다.
+- 이 절은 오너가 승인한 PR을 그 PR을 만든 에이전트가 머지하게 합니다. 머지를 직접 하려면 자기 규칙을 한 줄 더하고([install.md의 5단계](install.md#5-감시-스킬-지침)), 조율 세션에 보내는 메시지(12단계의 7번)에도 똑같이 적습니다.
 - 이 단계는 `nhctl setup plan rules`로도 할 수 있습니다. `paths.rules_files`에 적은 파일에 절을 두 표시 사이에 넣고, 나중에 달라지면 고칩니다. 표시 없이 직접 붙여 넣은 절은 건드리지 않습니다.
 
 ```bash
@@ -621,7 +622,7 @@ webhook에서 **Rotate key…**를 고르고 새 주소를 App에 넣습니다.
 ### 확인
 
 1. App 설정의 **Advanced** → Recent Deliveries에 `ping` 전송이 있고 응답이 200입니다.
-2. 시험 이슈를 만들고, 오너 계정으로 "시험입니다. 받았으면 답해 주세요."처럼 질문하는 댓글을 답니다.
+2. 프로젝트 워크스페이스 밖에서 시험 이슈를 만들고, 오너 계정으로 "시험입니다. 받았으면 답해 주세요."처럼 질문하는 댓글을 답니다.
    ```bash
    nhctl --agent <operator-id> issue create --type discussion --project needs-human --priority P3 \
      --title "webhook 시험" --body "webhook 시험입니다. 할 일은 없습니다."
@@ -882,6 +883,7 @@ orca automations create --bot "<bot>" --name "업스트림 수정" \
 
 9단계와 10단계의 확인만으로는 답이 프로젝트까지 가는지 알 수 없습니다. 그래서 마지막에 질문 하나를 처음부터 끝까지 보내 봅니다. 프로젝트 에이전트의 세션을 새로 열고 [README의 예](../../../README.ko.md#간단한-예)처럼 질문을 등록하게 합니다.
 댓글로 답합니다. 이슈가 Decided로 닫히고 그 세션에 답이 도착하면 설치가 제대로 된 것입니다.
+운영 봇이 없으면 7단계 다음에 바로 합니다. 그 세션에 답했다고 알려 주면 에이전트가 답을 기록하고 이슈가 Decided로 닫힙니다.
 
 ```text diagram
 오너가 하는 일

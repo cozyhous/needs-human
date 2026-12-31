@@ -153,14 +153,14 @@ gh repo create <repo> --private &&
   - The pilot project is called `example` in both Registry files. This is an ordinary value and not a placeholder, so nothing tells you when it is left. Replace it with
     `<key>` in `key`, `name`, `label` (`project:<key>`), `board_option`, `project` and in every Agent ID (`<key>:claude:main`, also under `coordinator` and
     `writer`), and set `terminal_title`, `orca.repo`, `orca.root` and `orca.workspaces` to what they are in Orca. Delete the second agent (`example:claude:api`)
-    and its workspace `api` if you have only one session. `repositories` and `write_back` of the project are optional: delete them, or keep only the repositories that you have.
+    and its workspace `api` if you have only one session. For Codex, write `codex` instead of `claude` in the Agent ID, wherever it stands, and in `engine`. `repositories` and `write_back` of the project are optional: delete them, or keep only the repositories that you have.
     The operator bot reads the merged pull requests of the ones that you keep (item 8 of step 12). Steps 2 and 3 create the label and the board option with the same names.
 - The issue forms need the number of the board, so you make them in step 5.
 - If you brought over issues from another repository and their texts still have the old numbers, set `link_bare_numbers` to `false`. Then
   nhctl does not count a `#<number>` without a name as a relation or a mention. GitHub still shows it as a link.
 - `gh issue transfer` answers before the issue has moved. That can take half a minute. Until then the old issue is still open, and the new repository may show a copy without labels. The moved issue has
   a new number, and it and its comments have new IDs.
-- Commit `config/`, `registry/` and `.gitignore` and push them to `main`. You commit again in step 4 before the key goes into the Keychain (the board number and whatever else you filled in by then), and in
+- Commit `config/`, `registry/` and `.gitignore` and push them: `git -C <instance-dir> push -u origin main`. After this, `nhctl setup status` may show the step `repository` as `blocked`, because setup did not make this repository. Step 4 connects it with `adopt`. Do not make another one. You commit again in step 4 before the key goes into the Keychain (the board number and whatever else you filled in by then), and in
   step 5 (the values of the App, and the forms).
 
 Check:
@@ -545,6 +545,7 @@ result.
 - `{{SCOPE}}` says to which projects the section applies. Start with one project. For example:
   ``the project app (every checkout and worktree of `~/work/app` and `~/orca/workspaces/app/*`)``
 - When the pilot project runs without problems, add more projects.
+- The section lets the agent that made a pull request merge it after your approval. To keep that to yourself, add a line of your own ([install.md, step 5](install.md#5-watches-skills-rules)), and say the same in the message to a coordinator session (item 7 of step 12).
 - `nhctl setup plan rules` can do this step: it puts the section between two marks into the files that `paths.rules_files` names, and brings it up to date later. It does not touch a section that you pasted without these marks.
 
 ```bash
@@ -636,7 +637,7 @@ the App. If it leaks, choose **Rotate key…** on the webhook in Orca and enter 
 ### Check
 
 1. The App settings, **Advanced** → Recent Deliveries, show a delivery of `ping` with response 200.
-2. Create a trial issue, and comment on it from the owner's account with a question, such as "This is a trial. Please answer if you got it."
+2. Outside of the workspaces of your projects, create a trial issue, and comment on it from the owner's account with a question, such as "This is a trial. Please answer if you got it."
    ```bash
    nhctl --agent <operator-id> issue create --type discussion --project needs-human --priority P3 \
      --title "Webhook trial" --body "Trial of the webhook. Nothing to do."
@@ -929,6 +930,7 @@ orca automations create --bot "<bot>" --name "Upstream fixes" \
 
 The checks of steps 9 and 10 do not show yet whether an answer reaches your project. So send one question the whole way at the end: open a new session of the agent of your project and have it file a question as in
 [the example of the README](../../../README.md#a-short-example). Answer with a comment. When the issue is closed as Decided and the answer has arrived in that session, the installation works.
+Without an operator bot, this comes right after step 7. Tell the session that you have answered. It records the answer, and the issue is closed as Decided.
 
 ```text diagram
 What the owner does

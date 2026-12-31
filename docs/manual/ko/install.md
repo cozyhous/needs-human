@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 f0b19d00759f688e0f9899e73e4f435324c4b0c3765656aaf629881df3a35edf -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 17cff7de2552aa013d9880a6f141b01a305f6dea1644db3e62d12868d30978b6 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -102,6 +102,8 @@ command -v nhctl
 - `for a person`은 직접 할 차례라는 뜻입니다. 나온 대로 하고 결과를 눈으로 본 다음에 `confirm` 줄을 실행합니다. 이때 `apply`는 맡은 일을 다 하고도 1로 끝납니다. 오류가 아닙니다.
 - `waiting`이면 나중에 다시 봅니다.
 
+예를 들어 `nhctl setup plan board --title "My questions"` 다음에는 `nhctl setup apply board --title "My questions" --yes --plan <ID>`를 실행합니다. 공백이 있는 경로와 제목은 따옴표로 묶습니다.
+
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
   --set language=<en 또는 ko> --set timezone=<Area/City> --set operator.bot=<bot>
@@ -110,6 +112,7 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
   --orca-repo <orca repo list에 나오는 이름> --terminal-title <터미널 제목>
 ```
 
+- `<repo>`는 `alice/inbox`처럼 소유자와 이름을 함께 적습니다. 설정과 Registry는 이 비공개 저장소에 커밋되며, 폴더의 경로와 터미널 제목도 들어갑니다.
 - `settings`는 설정, Registry, 그리고 `~/.config/needs-human/instance`를 만듭니다. 마지막 파일은 이 사용자의 모든 nhctl이 쓸 인스턴스 폴더를 가리킵니다. 이슈에 한국어로 쓰려면 `language`를 `ko`로 합니다. 정할 수 있는 키는 모두
   [templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml)에 있습니다.
 - 운영 봇이 일지를 적을 Orca 항목이 있으면 `--set operator.log_item="<item>"`을 더합니다. 없으면 봇은 자기 대화에 일지를 남깁니다.
@@ -205,11 +208,13 @@ nhctl setup plan rules
 - **절을 다시 빼려면** `<!-- needs-human rules: <repo> -->` 줄부터 `<!-- end of needs-human rules: <repo> -->` 줄까지 지웁니다. `rules`는 파일을 바꾸기 전마다 상태 폴더의 `setup/backup`에 사본을 둡니다. 기본 위치는 `~/.local/state/needs-human/setup/backup`입니다.
   사본의 이름은 시각으로 시작합니다. 사본을 되돌려 놓으면 그 뒤에 파일에서 고친 다른 내용도 함께 사라집니다. 두 표시 줄 사이에 직접 쓴 내용은 다음 `apply` 때 바뀌므로 자기 규칙은 그 바깥에 둡니다.
 - **`rules`에 동의하기 전에:** 이 절은 PR을 만든 에이전트에게 ready 전환과 머지도 맡깁니다. 바로 그 머지를 이슈에서 승인했고 checks가 통과했을 때만입니다. 그 과정에서 에이전트가 최신 main을 반영하고 충돌을 풀 수 있습니다.
-  앞으로도 직접 머지하려면 같은 파일의 표시 바깥에 "머지는 모두 오너가 한다. needs-human 절의 내용과 상관없이 에이전트는 머지하지 않는다."처럼 직접 한 줄을 적습니다.
+  앞으로도 직접 머지하려면 같은 파일의 표시 바깥에 "PR의 ready 전환과 머지는 모두 오너가 한다. needs-human 절의 내용과 상관없이 에이전트는 둘 다 하지 않는다."처럼 직접 한 줄을 적습니다.
+- `plan rules`는 이미 있는 파일이면 바뀌는 줄을 모두 보여 줍니다. 새 파일이면 크기만 보여 줍니다. 그 전에 내용을 읽으려면 `nhctl config render <tool-dir>/skills/needs-human-operator/templates/agents-md-section.md --set SCOPE="<프로젝트>"`를 실행합니다. 프로젝트와 폴더는 setup이 직접 채웁니다.
+- 운영 봇을 쓰면 `rules`가 끝나야 마지막 확인을 시작할 수 있습니다. 모든 프로젝트가 읽는 파일에 절을 넣고 싶지 않으면 그 프로젝트의 세션만 읽는 파일을 적습니다. 프로젝트 폴더의 `CLAUDE.md`나 `AGENTS.md` 같은 파일입니다. 그러면 절이 그 저장소의 일부가 되고, worktree에는 커밋한 뒤에야 들어갑니다.
 
 ## 6. 운영 봇과 자동화
 
-설정에 적은 이름으로 Orca 앱에서 봇을 만듭니다. 그다음:
+설정에 적은 이름으로 이 Mac의 Orca 앱에서 봇을 만듭니다. `orca automations trigger-options --bot <bot>`의 출력에 `webhook.call`이 있어야 하고, 봇이 `nhctl`, `gh`, `orca`를 실행할 수 있어야 합니다. 그다음:
 
 ```bash
 nhctl setup plan bot
@@ -231,7 +236,7 @@ nhctl setup plan automations
 ## 7. 마지막 확인
 
 결정 하나를 처음부터 끝까지 보냅니다. 에이전트가 질문을 등록하고, 오너가 답하고, 운영 봇이 답을 기록해 에이전트에게 전달합니다. 이것이 되어야 나머지 자동화를 켭니다. 프로젝트 에이전트의 세션이 실행 중이어야
-합니다.
+합니다. 이 질문은 setup이 직접 등록합니다. 그래서 에이전트가 규칙을 읽었는지는 여기서 알 수 없습니다. 5단계처럼 새 세션에 물어봅니다.
 
 ```bash
 nhctl setup plan trial
@@ -266,7 +271,7 @@ nhctl setup apply trial --cancel --yes --plan <ID>
 
 ## 운영 봇 없이 쓰기
 
-Orca가 없어도 등록하고 읽고 기록할 수 있습니다. 자동으로 전달되는 것은 없습니다. 2단계에서 다음 블록을 씁니다.
+Orca가 없어도 등록하고 읽고 기록할 수 있습니다. 자동으로 전달되는 것은 없습니다. 2단계에서 다음 블록을 씁니다. Codex라면 마지막 줄에 `--engine codex`를 더합니다.
 
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
@@ -276,7 +281,9 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 ```
 
 그러면 `watches`, `bot`, `connectors`, `webhook`, `automations`, `trial` 단계는 `left out`이 되고, 전역 지침의 절에는 봇이 할 일을 오너가 직접 한다고 적힙니다. 무엇을 해야 하는지는
-[setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다. `nhctl setup status`에 `done`과 `left out`만 나오면 설치가 끝난 것입니다. 마지막 확인은 없고, `nhctl setup health`로 볼 것도 없습니다. 대신 프로젝트 폴더에서 `nhctl whoami`를 실행해 보고, 그 에이전트에게 첫 질문을 등록하게 합니다.
+[setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다. `nhctl setup status`에 `done`과 `left out`만 나오면 설치가 끝난 것입니다. 지침에 절을 넣지 않기로 했으면 `rules`는 `for a person`으로 남습니다. 이때는 세션마다 프로젝트 에이전트에게 needs-human을 써도 된다고 말해 줍니다.
+
+마지막 확인은 없습니다. `nhctl setup health`는 1시간 점검의 결과를 찾다가 1로 끝나므로 실행하지 않습니다. 대신 질문 하나를 처음부터 끝까지 보내 봅니다. 프로젝트의 새 세션에서 `nhctl whoami`가 에이전트의 ID를 출력하는지 봅니다. 그 에이전트에게 프로젝트의 작은 선택 하나를 Decision으로 등록하고 판단을 요청하게 합니다. 예를 들면 날짜를 숫자로 보여 줄지 월 이름으로 보여 줄지입니다. 파일은 고치지 말라고 합니다. 보드의 Needs me 뷰에 질문이 보입니다. 댓글로 답하고, 그 세션에 답했다고 알려 줍니다. 그다음 `nhctl decision show inbox#<번호>`에 닫힌 이슈와 지금 유효한 답이 나옵니다.
 
 나중에 봇을 더하려면 프로젝트에 아직 없는 값을 먼저 채워 커밋하고 push합니다. `registry/projects.yaml`에는 프로젝트의 `orca.repo`와 `orca.root`를, `registry/agents.yaml`에는 에이전트의 `orca.terminal_title`을 적습니다. 그다음 `operator.bot`을 정하면 `status`가 남은 단계를 알려 줍니다.
 

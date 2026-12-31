@@ -100,6 +100,8 @@ Here and in all later steps, read what a `plan` line prints. Then run the same l
 - `for a person` means that it is your turn. Do what the text says, look at the result, and only then run the `confirm` line. `apply` ends with 1 there, although it did its part: that is no error.
 - With `waiting`, look again later.
 
+For example, `nhctl setup plan board --title "My questions"` is followed by `nhctl setup apply board --title "My questions" --yes --plan <ID>`. Put paths and titles with spaces in quotes.
+
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
   --set language=<en or ko> --set timezone=<Area/City> --set operator.bot=<bot>
@@ -108,6 +110,7 @@ nhctl setup plan project --key <key> --name "<name of the project>" --folder <fo
   --orca-repo <name in orca repo list> --terminal-title <title of its terminal>
 ```
 
+- `<repo>` is the owner and the name, as in `alice/inbox`. The settings and the Registry, with the paths of your folders and the title of the terminal, are committed to this private repository.
 - `settings` writes the settings, the Registry and `~/.config/needs-human/instance`, which names the instance folder for every nhctl of this user. All keys that you can set are in
   [templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml).
 - With an item in Orca in which the operator bot shall keep its log, add `--set operator.log_item="<item>"`. Without it the bot keeps its log in its chat.
@@ -202,11 +205,13 @@ nhctl setup plan rules
 - **To take the section out again,** delete everything from the line `<!-- needs-human rules: <repo> -->` to the line `<!-- end of needs-human rules: <repo> -->`. Before each change, `rules` puts a copy of the file into the folder `setup/backup` of the state folder, by default `~/.local/state/needs-human/setup/backup`.
   The name of a copy begins with the time. Copying it back also undoes everything that was changed in the file since then. What you write between the two marks is replaced at the next `apply`, so keep your own rules outside of them.
 - **Before you agree to `rules`:** the section also lets the agent that made a pull request mark it as ready and merge it, once you have approved exactly this merge on an issue and the checks have passed. The agent may bring in the latest main and solve conflicts for that.
-  To go on merging yourself, write a line of your own into the same file, outside of the marks, such as "The owner merges every pull request. Agents never merge, whatever the needs-human section says."
+  To go on merging yourself, write a line of your own into the same file, outside of the marks, such as "The owner marks every pull request as ready and merges it. Agents never do either, whatever the needs-human section says."
+- `plan rules` shows every line for a file that exists. For a new file it shows only the size. To read the text before that: `nhctl config render <tool-dir>/skills/needs-human-operator/templates/agents-md-section.md --set SCOPE="<project>"`. Setup fills in the projects and their folders itself.
+- With an operator bot, the final check does not start before `rules` is done. If the file for all projects is not to have the section, name one that only the sessions of the project read, such as `CLAUDE.md` or `AGENTS.md` in its folder. It is part of that repository then, and a worktree has it only after a commit.
 
 ## 6. The operator bot and its automations
 
-Create the bot in the Orca app, with the name from the settings. Then:
+Create the bot in the Orca app, with the name from the settings, on this Mac. `orca automations trigger-options --bot <bot>` has to list `webhook.call`, and the bot has to be able to run `nhctl`, `gh` and `orca`. Then:
 
 ```bash
 nhctl setup plan bot
@@ -228,7 +233,7 @@ nhctl setup plan automations
 ## 7. The final check
 
 One decision goes the whole way: an agent files it, you answer, the operator bot records the answer and brings it back to the agent. Only then are the other automations turned on. Have a session of the agent of
-your project running.
+your project running. Setup files this question itself, so the check does not show whether your agents have read the rules: ask a new session about that, as in step 5.
 
 ```bash
 nhctl setup plan trial
@@ -263,7 +268,7 @@ check and the check for waiting sessions. It does not cover the optional watches
 
 ## Without an operator bot
 
-Without Orca you can file, read and record, and nothing is forwarded by itself. Use this block in step 2:
+Without Orca you can file, read and record, and nothing is forwarded by itself. Use this block in step 2. For Codex, add `--engine codex` to its last line:
 
 ```bash
 nhctl setup plan settings --folder <instance-dir> --set owner=<owner> --set repository=<repo> \
@@ -273,7 +278,9 @@ nhctl setup plan project --key <key> --name "<name of the project>" --folder <fo
 ```
 
 The steps `watches`, `bot`, `connectors`, `webhook`, `automations` and `trial` are `left out` then, and the section for the global instructions says that you do by hand what the bot would do. What that is, is in
-[setup.md, "Without Orca"](setup.md#without-orca). The installation is complete when `nhctl setup status` shows only `done` and `left out`. There is no final check, and `nhctl setup health` has nothing to look at. Instead, run `nhctl whoami` in the folder of the project and have its agent file a first question.
+[setup.md, "Without Orca"](setup.md#without-orca). The installation is complete when `nhctl setup status` shows only `done` and `left out`. If you leave out the section for the instructions, `rules` stays `for a person`, and you have to tell the agent of the project in each session that it may use needs-human.
+
+There is no final check. Do not run `nhctl setup health`: it looks for the hourly check and ends with 1. Instead, send one question the whole way. In a new session of the project, `nhctl whoami` shows the ID of the agent. Have it file a small choice from the project as a Decision and ask you to decide, for example whether dates are shown with numbers or with the name of the month, without changing anything. It is in the view Needs me of the board. Answer with a comment, and tell the session that you have answered. `nhctl decision show inbox#<number>` then shows the issue as closed, with your answer as the current record.
 
 To add a bot later, first add what the project has no values for yet, and commit and push it: `orca.repo` and `orca.root` of the project in `registry/projects.yaml`, and `orca.terminal_title` of the agent in `registry/agents.yaml`. Then set `operator.bot`, and `status` names what is left.
 
