@@ -215,7 +215,9 @@ def _show(number: int) -> dict:
 
 
 def _marks_in(data: dict) -> dict:
-    """Who has the request. nhctl gives marks only for comments of the App in the settings, so a comment of anybody else with the same first line does not count."""
+    """Who has the request. nhctl gives marks only for comments of the App in the settings, so a comment of anybody else with the same first line does not count.
+
+    An acceptance counts only after the last routing. When the same agent gets the request once more, it has to react once more, also if nhctl still knows it as the one that accepted."""
     routed_at, receiver, accepted_after = None, None, False
     for comment in data.get("comments") or []:
         marks = comment.get("marks") or []

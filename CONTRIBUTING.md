@@ -26,7 +26,7 @@ You need neither an installation of needs-human nor Orca, a GitHub App or a key 
    ```
 
 3. Make a branch from `main`, and commit your change.
-4. Run `tools/check`. With one version of Python, or without macOS, run `tools/check --available-python`, and say in the pull request what it lists as `NOT CHECKED`.
+4. Run `tools/check`. With one version of Python, or without macOS, run `tools/check --available-python`, and say in the pull request what it lists as `NOT CHECKED`. The tests also need `/bin/bash` and `/bin/zsh`. macOS has both. On Linux, install zsh first.
 
 [Checks](docs/development.md#checks) says what the command looks at, and how to run a single test.
 

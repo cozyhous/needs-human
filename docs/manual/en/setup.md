@@ -571,7 +571,6 @@ The files in `templates/` have slots written `{{NAME}}`. `nhctl config render` f
 | `PROJECT_OPTIONS`, `TOOL_PROJECT` | from the Registry: the board options of the projects, and the key of the tool project that the operator bot coordinates |
 | `SKILL_DIR` | `~/.agents/skills/needs-human-operator` |
 | `ITEM` | `--set ITEM="<item where the operator bot keeps its log, for example item 7>"`, or `--set ITEM="this chat"` without one |
-| `AUTOMATION` | `--set AUTOMATION="<name of the automation>"`: the `--name` of the automation that gets this prompt (step 9), so that it finds the chats of its earlier runs |
 | `SCOPE` | `--set SCOPE='<projects it applies to>'` |
 | `INSTANCE_RULES` | `--set INSTANCE_RULES="..."`: rules that only your instance needs, for two prompts of step 10. It cannot be empty, so say that there are none |
 
@@ -601,7 +600,7 @@ bot runs in that chat, in spite of `--runs-in new`.
 `$T` was set in step 7, and step 10 sets `$S`. Set them again when you open a new terminal.
 
 ```bash
-nhctl config render "$T/nh-webhook-prompt.md" --set ITEM="<item>" --set AUTOMATION="needs-human owner activity (webhook)" > <instance-dir>/tmp/nh-webhook-prompt.md
+nhctl config render "$T/nh-webhook-prompt.md" --set ITEM="<item>" > <instance-dir>/tmp/nh-webhook-prompt.md
 orca automations create --bot "<bot>" --name "needs-human owner activity (webhook)" \
   --on 'webhook.call where="headers.x-github-event in issue_comment,issues" where="body.sender.login = <owner>" where="body.repository.full_name = <repo>" pick=headers.x-github-event,body.action,body.issue.number,body.comment.id,body.comment.created_at,body.sender.login subject-from=body.issue.number' \
   --runs-in new --results-to chat \
@@ -612,7 +611,7 @@ orca automations create --bot "<bot>" --name "needs-human owner activity (webhoo
 - `pick=` names the fields that the run receives. The whole body stays in a file in the folder of the bot.
 - `subject-from=body.issue.number` puts events of the same issue into one run while that run has not ended.
 - `--runs-in new` opens a new chat for each run. The result appears in the Chat of the bot (`--results-to chat`). Each run closes the chats of earlier runs that ended more than an hour ago. Orca keeps their history
-  (`orca bot chats --all`). They are found by the name of the automation, so when you rename it, render the prompt again.
+  (`orca bot chats --all`), and you can open such a chat again. A chat that you give another title stays open.
 - To attach the runs to the item where the operator bot keeps its log, add `--item <number>`.
 
 Check: in `orca automations show --id <automation ID> --json`, `on[0].where` has three entries, `pick` has six, `subjectFrom` is
@@ -726,7 +725,7 @@ for good, change the setting and make the prompts again.
 | `NH_PYTHON` | Python for `nh_hourly_attention.py` in the hourly check | `/usr/bin/python3` |
 
 The result folder is not the folder in which nhctl keeps the baseline of board sync (`paths.state_dir`, `NHCTL_STATE_DIR`). Do not mix them up, or the
-baseline moves. The issue repository cannot be changed with an environment variable. For a trial with another repository, choose another
+baseline moves. The issue repository, and the App whose marks on comments count, cannot be changed with an environment variable. For a trial with another repository, choose another
 instance folder with `NHCTL_INSTANCE_DIR`.
 
 The watch scripts use `NH_NHCTL` and `NH_OPERATOR_AGENT` too. `NH_WATCH_DIR` replaces the state folder, and `NH_<key of a setting>` replaces that

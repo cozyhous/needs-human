@@ -72,7 +72,8 @@ FOLDER_OWNER_FILE = "repository.txt"
 
 _ENV_NAMES = {"operator.agent_id": "NH_OPERATOR_AGENT", "paths.watch_dir": "NH_WATCH_DIR"}
 # Values that come from the instance settings only, and the environment variables that are refused when they say something else.
-_FIXED = {"repository": ("NH_REPO", "NH_REPOSITORY"), "paths.instance_dir": ()}
+# The App has none that is refused, but its variable is not read: whose marks count must be the same here as in nhctl.
+_FIXED = {"repository": ("NH_REPO", "NH_REPOSITORY"), "paths.instance_dir": (), "github_app.bot_login": ()}
 
 
 class WatchError(Exception):
@@ -105,7 +106,7 @@ class Watch:
         return self._folder
 
     def setting(self, key: str) -> str:
-        """The value from the environment, else from the instance settings. The repository and the instance folder always come from the settings."""
+        """The value from the environment, else from the instance settings. The repository, the instance folder and the App always come from the settings."""
         problem = former_variable()
         if problem:
             raise WatchError(problem)

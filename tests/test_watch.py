@@ -267,38 +267,62 @@ class FinishedChatsTest(WatchCase):
         return {"id": known, "title": title or f"{self.NAME} run {len(known)}", "home": False, "self": False, "closed": False,
                 "lastTurn": {"state": "settled"}, "lastActivityAt": int((time.time() - hours * 3600) * 1000), **more}
 
-    def orca(self, before: list, after: list, code: int = 0) -> None:
-        """Lists before, and after from the first `close` on. That command ends with code."""
-        for name, chats in (("now", before), ("after", after)):
-            (self.base / f"{name}.json").write_text(json.dumps({"ok": True, "result": {"chats": chats}}), encoding="utf-8")
+    def orca(self, before: list, after: list, code: int = 0, others: tuple = ()) -> None:
+        """Lists this chat and before, and after from the first `close` on. That command ends with code. Every chat had a run of the
+        automation, apart from those in others."""
+        this = {**self.chat("this"), "self": True}
+        runs = [{"automationId": "webhook", "chatSessionId": chat["id"], "title": f"{self.NAME} run {len(chat['id'])}"} for chat in (this, *before) if chat["id"] not in others]
+        runs += [{"automationId": "webhook", "chatSessionId": None, "title": f"{self.NAME} run 9"}]
+        self.answers("runs", {"runs": runs})
+        self.answers("now", {"chats": [this, *before]})
+        self.answers("after", {"chats": [this, *after]})
         (self.bin / "orca").write_text(f"""#!/bin/sh
 echo "$*" >>"{self.base}/calls.log"
+if [ "$1" = automations ]; then cat "{self.base}/runs.json"; exit; fi
 if [ "$3" = close ]; then cp "{self.base}/after.json" "{self.base}/now.json"; exit {code}; fi
 cat "{self.base}/now.json"
 """, encoding="utf-8")
+
+    def answers(self, name: str, result: dict) -> None:
+        (self.base / f"{name}.json").write_text(json.dumps({"ok": True, "result": result}), encoding="utf-8")
 
     def closed(self) -> list:
         return [call.split()[3:] for call in self.calls() if call.startswith("bot chats close")]
 
     def run_it(self) -> str:
-        result = self.run_script(self.SCRIPT, self.NAME)
+        result = self.run_script(self.SCRIPT)
         self.assert_code(0, result)
         return result.stdout.strip()
 
-    def test_closes_only_earlier_runs_of_this_automation(self):
+    def test_closes_only_earlier_runs_that_are_over(self):
         others = [
-            {**self.chat("this"), "self": True}, self.chat("home", home=True), self.chat("fresh", hours=0.9), self.chat("works", lastTurn={"state": "running"}), self.chat("no-turn", lastTurn=None),
-            self.chat("shut", closed=True), self.chat("talk", "A question about run 5"), self.chat("renamed", f"{self.NAME} run 5, keep"), self.chat("before", f"My {self.NAME} run 5"),
-            # As a pattern, the name of the automation would fit this one.
-            self.chat("pattern", "t needs-human owner activity webhook run 5"),
+            self.chat("home", home=True), self.chat("fresh", hours=0.9), self.chat("works", lastTurn={"state": "running"}), self.chat("no-turn", lastTurn=None),
+            self.chat("shut", closed=True), self.chat("renamed", f"{self.NAME} run 7, keep"),
         ]
         self.orca([self.chat("old"), *others, self.chat("older", hours=50)], others)
         self.assertEqual(self.run_it(), "closed 2, left open by Orca 0")
         self.assertEqual(self.closed(), [["old", "older"]])
 
+    def test_the_title_of_a_run_is_not_enough(self):
+        """A talk with the owner and the chat of another automation can have the same title as a run of this one."""
+        same = [self.chat("talk"), self.chat("other")]
+        self.orca([self.chat("old"), *same], same, others=("talk", "other"))
+        runs = json.loads((self.base / "runs.json").read_text(encoding="utf-8"))["result"]["runs"]
+        self.answers("runs", {"runs": [*runs, {"automationId": "hourly", "chatSessionId": "other", "title": same[1]["title"]}]})
+        self.assertEqual(self.run_it(), "closed 1, left open by Orca 0")
+        self.assertEqual(self.closed(), [["old"]])
+
+    def test_a_chat_without_a_run_closes_nothing(self):
+        self.orca([self.chat("old")], [], others=("this",))
+        result = self.run_script(self.SCRIPT)
+        self.assert_code(1, result)
+        self.assertIn("this chat is not the one of a run", result.stderr)
+        self.assertEqual(self.closed(), [])
+
     def test_what_orca_leaves_open(self):
-        self.orca([self.chat("old"), self.chat("mail")], [self.chat("mail")])
-        self.assertEqual(self.run_it(), "closed 1, left open by Orca 1")
+        """Also a chat that began to work again before Orca came to it."""
+        self.orca([self.chat("old"), self.chat("mail"), self.chat("again")], [self.chat("mail"), self.chat("again", hours=0, lastTurn={"state": "running"})])
+        self.assertEqual(self.run_it(), "closed 1, left open by Orca 2")
 
     def test_nothing_to_close(self):
         self.orca([self.chat("fresh", hours=0)], [])
@@ -311,10 +335,10 @@ cat "{self.base}/now.json"
         self.assertEqual([len(part) for part in self.closed()], [20, 20, 5])
 
     def test_orca_that_cannot_be_read(self):
-        result = self.run_script(self.SCRIPT, self.NAME)
+        result = self.run_script(self.SCRIPT)
         self.assert_code(1, result)
         self.assertIn("Could not read the chats from Orca", result.stderr)
-        self.assert_code(2, self.run_script(self.SCRIPT))
+        self.assert_code(2, self.run_script(self.SCRIPT, "a name"))
 
 
 class UntakenResultTest(WatchCase):

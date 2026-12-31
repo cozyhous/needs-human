@@ -326,10 +326,15 @@ class SyncTest(unittest.TestCase):
 
 
 class UnroutedRequestsTest(unittest.TestCase):
-    def test_lists_open_requests_without_route_or_accept(self):
+    @staticmethod
+    def load():
         spec = importlib.util.spec_from_file_location("nh_hourly_attention", ATTENTION)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+        return module
+
+    def test_lists_open_requests_without_route_or_accept(self):
+        module = self.load()
         issues = [
             {"number": 1, "comments": 0, "labels": [{"name": "type:request"}, {"name": "status:ready"}]},
             {"number": 2, "comments": 1, "labels": [{"name": "type:request"}, {"name": "status:ready"}]},
@@ -359,6 +364,19 @@ class UnroutedRequestsTest(unittest.TestCase):
         settings = {"repository": "a/b", "owner": "o", "github_app.bot_login": "needs-human-app[bot]"}
         with mock.patch.object(module.WATCH, "_config", settings), mock.patch.object(module, "_gh_json", side_effect=fake):
             self.assertEqual(module.unrouted_requests(), [1, 5])
+
+    def test_attention_takes_the_app_from_the_settings_only(self):
+        """An environment variable that names another account must not make its marks count, nor keep those of the App from counting."""
+        module = self.load()
+        present, former = "needs-human-app[bot]", "former-app[bot]"
+        settings = {"repository": "a/b", "owner": "o", "github_app.bot_login": present}
+        issues = [{"number": 1, "comments": 1, "labels": [{"name": "type:request"}, {"name": "status:ready"}]}]
+        for mark in ("request-route", "request-accept"):
+            for author, expected in ((present, []), (former, [1])):
+                comment = {"user": {"login": author, "type": "Bot"}, "body": f"<!-- needs-human:v1 {mark} -->\nAgent    x\n"}
+                with self.subTest(mark=mark, author=author), mock.patch.dict(os.environ, {"NH_GITHUB_APP_BOT_LOGIN": former}), mock.patch.object(module.WATCH, "_config", settings), \
+                        mock.patch.object(module, "_gh_json", side_effect=lambda path, comment=comment: issues if path.startswith("repos/a/b/issues?") else [comment]):
+                    self.assertEqual(module.unrouted_requests(), expected)
 
 
 if __name__ == "__main__":

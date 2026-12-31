@@ -128,7 +128,7 @@ needs-human section of your global instructions have it as your instance uses it
 | `templates/agents-md-section.md` | the needs-human section for the global instructions |
 
 - The scripts read the settings of the instance through nhctl. The environment variables `NH_OWNER`, `NH_OPERATOR_AGENT`, `NH_HOURLY_DIR`,
-  `NH_WATCH_DIR`, `NH_NHCTL` and `NH_PYTHON` take precedence (`docs/manual/en/setup.md` step 10). There is none for the repository. To try
+  `NH_WATCH_DIR`, `NH_NHCTL` and `NH_PYTHON` take precedence (`docs/manual/en/setup.md` step 10). There is none for the repository and for the App whose marks count. To try
   another repository, choose another instance folder with `NHCTL_INSTANCE_DIR`.
 - `nhctl config render <template> --set ITEM=... [--set SCOPE=...] [--set INSTANCE_RULES=...]` fills the `{{...}}` slots of a template.
   Instructions that only one instance needs do not go into the template. Keep them in `config/prompts/` and pass them as

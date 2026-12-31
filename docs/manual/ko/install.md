@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 17cff7de2552aa013d9880a6f141b01a305f6dea1644db3e62d12868d30978b6 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 b4d81cd2aab98f74b6ddd6e7cf014d0ce369820e01e94279ea8ce0df45c08731 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -118,7 +118,7 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 - 운영 봇이 일지를 적을 Orca 항목이 있으면 `--set operator.log_item="<item>"`을 더합니다. 없으면 봇은 자기 대화에 일지를 남깁니다.
 - `repository`는 비공개 저장소와 첫 커밋을 만듭니다.
 - `project`는 에이전트가 하나인 프로젝트를 더합니다. 에이전트 ID는 `<key>:claude:main`입니다. 뒤의 두 부분은 `--engine`과 `--role`로 바꿉니다. Codex라면 `--engine codex`를 더합니다. `<key>`는 직접 정하는 짧은 이름이고, 프로젝트의 GitHub 저장소는 없어도 됩니다.
-  터미널마다 제목(`title`)과 폴더(`worktreePath`)는 `orca terminal list --json`에 나옵니다. 이 폴더에 이 제목의 터미널이 정확히 하나여야 답을 전달할 수 있습니다. 프로젝트 자기 저장소의 이슈에 관한 옵션은
+  터미널마다 제목(`title`)과 폴더(`worktreePath`)는 `orca terminal list --json`에 나옵니다. 이 폴더에 이 제목의 터미널이 정확히 하나여야 답을 전달할 수 있습니다. 해당 프로젝트의 저장소에 있는 이슈에 관한 옵션은
   [setup.md의 12단계](setup.md#12-프로젝트-추가하기)에 있습니다.
 
 ## 3. 라벨, 보드, 양식
@@ -209,8 +209,9 @@ nhctl setup plan rules
   사본의 이름은 시각으로 시작합니다. 사본을 되돌려 놓으면 그 뒤에 파일에서 고친 다른 내용도 함께 사라집니다. 두 표시 줄 사이에 직접 쓴 내용은 다음 `apply` 때 바뀌므로 자기 규칙은 그 바깥에 둡니다.
 - **`rules`에 동의하기 전에:** 이 절은 PR을 만든 에이전트에게 ready 전환과 머지도 맡깁니다. 바로 그 머지를 이슈에서 승인했고 checks가 통과했을 때만입니다. 그 과정에서 에이전트가 최신 main을 반영하고 충돌을 풀 수 있습니다.
   앞으로도 직접 머지하려면 같은 파일의 표시 바깥에 "PR의 ready 전환과 머지는 모두 오너가 한다. needs-human 절의 내용과 상관없이 에이전트는 둘 다 하지 않는다."처럼 직접 한 줄을 적습니다.
-- `plan rules`는 이미 있는 파일이면 바뀌는 줄을 모두 보여 줍니다. 새 파일이면 크기만 보여 줍니다. 그 전에 내용을 읽으려면 `nhctl config render <tool-dir>/skills/needs-human-operator/templates/agents-md-section.md --set SCOPE="<프로젝트>"`를 실행합니다. 프로젝트와 폴더는 setup이 직접 채웁니다.
-- 운영 봇을 쓰면 `rules`가 끝나야 마지막 확인을 시작할 수 있습니다. 모든 프로젝트가 읽는 파일에 절을 넣고 싶지 않으면 그 프로젝트의 세션만 읽는 파일을 적습니다. 프로젝트 폴더의 `CLAUDE.md`나 `AGENTS.md` 같은 파일입니다. 그러면 절이 그 저장소의 일부가 되고, worktree에는 커밋한 뒤에야 들어갑니다.
+- `plan rules`는 바뀌는 줄을 보여 줍니다. 새 파일이면 줄 수와 SHA-256의 앞부분만 보여 줍니다. 그 전에 내용을 읽으려면 `nhctl config render <tool-dir>/skills/needs-human-operator/templates/agents-md-section.md --set SCOPE='<프로젝트>'`를 실행합니다. setup은 등록된 모든 프로젝트와 그 폴더를 직접 채우고, 앞뒤에 표시 줄을 넣습니다. 운영 봇이 없으면 제목 아래에 [한 줄](setup.md#orca-없이-쓰기)을 더 넣습니다.
+- 운영 봇을 쓰면 `rules`가 끝나야 마지막 확인을 시작할 수 있습니다. 모든 프로젝트가 읽는 파일에 절을 넣고 싶지 않으면 그 프로젝트의 세션만 읽고 저장소에는 들어가지 않는 파일을 적습니다. Claude Code라면 프로젝트 폴더의 `CLAUDE.local.md`이고, Git이 무시하게 해 둡니다. 다른 worktree에는 파일을 따로 만들어야 합니다. 프로젝트에 `CLAUDE.md`가 없으면 Claude Code는 기본 설정에서 그 폴더의 `AGENTS.md`를 더 읽지 않습니다.
+- **프로젝트의 `CLAUDE.md`나 `AGENTS.md`는** 그 저장소를 읽을 수 있는 사람 모두에게 공개되고, worktree에는 커밋한 뒤에야 들어갑니다. 이 절에는 등록된 모든 프로젝트와 그 폴더, 이슈 저장소, 도구 폴더가 나옵니다. 커밋하기 전에 전체 내용을 읽어 보고, 프로젝트를 추가할 때도 다시 확인합니다.
 
 ## 6. 운영 봇과 자동화
 
@@ -224,7 +225,7 @@ nhctl setup plan automations
 ```
 
 - 자동화는 모두 **꺼진 상태로** 만듭니다. 마지막 단계에서 켭니다. 켠 뒤에 webhook 자동화는 오너가 댓글을 달거나 이슈를 바꿀 때마다 실행됩니다. 1시간 점검은 매시 정각에 실행됩니다. 도구 폴더를 `release` 브랜치로, 인스턴스 폴더를 `main`으로 갱신하고(스킬도 함께 새 버전이
-  됩니다), 보드를 맞추고, 놓친 것이 있는지 찾습니다.
+  됩니다), 보드를 맞추고, 놓친 것이 있는지 찾습니다. webhook 자동화는 실행마다 채팅을 새로 열고, 끝난 지 1시간이 넘은 지난 실행의 채팅을 닫습니다. 기록은 Orca에 남습니다.
 - **`confirm webhook` 전에:** Orca에서 `status webhook`이 알려 주는 이름, 봇, ID의 자동화를 열어 **Copy URL**을 누르고, 그 주소를 App 페이지(General, Webhook URL)에 붙여 넣습니다. Active를 켜고 Save changes를 누릅니다. 이어서 Permissions & events의
   Subscribe to events에서 Issues와 Issue comment를 고르고 Save changes를 누릅니다. 이 주소는 비밀입니다. 아는 사람은 누구나 실행을 시작할 수 있습니다. 다른 곳에는, 에이전트와의 대화에도 붙여 넣지
   않습니다.
@@ -254,7 +255,7 @@ nhctl setup plan trial
    nhctl setup confirm delivery --run <실행 ID> --yes
    ```
 
-6. 나머지 자동화를 켭니다. 이제 자동화가 저마다 예약된 시각에 한 번씩 실행되기를 기다립니다. 1시간 점검은 다음 정각에 실행되므로 한 시간 가까이 걸릴 수 있습니다. 손으로 시작한 실행은 치지 않습니다. 점검이 모두 읽었으면 `plan`과 `apply`를 마지막으로 한 번 더 실행합니다. 그러면 시험을 통과했다고 기록됩니다.
+6. 나머지 자동화를 켭니다. 이제 자동화가 저마다 예약된 시각에 한 번씩 실행되기를 기다립니다. 1시간 점검은 다음 정각에 실행되므로 한 시간 가까이 걸릴 수 있습니다. 직접 실행한 결과는 인정되지 않습니다. 모든 자동화가 예약된 시각에 점검을 마치면 `plan`과 `apply`를 마지막으로 한 번 더 실행합니다. 그러면 시험을 통과했다고 기록됩니다.
 
 어느 부분이 실패해 더 진행하지 않으려면 시험을 취소합니다. `plan`만으로는 아무것도 꺼지지 않으므로, 이어서 나오는 `apply` 줄까지 실행합니다.
 
@@ -283,7 +284,7 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 그러면 `watches`, `bot`, `connectors`, `webhook`, `automations`, `trial` 단계는 `left out`이 되고, 전역 지침의 절에는 봇이 할 일을 오너가 직접 한다고 적힙니다. 무엇을 해야 하는지는
 [setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다. `nhctl setup status`에 `done`과 `left out`만 나오면 설치가 끝난 것입니다. 지침에 절을 넣지 않기로 했으면 `rules`는 `for a person`으로 남습니다. 이때는 세션마다 프로젝트 에이전트에게 needs-human을 써도 된다고 말해 줍니다.
 
-마지막 확인은 없습니다. `nhctl setup health`는 1시간 점검의 결과를 찾다가 1로 끝나므로 실행하지 않습니다. 대신 질문 하나를 처음부터 끝까지 보내 봅니다. 프로젝트의 새 세션에서 `nhctl whoami`가 에이전트의 ID를 출력하는지 봅니다. 그 에이전트에게 프로젝트의 작은 선택 하나를 Decision으로 등록하고 판단을 요청하게 합니다. 예를 들면 날짜를 숫자로 보여 줄지 월 이름으로 보여 줄지입니다. 파일은 고치지 말라고 합니다. 보드의 Needs me 뷰에 질문이 보입니다. 댓글로 답하고, 그 세션에 답했다고 알려 줍니다. 그다음 `nhctl decision show inbox#<번호>`에 닫힌 이슈와 지금 유효한 답이 나옵니다.
+마지막 확인은 없습니다. `nhctl setup health`는 1시간 점검의 결과를 찾다가 1로 끝나므로 실행하지 않습니다. 대신 질문 하나를 처음부터 끝까지 보내 봅니다. 프로젝트의 새 세션에서 `nhctl whoami`가 에이전트의 ID를 출력하는지 봅니다. 그 에이전트에게 프로젝트의 작은 선택 하나를 Decision으로 등록하고 판단을 요청하게 합니다. 예를 들면 날짜를 숫자로 보여 줄지 월 이름으로 보여 줄지입니다. 파일은 고치지 말라고 합니다. 보드의 Needs me 뷰에 질문이 보입니다. 댓글로 답하고, 그 세션에 댓글을 읽고 결정으로 기록해 달라고 합니다. 그다음 `nhctl decision show <이슈 저장소 이름>#<번호>`(예: `inbox#1`)를 실행하면 닫힌 이슈와 지금 유효한 답이 나옵니다.
 
 나중에 봇을 더하려면 프로젝트에 아직 없는 값을 먼저 채워 커밋하고 push합니다. `registry/projects.yaml`에는 프로젝트의 `orca.repo`와 `orca.root`를, `registry/agents.yaml`에는 에이전트의 `orca.terminal_title`을 적습니다. 그다음 `operator.bot`을 정하면 `status`가 남은 단계를 알려 줍니다.
 

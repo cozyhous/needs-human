@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 b614e7403496dd76808edbb91fdd7df200f89cf783fd0f5ff7f457b4008db1c3 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 8cd28109fe735637759e46e32de4b919c4693650637f4bdebfb05e92a1e07255 -->
 
 # needs-human 처음 구성하기
 
@@ -557,7 +557,6 @@ nhctl config render "$T/agents-md-section.md" --set SCOPE='<적용할 프로젝�
 | `PROJECT_OPTIONS`, `TOOL_PROJECT` | Registry에서 가져옵니다. 프로젝트들의 보드 옵션과, 운영 봇이 맡는 도구 프로젝트의 키입니다 |
 | `SKILL_DIR` | `~/.agents/skills/needs-human-operator` |
 | `ITEM` | `--set ITEM="<운영 봇이 기록을 남기는 항목, 예: item 7>"`. 항목이 없으면 `--set ITEM="this chat"` |
-| `AUTOMATION` | `--set AUTOMATION="<자동화 이름>"`: 이 프롬프트를 쓰는 자동화의 `--name`(9단계). 이 이름으로 지난 실행의 채팅을 찾습니다 |
 | `SCOPE` | `--set SCOPE='<적용할 프로젝트>'` |
 | `INSTANCE_RULES` | `--set INSTANCE_RULES="..."`. 이 인스턴스에만 필요한 규칙이고, 10단계의 프롬프트 두 개에 들어갑니다. 비워 둘 수 없으므로 규칙이 없으면 없다고 적습니다 |
 
@@ -586,7 +585,7 @@ Orca 설정의 GitHub 연결에 오너 계정과 `<repo>`를 추가합니다. �
 `$T`는 7단계에서, `$S`는 10단계에서 정합니다. 새 터미널을 열었으면 다시 정합니다.
 
 ```bash
-nhctl config render "$T/nh-webhook-prompt.md" --set ITEM="<항목>" --set AUTOMATION="needs-human owner activity (webhook)" > <instance-dir>/tmp/nh-webhook-prompt.md
+nhctl config render "$T/nh-webhook-prompt.md" --set ITEM="<항목>" > <instance-dir>/tmp/nh-webhook-prompt.md
 orca automations create --bot "<bot>" --name "needs-human 오너 활동(webhook)" \
   --on 'webhook.call where="headers.x-github-event in issue_comment,issues" where="body.sender.login = <owner>" where="body.repository.full_name = <repo>" pick=headers.x-github-event,body.action,body.issue.number,body.comment.id,body.comment.created_at,body.sender.login subject-from=body.issue.number' \
   --runs-in new --results-to chat \
@@ -597,7 +596,7 @@ orca automations create --bot "<bot>" --name "needs-human 오너 활동(webhook)
 - `pick=`은 실행에 넘길 필드입니다. 본문 전체는 봇 폴더의 파일에 남습니다.
 - `subject-from=body.issue.number`는 실행이 끝나지 않은 동안 같은 이슈의 이벤트를 그 실행으로 모읍니다.
 - `--runs-in new`는 실행마다 새 채팅을 엽니다. 결과는 봇의 Chat에 나옵니다(`--results-to chat`). 실행할 때마다, 끝난 지 1시간이 넘은 지난 실행의 채팅을 닫습니다. 기록은 Orca에 남습니다(`orca bot chats --all`).
-  자동화 이름으로 찾으므로, 이름을 바꾸면 프롬프트를 다시 만들어 넣습니다.
+  닫힌 채팅은 다시 열 수 있습니다. 제목을 바꿔 둔 채팅은 닫지 않습니다.
 - 운영 봇이 기록을 남기는 항목에 실행을 묶으려면 `--item <번호>`를 더합니다.
 
 확인: `orca automations show --id <자동화 ID> --json`에서 `on[0].where`가 세 개, `pick`이 여섯 개, `subjectFrom`이 `body.issue.number`,
@@ -701,7 +700,7 @@ webhook이 놓친 것과 오너가 보드에서 옮긴 카드(개인 계정의 �
 | `NH_OWNER` | 오너의 로그인 | `owner` |
 | `NH_PYTHON` | 1시간 점검에서 `nh_hourly_attention.py`를 실행할 Python | `/usr/bin/python3` |
 
-결과 폴더는 nhctl이 board sync의 비교 기준을 두는 폴더(`paths.state_dir`, `NHCTL_STATE_DIR`)와 다릅니다. 섞어 쓰면 비교 기준이 옮겨지므로 주의합니다. 이슈 저장소는 환경 변수로 바꿀 수
+결과 폴더는 nhctl이 board sync의 비교 기준을 두는 폴더(`paths.state_dir`, `NHCTL_STATE_DIR`)와 다릅니다. 섞어 쓰면 비교 기준이 옮겨지므로 주의합니다. 이슈 저장소와, 댓글의 표시를 인정할 App은 환경 변수로 바꿀 수
 없습니다. 다른 저장소로 시험하려면 `NHCTL_INSTANCE_DIR`로 다른 인스턴스 폴더를 고릅니다.
 
 감시 스크립트도 `NH_NHCTL`과 `NH_OPERATOR_AGENT`를 씁니다. `NH_WATCH_DIR`은 상태 폴더를, `NH_<설정 키>`는 그 설정을 대신합니다(예: `NH_WATCH_REQUEST_STALE_DAYS`). 상태를 복사해

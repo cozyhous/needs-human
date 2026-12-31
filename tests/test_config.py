@@ -650,7 +650,7 @@ class ConfigCommandTest(unittest.TestCase):
         self.assertEqual(run_cli(["config", "render", "x", "--set", "ITEM"])[0], 2)
 
     def test_render_automation_prompts(self):
-        """The prompts of the automations need only ITEM, AUTOMATION and INSTANCE_RULES, where they have those slots. The scripts, documents and
+        """The prompts of the automations need only ITEM and INSTANCE_RULES, where they have those slots. The scripts, documents and
         watch names in them exist."""
         skill = config.TOOL_DIR / "skills" / "needs-human-operator"
         watch_dir = config.load_instance(FIXTURE).values()["paths.watch_dir"]
@@ -732,7 +732,7 @@ class ConfigCommandTest(unittest.TestCase):
     @staticmethod
     def prompt_values(path: Path, rules: str) -> list:
         """Values for the slots that a prompt takes with --set."""
-        values = {"ITEM": "item 3", "AUTOMATION": "owner activity", "INSTANCE_RULES": rules}
+        values = {"ITEM": "item 3", "INSTANCE_RULES": rules}
         slots = config.template_slots(path.read_text(encoding="utf-8"))
         return [part for name, value in values.items() if name in slots for part in ("--set", f"{name}={value}")]
 
