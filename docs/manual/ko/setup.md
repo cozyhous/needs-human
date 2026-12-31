@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 376aba7272240c7ef56f9416feb46c9fd8d50cd4aa3f1eb3557aa8dad2ddab97 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 e5ab0fda54dc38848bdf1a957a5eb2178b012f366f2886d75ef49099c4813d0f -->
 
 # needs-human 처음 구성하기
 
@@ -20,7 +20,7 @@ needs-human을 손으로 구성하는 순서입니다. 단계마다 확인 방�
 - Orca의 GitHub 연결과 webhook은 Orca Cloud를 거칩니다. webhook 본문은 그곳에 최대 7일 동안 남을 수 있습니다.
 - GitHub Free의 비공개 저장소에는 브랜치 보호와 ruleset이 없습니다. needs-human은 이 기능에 의존하지 않습니다.
 - 조직에서는 App을 설치하거나 Orca를 연결할 때 관리자 승인이 필요할 수 있습니다. 보드는 개인 계정의 것이어도 되고 조직의 것이어도 됩니다. 어느 쪽이든 nhctl은 오너의 `gh` 로그인으로 씁니다.
-  지금까지는 개인 계정의 보드로만 시험했습니다.
+  지금까지 nhctl은 개인 계정의 보드에서만 써 봤습니다.
 
 ## 자리표시자와 설정
 

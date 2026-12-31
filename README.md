@@ -35,7 +35,7 @@ Your own values, such as the names of your repositories and projects, never go i
 
 ## What you need
 
-- macOS. The key of the GitHub App is kept in the macOS Keychain.
+- macOS only. The private key of the GitHub App is kept in the macOS Keychain, so needs-human does not work on Linux. That includes Linux containers such as Docker, also on a Mac.
 - Python 3.11 or newer. The two packages that `nhctl` needs come with `install.sh`.
 - [GitHub CLI](https://cli.github.com) with your login and the scopes `repo` and `project`.
 - A private repository for the issues, a Projects board, and a GitHub App of your own. All three are made during the installation.

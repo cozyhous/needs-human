@@ -20,7 +20,7 @@ What you need to know before you start:
 - Orca's GitHub connection and its webhooks go through Orca Cloud. The body of a webhook can be kept there for up to 7 days.
 - GitHub Free has no branch protection and no rulesets for private repositories. needs-human does not rely on them.
 - In an organization, installing the App and connecting Orca may need the approval of an administrator. The board may belong to a personal account or to an
-  organization, and nhctl uses it with the `gh` login of the owner in both cases. So far this was tried only with boards of personal accounts.
+  organization, and nhctl uses it with the `gh` login of the owner in both cases. So far nhctl has been used only with boards of personal accounts.
 
 ## Placeholders and settings
 

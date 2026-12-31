@@ -1,4 +1,4 @@
-<!-- Translated from README.md, SHA-256 20f54cb1213274e83a813a724c0dd8b7f049ee2ba168c7fb95373294e8e7317d -->
+<!-- Translated from README.md, SHA-256 dc07ef582f98066e41f2762df9ed80def9a798138b5860311077d0fdfe1ac2bd -->
 
 ![AI 코딩 에이전트가 터미널에서 A-1 명세의 stale-epoch 경우를 어떻게 처리할지 묻는 화면. 선택지 네 개를 보여 주지만 어느 것도 설명하지 않는다.](docs/images/banner.png)
 
@@ -37,7 +37,7 @@ Codex나 Claude 같은 코딩 에이전트에게 일을 맡기면 중간중간 �
 
 ## 필요한 것
 
-- macOS. GitHub App의 키를 macOS Keychain에 둡니다.
+- macOS만 지원합니다. GitHub App의 개인 키를 macOS Keychain에 두기 때문에 Linux에서는 동작하지 않습니다. Mac에서 실행하는 Docker 같은 Linux 컨테이너에서도 동작하지 않습니다.
 - Python 3.11 이상. `nhctl`에 필요한 패키지 두 개는 `install.sh`가 설치합니다.
 - [GitHub CLI](https://cli.github.com). 자기 계정으로 로그인하고 `repo`와 `project` 권한이 있어야 합니다.
 - 이슈를 둘 비공개 저장소, Projects 보드, 직접 만든 GitHub App. 셋 다 설치하면서 만듭니다.
