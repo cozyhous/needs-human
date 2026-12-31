@@ -263,7 +263,7 @@ class RequestWatchTest(WatchCase):
 class FinishedChatsTest(WatchCase):
     SCRIPT, NAME = "nh_finished_chats.py", "[trial] needs-human owner activity (webhook)"
 
-    def chat(self, known: str, title: str | None = None, hours: float = 2, **more) -> dict:
+    def chat(self, known: str, title: str | None = None, /, hours: float = 2, **more) -> dict:
         return {"id": known, "title": title or f"{self.NAME} run {len(known)}", "home": False, "self": False, "closed": False,
                 "lastTurn": {"state": "settled"}, "lastActivityAt": int((time.time() - hours * 3600) * 1000), **more}
 
@@ -287,7 +287,7 @@ cat "{self.base}/now.json"
 
     def test_closes_only_earlier_runs_of_this_automation(self):
         others = [
-            self.chat("this", self=True), self.chat("home", home=True), self.chat("fresh", hours=0.9), self.chat("works", lastTurn={"state": "running"}), self.chat("no-turn", lastTurn=None),
+            {**self.chat("this"), "self": True}, self.chat("home", home=True), self.chat("fresh", hours=0.9), self.chat("works", lastTurn={"state": "running"}), self.chat("no-turn", lastTurn=None),
             self.chat("shut", closed=True), self.chat("talk", "A question about run 5"), self.chat("renamed", f"{self.NAME} run 5, keep"), self.chat("before", f"My {self.NAME} run 5"),
             # As a pattern, the name of the automation would fit this one.
             self.chat("pattern", "t needs-human owner activity webhook run 5"),
