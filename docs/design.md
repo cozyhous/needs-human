@@ -20,8 +20,8 @@ everything up from the beginning, follow [install.md](manual/en/install.md), or 
 
 - The installation token of the App has the permissions `issues:write` and `metadata:read` and reaches the issue repository only. It cannot even read a board of a personal account (GraphQL
   answers `NOT_FOUND`).
-- With the owner's token, GraphQL can create board fields, replace the options of Status, create views and set their filters. The REST API can also give a new view its sorting and grouping, but not change them
-  later. This is what its documentation says. It was not tried yet. The order of the tabs and the built-in workflows can only be changed on the page of the board.
+- With the owner's token, GraphQL can create board fields, replace the options of Status, create views and set their filters. The REST API can also give a new view its grouping and its sorting, but not change them
+  later. It refuses to sort by Updated (`unsupported_ids`), so a person sorts those two views on the page. For a personal account its address takes the login, not the number of the account as documented. The order of the tabs and the built-in workflows can only be changed on the page of the board.
 - According to the GitHub documentation, the webhook for changes of board items (`projects_v2_item`) exists only for boards of organizations. When a card is moved on a board of a personal
   account, no event arrives.
 
@@ -201,7 +201,7 @@ owner's token (scope `project`), because the App has no access to a board of a p
   It also stays open while there is a comment after the record that nobody has handled, because that may be another answer. The sync reports it, and the operator bot records the comment or replies to it.
 - **The owner moves a Decision or Approval to Resolved.** The issue stays open and its status label stays. The move does not say why the issue should be closed, so the owner is asked once to close it with a
   reason, `not planned` or `duplicate`. After that, the rules for closed issues apply.
-- **Built-in workflows of the board.** Only Auto-add to project and Auto-archive items are on. All others that change Status or close issues (Item closed, Pull request merged, Auto-close issue and so on) are off. What
+- **Built-in workflows of the board.** Only Auto-add to project and Auto-archive items are on. All others are off: they change Status, close issues or put more issues on the board (Item closed, Pull request linked to issue, Auto-add sub-issues to project and so on). What
   they change cannot be told apart from what the owner moved. Item closed also knows only one status for all closed issues, so it could not tell Decided from Resolved. Auto-add only puts new issues on the
   board and changes no field.
 - **Archive.** Auto-archive puts away the item of a closed issue (Decided or Resolved) that did not change for 14 days. An archived item is no longer in the views but keeps its values, and can be seen and restored on
@@ -689,7 +689,7 @@ Check the following when you set up an instance. The final check of `nhctl setup
 | What | Passes when |
 | --- | --- |
 | **App and personal board** | The installation token has the permissions `issues:write` and `metadata:read` and reaches only the issue repository. The board answers `NOT_FOUND` to it, so the owner's token updates the board. |
-| **Board API** | Fields, options and views can be made with the owner's token. The order of the tabs and the built-in workflows are set on the page. |
+| **Board API** | Fields, options and views can be made with the owner's token. The sort by Updated, the order of the tabs and the built-in workflows are set on the page. |
 | **Board events** | The webhook `projects_v2_item` supports boards of organizations only. The hourly check finds what was moved on the board. |
 | **Writing with the App** | `nhctl` gets an installation token, files an issue, comments and changes labels. An issue of another repository answers 404. That a token is renewed before it expires is covered by unit tests. |
 | **Labels and board** | Unit tests cover changes of only the labels, only the board and both, the state for each closing reason, items without a baseline, and the move to Decided. On the real board: an item that Auto-add put there empty is filled in, a moved card changes the labels, and closing as `not planned` gives Resolved. For the immediate update, unit tests and the real board show that the fields change with each command and the next `board sync` writes nothing, that it is postponed while a move of the owner is not in the labels yet, and that the command succeeds when `gh` fails. For archived items, the real board shows that neither the sync nor the immediate update adds or writes them, and that they come back when the issue is reopened. |

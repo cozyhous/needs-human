@@ -119,10 +119,12 @@ nhctl setup plan forms
 
 Two of them need your eyes on the page of the board. `nhctl setup status views` and `nhctl setup status workflows` have the addresses.
 
-- **Before `confirm views`:** the seven tabs are in the order that `status` names, Needs me first, and the tables show the five fields after the title. Drag what is not. GitHub does not say how
+- **Sort two views first:** GitHub does not let a command sort by Updated, so All and Decisions come without their sort. `status views` has the address of each. On its page: View → Sort by → Updated twice (the
+  first click sorts ascending, the second one descending) → Save view → Save in the window "Save display options for …?". Without this last Save nothing is saved, and `status` goes on asking for it.
+- **Before `confirm views`:** the seven tabs are in the order that `status` names, Needs me first, and the tables show the five fields after the title (Decisions may show Updated too, because of its sort). Drag what is not. GitHub does not say how
   the tabs are ordered.
-- **Before `confirm workflows`:** Item closed and Pull request merged are off, and so is every other workflow except Auto-add to project and Auto-archive items. GitHub has the first two on for every new board, and
-  no command can see that. Left on, they would move closed issues to a status that needs-human does not know. How to set the two useful ones is in
+- **Before `confirm workflows`:** every workflow is off except Auto-add to project and Auto-archive items. GitHub turns on some of them for a new board, and which ones can change. `status workflows` names all that
+  GitHub lists as on. Go through the page too, because that list may not be complete. Left on, they put cards on the board or move them, and board sync would take that for you. How to set the two useful ones is in
   [setup.md, "Built-in workflows"](setup.md#built-in-workflows).
 
 ## 4. The GitHub App
@@ -144,6 +146,7 @@ nhctl setup confirm app-private --yes
 - **Before `confirm app-private`:** the page that `status` names, Advanced, has the button "Make public". So the App is private, and nobody else can install it.
 - If the browser does not come back to the command, or the Keychain refused the key: the App may be there already. Do not make a second one. `nhctl setup status app` says where to look. Open the App, click
   Generate a private key, and give the downloaded file to `import-key`. Then delete the file, and on the page of the App the key that got lost.
+- Give needs-human an App of its own. Do not use one that works for something else: its permissions, its repositories and its webhook would have to change, and the other thing would stop.
 - To make the App in the browser yourself, run `nhctl setup app --manual`. It prints an address with the values filled in. The key comes with `import-key` then:
 
   ```bash
@@ -158,6 +161,13 @@ nhctl setup plan installation
 
 This finds the installation, writes its ID into the settings, and tries `nhctl whoami` in the folder of every agent and `nhctl issue list`. If GitHub answers 404 or the repository is missing, look at Repository access on the page of
 the installation first: a changed choice counts only after you clicked **Save**.
+
+The step accepts only an App that can use the issue repository and no other. When it names other repositories and something works with the App there, do not take them away from it. Make an App for this
+installation instead. The present App and its key stay as they are:
+
+1. A new name for the Keychain item: `nhctl setup plan settings --set github_app.keychain.service=<new name>`, then the `apply` for it.
+2. In your own terminal: `nhctl setup app --again --name <name of the new App>`. When you make it by hand, add `--manual`.
+3. Go on with `nhctl setup plan app` as above, and install the new App for the issue repository only.
 
 From here on you can file, read and record.
 

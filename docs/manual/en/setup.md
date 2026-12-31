@@ -240,7 +240,7 @@ gh project field-create <board> --owner <owner> --name Blocking --data-type SING
   only for work requests. nhctl finds the options by these names.
 - If you add options to a board that is already in use, keep the IDs of the existing options, or their items lose the value. Add options
   on the web page, or pass all existing options with their `id` to `updateProjectV2Field` in GraphQL and only the new ones without.
-- When Done is gone, the built-in workflows that set it (Item closed, Pull request merged) have no target and turn themselves off. The
+- When Done is gone, built-in workflows that set it (such as Item closed and Pull request merged) have no target and turn themselves off. The
   Workflows page may show a warning. Do not turn them on again and do not choose another status for them. The reason is under
   "Built-in workflows" below.
 - `gh` makes every option gray. You can choose colors in the settings of each field. nhctl does not use them.
@@ -251,8 +251,8 @@ options in the settings of the board.
 
 ### Views
 
-Create the views on the web page of the board, with their filters, sorting and grouping. Open the `▾` menu next to the name of a view, choose, and
-click Save.
+Create the views on the web page of the board, with their filters, sorting and grouping. Choose them under **View**, for example View → Sort by → Priority. The first click on a field sorts ascending, the second one
+descending. Then click **Save view**, and **Save** in the window "Save display options for …?". Without this last Save nothing is saved.
 
 | View | Filter | Group by | Sort by | For |
 | --- | --- | --- | --- | --- |
@@ -267,6 +267,8 @@ click Save.
 - You can give the views other names. nhctl does not use them.
 - All has the layout Board and the setting "Column by" Status. The other views are tables.
 - In the tables, show the fields Priority, Blocking, Kind, Project and Status in this order after the title, and hide the others. You move a column by dragging its head.
+- The sort by Updated adds this field to the table Decisions. It can stay there.
+- `nhctl setup` makes the views too, but GitHub does not let it sort by Updated. For All and Decisions you choose the sort on the page, as above.
 - Drag the tabs into the order of the table above. The board opens with the leftmost tab, so Needs me has to be the first.
 - Needs me goes by the status on the board. An issue that somebody closed on the web page can stay in it until the next board sync.
 
@@ -302,8 +304,9 @@ Set them on the board under `⋯` (top right) → Workflows.
   - When the direction is right, click Save and turn on workflow.
   - Archived items disappear from the views and keep their field values. `board sync` and the immediate update leave archived items of closed
     issues alone. When an issue is reopened, they take its item out of the archive and update it (design.md, "Syncing labels and the board").
-- **Turn off all others:** Item added to project, Item reopened, Item closed, Pull request merged, Auto-close issue, Pull request linked to issue, Code
-  changes requested, Code review approved.
+- **Turn off all others**, whatever they are called. GitHub turns on some of them for a new board, and which ones can change, so go through the whole list. On a board made in December 2026, Pull request linked to
+  issue and Auto-add sub-issues to project were on. Item closed, Pull request merged, Auto-close issue and Item added to project were off.
+- A second workflow that only adds issues can stay on when its name begins with `Auto-add to project`. `nhctl setup` goes by the names.
 - Why: a value set by a built-in workflow looks the same as a card that the owner moved, so `board sync` would copy it into the labels. And Item closed
   sends every closed issue to one status, although closed issues are either Decided or Resolved.
 
@@ -389,6 +392,8 @@ Check: `security find-generic-password -a <keychain-account> -s <keychain-item> 
 print the key.
 
 ### Install it
+
+The App works for this issue repository only. When you have an App that works for something else, leave it as it is and make another one.
 
 On the page of the App: Install App → the owner's account → **Only select repositories** → `<repo>`. After that the address in the browser ends with
 `.../installations/<number>`. That number is the **Installation ID**. Write it into `github_app.installation_id` of `instance.yaml`.
@@ -1065,7 +1070,7 @@ Check: `nhctl whoami` prints the right Agent ID in every workspace, and the issu
 | `nh_hourly_attention.py --list` prints `-1` | It could not read GitHub or the settings. Check `gh auth status`, the network and `nhctl config show`. The precheck wakes the operator bot in this case. |
 | nhctl does not find the instance folder | `nhctl setup status` shows which folder it looks at and what is left to do there. Write the absolute path of the instance folder into `~/.config/needs-human/instance`. |
 | A step of `nhctl setup` stops, or its state is `blocked` or `unknown` | It says what it found and what to do. The usual cases are in [install.md, "When a step stops"](install.md#when-a-step-stops). What is done already stays, and the same step goes on from there. |
-| A command fails with 404 although the repository is there | The App cannot see the repository. Open the page of the installation (`nhctl setup status installation` has the address). Under Repository access, the issue repository has to be chosen. Click **Save**: without it a new choice does not count. |
+| A command fails with 404 although the repository is there | The App cannot see the repository. Open the page of the installation (`nhctl setup status installation` has the address). Under Repository access, the issue repository has to be chosen. Click **Save**: without it a new choice does not count. When the App works for other repositories, do not take them away: make an App for this installation alone ([install.md, step 4](install.md#4-the-github-app)). |
 | nhctl stops because an environment variable "is no longer used" | It has a name from an earlier version. Unset it and use the variable that the message names. A precheck of an automation says it only on stderr, and then no check ran. If another program needs the variable, start the precheck with `env -u <variable>`. |
 | A command refuses a number that "is not an issue of this repository" | The number was written with the name of another repository. If the issue was transferred, look up its new number in the issue repository. |
 | A command fails with `HTTP 301` | GitHub redirects to another address: the repository was renamed, or the issue was transferred to another one. nhctl does not follow it. Check the setting `repository` and the number of the issue. If this happened during `decision relay`, look at the comments of the issue and then finish the record with `nhctl decision resume`. |

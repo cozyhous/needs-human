@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 d5f0dd4ca74a5ebf57478672ec01fc97487967af9745700c153be4f416b6b0e9 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 e4797e3d83f873e0d6eb49476486fa49646a92887ba05f6d291423b82da46e2c -->
 
 # 명령으로 needs-human 설치하기
 
@@ -121,10 +121,13 @@ nhctl setup plan forms
 
 이 가운데 둘은 보드 페이지를 눈으로 봐야 합니다. 주소는 `nhctl setup status views`와 `nhctl setup status workflows`에 나옵니다.
 
-- **`confirm views` 전에:** 탭 일곱 개가 `status`에 나온 순서대로 있고 Needs me가 맨 앞인지, 표마다 제목 뒤에 필드 다섯 개가 보이는지 봅니다. 아니면 끌어서 옮깁니다. 탭의 순서는 GitHub가 명령에
+- **먼저 뷰 두 개의 정렬을 정합니다.** GitHub는 명령으로 Updated 정렬을 넣지 못하게 합니다. 그래서 All과 Decisions는 정렬 없이 만들어집니다. 뷰마다 주소가 `status views`에 나옵니다. 그 화면에서
+  View → Sort by → Updated를 두 번(처음은 오름차순, 두 번째는 내림차순) → Save view → 확인 창 "Save display options for …?"의 Save 순서로 누릅니다. 마지막 Save를 누르지 않으면 저장되지 않고, `status`에도
+  할 일로 계속 나옵니다.
+- **`confirm views` 전에:** 탭 일곱 개가 `status`에 나온 순서대로 있고 Needs me가 맨 앞인지, 표마다 제목 뒤에 필드 다섯 개가 보이는지 봅니다(Decisions에는 정렬 때문에 Updated도 보일 수 있습니다). 아니면 끌어서 옮깁니다. 탭의 순서는 GitHub가 명령에
   알려 주지 않습니다.
-- **`confirm workflows` 전에:** Item closed와 Pull request merged가 꺼져 있고, Auto-add to project와 Auto-archive items를 뺀 나머지도 모두 꺼져 있어야 합니다. GitHub는 새 보드마다 앞의 둘을 켜 두는데,
-  명령으로는 이것을 볼 수 없습니다. 켜 두면 닫힌 이슈를 needs-human이 모르는 상태로 옮깁니다. 쓸모 있는 두 자동화를 설정하는 방법은
+- **`confirm workflows` 전에:** Auto-add to project와 Auto-archive items를 뺀 자동화가 모두 꺼져 있어야 합니다. GitHub는 새 보드에 자동화 몇 개를 켜 두는데, 어떤 것인지는 바뀔 수 있습니다. GitHub가 켜져 있다고
+  알려 주는 것은 `status workflows`에 모두 나옵니다. 그 목록에 빠진 것이 있을 수 있으니 페이지에서도 끝까지 봅니다. 켜 두면 카드를 보드에 올리거나 옮기고, 보드 동기화는 그것을 오너가 한 일로 봅니다. 쓸모 있는 두 자동화를 설정하는 방법은
   [setup.md의 "기본 자동화"](setup.md#기본-자동화)에 있습니다.
 
 ## 4. GitHub App
@@ -146,6 +149,7 @@ nhctl setup confirm app-private --yes
 - **`confirm app-private` 전에:** `status`가 알려 주는 페이지의 Advanced에 "Make public" 버튼이 있는지 봅니다. 있으면 App이 비공개이고, 다른 사람은 설치할 수 없습니다.
 - 브라우저가 명령으로 돌아오지 않았거나 Keychain이 키를 거절했으면, App은 이미 만들어졌을 수 있습니다. 하나 더 만들지 않습니다. 어디를 볼지는 `nhctl setup status app`이 알려 줍니다. App을 열어
   Generate a private key를 누르고, 내려받은 파일을 `import-key`에 줍니다. 그다음 그 파일을 지우고, App 페이지에서 잃어버린 키도 지웁니다.
+- App은 needs-human 전용으로 만듭니다. 다른 일에 쓰고 있는 App은 쓰지 않습니다. 권한, 저장소, webhook을 바꿔야 해서 그쪽이 멈춥니다.
 - 브라우저에서 App을 직접 만들고 싶으면 `nhctl setup app --manual`을 실행합니다. 값이 채워진 주소를 출력합니다. 키는 `import-key`로 넣습니다.
 
   ```bash
@@ -160,6 +164,13 @@ nhctl setup plan installation
 
 설치를 찾아 그 ID를 설정에 적고, 에이전트마다 그 폴더에서 `nhctl whoami`를, 이어서 `nhctl issue list`를 실행해 봅니다. GitHub가 404로 답하거나 저장소가 빠져 있으면 먼저 설치 페이지의 Repository access를 봅니다. 바꾼 선택은 **Save**를 눌러야
 적용됩니다.
+
+이 단계는 App이 이슈 저장소 하나만 쓸 수 있을 때 통과합니다. 다른 저장소의 이름이 나오고 그쪽에서 이 App을 쓰고 있으면, 그 저장소를 App에서 빼지 않습니다. 대신 이 설치에만 쓸 App을 따로 만듭니다.
+지금 App과 그 키는 그대로 둡니다.
+
+1. Keychain 항목의 이름을 새로 정합니다: `nhctl setup plan settings --set github_app.keychain.service=<새 이름>`, 이어서 그 `apply`.
+2. 자기 터미널에서 `nhctl setup app --again --name <새 App 이름>`을 실행합니다. 직접 만들려면 `--manual`을 더합니다.
+3. 위와 같이 `nhctl setup plan app`부터 이어서 하고, 새 App을 이슈 저장소에만 설치합니다.
 
 여기까지 하면 이슈를 등록하고, 읽고, 결정을 기록할 수 있습니다.
 

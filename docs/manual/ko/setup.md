@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 15af9d0c8cc5e9f52b88a61a5e61522884da03eaa3c33e7110a4cf1dc914d155 -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 7c80bc348d2297d8ca281816f367a4eb013be2cc1da72745e2cface1bbefce7f -->
 
 # needs-human 처음 구성하기
 
@@ -237,7 +237,7 @@ gh project field-create <board> --owner <owner> --name Blocking --data-type SING
   요청에만 씁니다. nhctl은 이 이름으로 옵션을 찾습니다.
 - 이미 쓰고 있는 보드에 옵션을 더할 때는 기존 옵션의 ID를 유지해야 합니다. ID가 바뀌면 그 옵션을 쓰던 항목의 값이 지워집니다. 웹 페이지에서
   더하거나, GraphQL `updateProjectV2Field`에 기존 옵션은 모두 `id`와 함께 넘기고 새 옵션만 `id` 없이 넘깁니다.
-- Done을 지우면 Done으로 바꾸던 기본 자동화(Item closed, Pull request merged)는 대상이 없어져 꺼집니다. Workflows 페이지에 경고가 보여도
+- Done을 지우면 Done으로 바꾸던 기본 자동화(Item closed, Pull request merged 등)는 대상이 없어져 꺼집니다. Workflows 페이지에 경고가 보여도
   다시 켜거나 다른 상태를 고르지 않습니다. 이유는 아래 "기본 자동화"에 있습니다.
 - `gh`로 만든 옵션은 모두 회색입니다. 색은 필드마다 설정에서 고를 수 있습니다. nhctl은 색을 쓰지 않습니다.
 - `instance.yaml`의 `board`를 채웁니다.
@@ -247,7 +247,8 @@ gh project field-create <board> --owner <owner> --name Blocking --data-type SING
 
 ### 뷰
 
-뷰는 보드 웹 페이지에서 만들고 필터, 정렬, 그룹도 거기서 정합니다. 뷰 이름 옆의 `▾` 메뉴에서 고른 뒤 Save를 누릅니다.
+뷰는 보드 웹 페이지에서 만들고 필터, 정렬, 그룹도 거기서 정합니다. **View**에서 고릅니다. 예를 들어 정렬은 View → Sort by → Priority입니다. 필드를 한 번 누르면 오름차순, 두 번 누르면 내림차순입니다. 그다음
+**Save view**를 누르고, 확인 창 "Save display options for …?"에서 **Save**를 누릅니다. 마지막 Save를 누르지 않으면 저장되지 않습니다.
 
 | 뷰 | 필터 | Group by | Sort by | 용도 |
 | --- | --- | --- | --- | --- |
@@ -262,6 +263,8 @@ gh project field-create <board> --owner <owner> --name Blocking --data-type SING
 - 뷰 이름은 바꿔도 됩니다. nhctl은 뷰를 쓰지 않습니다.
 - All은 레이아웃을 Board로 하고 열을 나누는 필드(Column by)를 Status로 정합니다. 나머지 뷰는 표(Table)입니다.
 - 표에는 제목 다음에 Priority, Blocking, Kind, Project, Status 필드를 이 순서로 보이게 하고 나머지는 숨깁니다. 열은 머리를 끌어서 옮깁니다.
+- Updated로 정렬하면 Decisions 표에 이 필드가 더해집니다. 그대로 둬도 됩니다.
+- `nhctl setup`도 뷰를 만들지만, GitHub가 명령으로는 Updated 정렬을 받지 않습니다. All과 Decisions의 정렬은 위의 방법으로 화면에서 정합니다.
 - 탭은 위 표의 순서대로 끌어 놓습니다. 보드를 열면 맨 왼쪽 탭이 먼저 보이므로 Needs me가 첫 번째여야 합니다.
 - Needs me는 보드의 상태로 거릅니다. 웹 화면에서 닫은 이슈는 다음 보드 동기화 전까지 남아 있을 수 있습니다.
 
@@ -296,8 +299,9 @@ gh project field-create <board> --owner <owner> --name Blocking --data-type SING
   - 방향이 맞으면 Save and turn on workflow를 누릅니다.
   - 보관된 항목은 뷰에서 사라지고 필드 값은 남습니다. `board sync`와 즉시 반영은 닫힌 이슈의 보관된 항목을 건드리지 않습니다. 이슈가 다시
     열리면 보관을 풀고 맞춥니다(design.md의 "Syncing labels and the board").
-- **나머지는 모두 끕니다.** Item added to project, Item reopened, Item closed, Pull request merged, Auto-close issue, Pull request linked to
-  issue, Code changes requested, Code review approved.
+- **나머지는 이름과 관계없이 모두 끕니다.** GitHub는 새 보드에 자동화 몇 개를 켜 두는데, 어떤 것인지는 바뀔 수 있으므로 목록을 끝까지 봅니다. 2026년 12월에 만든 보드에서는 Pull request linked to issue와 Auto-add
+  sub-issues to project가 켜져 있었고, Item closed, Pull request merged, Auto-close issue, Item added to project는 꺼져 있었습니다.
+- 이슈를 올리기만 하는 자동화를 하나 더 쓰려면 이름을 `Auto-add to project`로 시작하게 짓습니다. `nhctl setup`은 이름으로 구분합니다.
 - 이유: 기본 자동화가 바꾼 값은 오너가 옮긴 카드와 구분되지 않아서 `board sync`가 그 값을 라벨에 옮깁니다. 또 Item closed는 닫힌 이슈를 모두
   한 상태로 보내는데, 닫힌 이슈는 Decided이거나 Resolved입니다.
 
@@ -382,6 +386,8 @@ nhctl setup import-key <받은 파일>.pem --app-id <App ID>
 않습니다.
 
 ### 설치
+
+App은 이 이슈 저장소에만 씁니다. 다른 일에 쓰고 있는 App이 있으면 그대로 두고 하나 더 만듭니다.
 
 App 페이지에서 Install App → 오너 계정 → **Only select repositories** → `<repo>`를 고릅니다. 설치하면 브라우저 주소가
 `.../installations/<숫자>`로 끝납니다. 이 숫자가 **Installation ID**입니다. `instance.yaml`의 `github_app.installation_id`에 적습니다.
@@ -994,7 +1000,7 @@ Ready로 시작합니다. 받을 에이전트는 Ready일 때 `nhctl request acc
 | `nh_hourly_attention.py --list`가 `-1`을 출력한다 | GitHub이나 설정을 읽지 못했습니다. `gh auth status`, 네트워크, `nhctl config show`를 확인합니다. 이때 precheck는 운영 봇을 깨웁니다. |
 | nhctl이 인스턴스 폴더를 찾지 못한다 | `nhctl setup status`가 어느 폴더를 보는지, 거기서 무엇이 남았는지 알려 줍니다. `~/.config/needs-human/instance`에 인스턴스 폴더의 절대 경로를 적습니다. |
 | `nhctl setup`의 단계가 멈추거나, 상태가 `blocked`나 `unknown`이다 | 무엇을 찾았고 무엇을 해야 하는지 함께 나옵니다. 자주 있는 경우는 [install.md의 "단계가 멈출 때"](install.md#단계가-멈출-때)에 있습니다. 이미 한 일은 그대로 남고, 같은 단계를 다시 실행하면 거기서 이어집니다. |
-| 저장소가 있는데도 명령이 404로 실패한다 | App이 그 저장소를 보지 못합니다. 설치 페이지를 엽니다(주소는 `nhctl setup status installation`에 나옵니다). Repository access에 이슈 저장소가 선택돼 있어야 합니다. 바꿨으면 **Save**를 누릅니다. 누르지 않으면 바뀌지 않습니다. |
+| 저장소가 있는데도 명령이 404로 실패한다 | App이 그 저장소를 보지 못합니다. 설치 페이지를 엽니다(주소는 `nhctl setup status installation`에 나옵니다). Repository access에 이슈 저장소가 선택돼 있어야 합니다. 바꿨으면 **Save**를 누릅니다. 누르지 않으면 바뀌지 않습니다. App이 다른 저장소에서도 쓰이고 있으면 그 저장소를 빼지 말고, 이 설치에만 쓸 App을 따로 만듭니다([install.md의 4단계](install.md#4-github-app)). |
 | nhctl이 어떤 환경 변수가 "is no longer used"라며 멈춘다 | 이전 버전에서 쓰던 이름입니다. 그 변수를 지우고 메시지가 알려 주는 변수를 씁니다. 자동화의 precheck는 이 말을 stderr에만 쓰고, 이때는 점검이 하나도 실행되지 않은 것입니다. 다른 프로그램이 그 변수를 써야 하면 precheck 명령 앞에 `env -u <변수>`를 붙입니다. |
 | 명령이 "is not an issue of this repository"라며 번호를 거절한다 | 번호에 다른 저장소의 이름이 붙어 있습니다. 옮겨 온 이슈면 이슈 저장소에서 새 번호를 찾습니다. |
 | 명령이 `HTTP 301`로 실패한다 | GitHub가 다른 주소로 넘긴 것입니다. 저장소 이름이 바뀌었거나 이슈를 다른 저장소로 옮긴 경우입니다. nhctl은 따라가지 않습니다. 설정 `repository`와 이슈 번호를 확인합니다. `decision relay`를 하던 중이었으면 이슈의 댓글을 확인한 뒤 `nhctl decision resume`으로 기록을 마칩니다. |
