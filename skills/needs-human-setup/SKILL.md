@@ -37,28 +37,34 @@ commands exactly as printed.
 
 Only look until the owner has agreed to the summary in [Decide together](#decide-together). Reading is fine. Make, change or install nothing before that.
 
-1. Find the tool folder: a checkout of needs-human on the branch `release`, at a fixed path, outside of any other repository. This skill lies in it
+1. Begin with a short message: what needs-human is for (questions of agents become issues, the owner answers in one place, the answer is recorded), that you only look for now, and what you look at. Then do items 2 to 4 without waiting.
+2. Find the tool folder: a checkout of needs-human on the branch `release`, at a fixed path, outside of any other repository. This skill lies in it
    (`skills/needs-human-setup`). If there is none yet, ask for a path, and clone only after a yes: `gh repo clone cozyhous/needs-human <tool-dir> -- --branch release`. When the
-   owner names another branch, for a trial, stay on that one.
-2. Run `command -v nhctl` in the shell of the owner. If something else is called nhctl, stop and show it.
-3. When `~/.local/bin/nhctl` leads into the tool folder, run `~/.local/bin/nhctl setup status`. If an instance is there already, tell the owner how far it is and go on with the command that
+   owner names another branch, for a trial, stay on that one. Look whether it lies where it has to: `git -C <tool-dir> rev-parse --show-toplevel` names the folder itself, and the same command for the folder above it fails.
+   If not, propose another path and clone there after a yes.
+3. Run `command -v nhctl` in the shell of the owner, `ls -l ~/.local/bin/nhctl`, and `cat ~/.config/needs-human/instance`. If another program is called nhctl, stop and show it. If the link leads into another
+   checkout of needs-human, or that file names a folder, there is an installation already. Do not make a new one over it. Ask whether the owner wants to go on with that one (then use its tool folder and its skill), or a second
+   one beside it for a trial ("A second installation" in `docs/manual/en/setup.md`, by hand).
+4. When `~/.local/bin/nhctl` leads into the tool folder, run `~/.local/bin/nhctl setup status`. If an instance is there already, tell the owner how far it is and go on with the command that
    it shows beside `next`. Do not start again, and ask only for what the remaining steps need.
-4. For a new installation, decide together first. After the yes to the summary, tell the owner what `install.sh` does: it downloads two Python packages into `<tool-dir>/.venv` and makes the
+5. For a new installation, decide together first. After the yes to the summary, tell the owner what `install.sh` does: it downloads two Python packages into `<tool-dir>/.venv` and makes the
    link `~/.local/bin/nhctl`. Show `<tool-dir>/install.sh --dry-run`. After a yes, run `<tool-dir>/install.sh`. If it stops, show what it says, and do not go on. From now on call
    `~/.local/bin/nhctl` with its path, and run its `setup status`.
 
 ## Decide together
 
-The owner may not know yet whether they want all of this. Talk with them before you ask for values. Keep each message short.
+The owner may not know yet whether they want all of this. Talk with them before you ask for values. Keep each message short. Tell what you found in the same message as part 1, or right after it, and begin with the first choice.
 
 **1. Say what will happen,** in a few sentences:
 
-- On GitHub: a private repository for the issues with labels and forms, a board, and a GitHub App of the owner that can read and write the issues of this repository only.
-- On this Mac: the instance folder, a folder for state, links for the skills, the link `nhctl`, the key of the App in the Keychain, and a section in the global instructions of their agents.
+- On GitHub: a private repository for the questions and answers with labels and forms, a board, and a GitHub App of the owner that can read and write the issues of this repository only.
+- On this Mac: the instance folder, a folder for state, links for the skills, the link `nhctl`, the key of the App in the Keychain, and a section in the global instructions of their agents. That section also
+  lets the agent that made a pull request merge it after the owner has approved this merge on an issue. The owner can keep every merge to themselves.
 - In Orca, with an operator bot: automations of this bot. The text of issues and comments goes through Orca Cloud, which can keep it for up to 7 days.
 - What only the owner can do: make and install the App, sort two views and check the workflows of the board, make the bot, paste the address of the webhook, and answer the question of the final check. With a
   bot, that check waits for the next full hour.
 - They can stop at any time. Every step shows its own plan first and needs its own yes.
+- The smallest version has no operator bot and no section in the global instructions. The repository, the board and the App are always needed. When the text of questions may not be on GitHub, needs-human is not for this owner or this project. Say so.
 
 **2. Look yourself** before you ask: the login and the scopes (`gh auth status`), the time zone (`readlink /etc/localtime`), which of `claude`, `codex` and `orca` are there (`command -v`), and which instruction files exist
 and where they lead (`ls -l ~/.claude/CLAUDE.md ~/.codex/AGENTS.md ~/.agents/AGENTS.md`). With Orca: `orca bot list --json`, `orca repo list --json`, `orca terminal list --json`. Say what you found, and ask only for what
@@ -66,22 +72,28 @@ you cannot see. What you see is a proposal, not an answer: a bot or a project th
 
 **3. Talk about the choices,** one or two in a message, in this order. For each one, say what is different with each option, what you recommend for this owner, and why. Leave out a question that an earlier answer has
 settled. When the owner does not know, propose your recommendation and wait for a yes. Silence, or an answer to another question, is no yes.
+"Decide for me" is not a yes to something that they have not seen: name your choice and its consequence, and ask. This goes above all for the text in Orca Cloud, the first project and the global instructions.
 
 | Choice | What is different | Recommend |
 | --- | --- | --- |
 | Operator bot, or none | With one, answers on GitHub are noticed, recorded and brought to the session that asked, and an hourly check updates the tool and the board. It needs Orca and a few more steps of the owner. Without one, the owner tells the agent that they have answered, and runs `board sync` and `self-update` by hand | with one, when the owner uses Orca already and the text of the issues may go through Orca Cloud. Otherwise without. A bot can be added later |
-| New bot, or one that is there (only with a bot) | A bot of its own keeps the messages of the automations apart from other work, and can be deleted together with needs-human. One that is there saves a bot, but the runs and results appear in its Chat too | a new one, unless the present one has little else to do |
-| First project | Its agents file their questions from now on. Every registered agent can read all issues of the repository | one project that the owner works on now and whose agent asks often. No project whose questions the others must not see. More projects after some days |
-| File for the rules | see [The global instructions](#the-global-instructions) | the file that all their agents really read |
+| New bot, or one that is there (only with a bot) | A bot of its own keeps the messages of the automations apart from other work, and can be deleted together with needs-human. One that is there saves a bot, but the runs and results appear in its Chat too | a new one. The present one only when the owner does not want another bot |
+| First project | Its agents file their questions from now on. Every registered agent can read all issues of the repository | one project that the owner works on now and whose agent asks often. No project whose questions the others must not see. To leave a project out is no lock: its agents read the global instructions too, so propose a line of the owner that forbids needs-human there. More projects after some days |
+| File for the rules | only the file is chosen now. What stands in it is talked about at the step `rules` ([The global instructions](#the-global-instructions)), or now if the owner asks | the file that all their agents really read |
 | Language of the issues | `en` or `ko`: the texts that nhctl writes, and the forms. The operator bot can write in another language (`operator.language`). The output of nhctl is always English | the language in which the owner reads fastest |
 
 **4. Propose the other values** instead of asking for each one:
 
-- the owner (the login of `gh`) and the name of the issue repository
+- the owner (the login of `gh`) and the name of the issue repository, such as `inbox`
+- with a new bot, its name, such as `Operator`
 - the instance folder, outside of any other repository
 - the time zone
 - the project: key (short, in lower case), name, the folder in which its agent works, and the engine (`--engine codex` for Codex). With Orca also the name in `orca repo list` and the title of the terminal: `title` in
-  `orca terminal list --json`. Exactly one terminal may have this title in this folder (`worktreePath`)
+  `orca terminal list --json`. Exactly one terminal may have this title in this folder (`worktreePath`). When the agent has no terminal there yet, or only one with a general title such as `zsh`, propose a title such as
+  `<key>-main`. The owner gives it in Orca, or you do after a yes: `orca terminal rename --terminal <handle> --title "<title>"`
+
+Look whether these names are free: `gh repo view <owner>/<name>` and `ls -d <instance-dir>` find nothing. When something from `docs/manual/en/install.md`, "What you need", is missing, such as the scope `project`, the name and address of git
+or Python, put it into the summary. It comes first after the yes.
 
 The owner may name more values, for a trial or because a name is taken. Use each one where it belongs. Do not ask for them otherwise:
 
@@ -103,10 +115,10 @@ The owner may name more values, for a trial or because a name is taken. Use each
 | another bot | free before the step `bot`. After that, go on again from there: `adopt bot`, new automations, a new address for the webhook and another final check. The old automations have to be deleted in Orca |
 | a bot now, none later | `--unset operator.bot`, then `rules` again. Turn off the automations in Orca and the webhook of the App by hand |
 | key of a project | no command changes it. It is in the label, on the board and in the ID of the agents, and issues that are there keep it |
-| owner, issue repository, instance folder | free before the step `repository`. With another owner, also set `board.owner` and `github_app.keychain.account`. With another instance folder, there is a file to delete by hand (`~/.config/needs-human/instance`). After that, setup does not move them: it means a new installation |
+| owner, issue repository, instance folder | free before the step `repository`. With another owner, also set `board.owner` and `github_app.keychain.account`. With another instance folder, there is a file to delete by hand (`~/.config/needs-human/instance`). After that, setup does not move or rename them: another one means a new installation |
 | the App | another one only as long as the App has written no issue. After that, nhctl would not count the old issues and decisions |
 
-**6. Show the summary:** every choice and value, what the owner has to do themselves, and that nothing has been changed so far. Ask whether to begin. Begin only after a clear yes. When something changes, show
+**6. Show the summary:** every choice and value (mark what you proposed and nobody has talked about), what the owner has to do themselves, what is decided only at its step (the rules, the check for waiting sessions), and that nothing has been changed so far. Ask whether to begin. Begin only after a clear yes. When something changes, show
 the summary again.
 
 A yes to the summary is not a yes to a step. Each step still shows its plan and waits, as in the rules above.
@@ -143,24 +155,30 @@ A yes to the summary is not a yes to a step. Each step still shows its plan and 
 
 ## The global instructions
 
-The step `rules` changes how every agent of this user works, so it gets a talk of its own before `plan settings --set paths.rules_files=<file>`.
+The step `rules` changes how every agent of this user works, so it gets a talk of its own before `plan settings --set paths.rules_files=<file>`. Tell the owner that you read their files now. That needs no yes. Then put items 1 to 5 into one or two messages.
 
 1. **Find out which file the agents really read.** Claude Code reads `~/.claude/CLAUDE.md`, Codex reads `~/.codex/AGENTS.md`. Follow links and lines such as `@~/.agents/AGENTS.md`. When both take in one shared file, choose that one,
    and the section stands there once. Otherwise name both files, with `:` between them. When a file does not exist, setup makes it. Say so.
-2. **Read these files,** and look for rules that say something else than the section, or the same thing in other words: where an agent asks its questions, who merges pull requests and when, when it may push or
+   When the summary has a file already, check that this is still right.
+2. **Read these files,** and `CLAUDE.md` and `AGENTS.md` in the folder of the project. Look for rules that say something else than the section, or the same thing in other words: where an agent asks its questions, who merges pull requests and when, when it may push or
    comment without asking, the language of issues, the use of `gh`. Show each one with its line, and say what would not fit together. A section about needs-human without the marks of setup stops the step.
 3. **Explain the section** in the language of the owner. Read `skills/needs-human-operator/templates/agents-md-section.md` first. At least:
-   - for which projects it is meant, and that agents of other projects read it too
+   - for which projects it is meant (setup takes them from the Registry), and that agents of other projects read it too
+   - that the section itself is in English, whatever the language of the issues is
    - what becomes an issue, and when: a question without an answer after 30 minutes (`watch.agent_wait.idle_minutes`), and at once a pull request that only waits for the merge
    - that an answer in a session is recorded in the owner's own words
    - that the agent that made a pull request may merge it after the owner has approved this merge on an issue and the checks have passed
 
    Offer the whole text. `nhctl setup plan rules` shows every line for a file that exists, but for a new one only its size. Then show
-   `nhctl config render <tool-dir>/skills/needs-human-operator/templates/agents-md-section.md --set SCOPE="<projects>"`.
+   `nhctl config render <tool-dir>/skills/needs-human-operator/templates/agents-md-section.md --set SCOPE="<projects>"`. Setup writes the
+   projects and their folders there, and without a bot one line more, so say that these two can differ.
 4. **Settle what does not fit.** The owner decides for each rule. Do not change, move or delete a rule of theirs on your own: show the exact new wording, and write it only after a yes, or let the owner do it.
+   "Just make it fit" is not that yes. The owner may answer for several rules at once, when each one is shown. Setup makes no copy before such a change of yours. Offer to make one first, and note the old wording in the talk.
    - Rules of the owner belong outside of the marks. What somebody changes between the marks is replaced at the next `apply rules`.
    - Nothing decides between the section and a rule outside of it that says the opposite. One session may follow the first, another one the second. So the rule outside has to say which one counts, for example "The owner merges every pull
-     request. Agents never merge, whatever the needs-human section says."
+     request. Agents never merge, whatever the needs-human section says." Ask also whether agents may mark a pull request as ready.
+   - A rule such as "ask only in the session" stops agents from filing anything. It needs an exception for the projects that use needs-human. "Never push without asking" does not fit together with the merge
+     by an agent: before that, the agent brings the latest main into the branch and pushes it. Ask which one counts.
    - When the owner does not want the section, leave out `rules`, and say what is missing then: agents file and record only when they are told to. `status` goes on listing this step.
 5. **Say how to go back.** Before each change of a file that exists, a copy goes into `setup/backup` of the state folder (`~/.local/state/needs-human` by default). To take the section out, delete everything from one mark to the other. Copying the
    old file back also undoes everything that was changed in it since.
