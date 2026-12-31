@@ -42,7 +42,9 @@ _NAME_LENGTH = 34
 _KEY_FILE_LIMIT = 64 * 1024
 # How many repositories a text names.
 _SHOWN = 5
-_AGAIN = "nhctl setup app --again --name <name of the new App>"
+_AGAIN_WAY = (f"make an App for this installation alone, and leave the present one as it is, with its repositories, permissions and keys: choose a new name for the Keychain item "
+              f"(nhctl setup plan settings --set {SERVICE}=<new name>), then in your own terminal, not through an agent: nhctl setup app --again --name <name of the new App>. "
+              "Go on with nhctl setup status app, and install the new App for {repository} only")
 _UNEXPECTED = "Something went wrong inside nhctl. The reason is not shown, because it could have a secret in it."
 
 
@@ -75,7 +77,7 @@ def look(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
         tried = setup.record.app
         another = f"{_first_look(setup, tried)}. Until then the settings keep the App with the ID {app_id}" if tried and tried.get("instead_of") == app_id else None
         return Report(PERSON, [f"App ID {app_id}", f"there is no item {keychain.item(setup)} in the Keychain"],
-                      [another or f"{_new_key(setup, app_id)}, unless this App works for something else too. Then leave it as it is, and in your own terminal: {_AGAIN}"])
+                      [another or f"{_new_key(setup, app_id)}, unless something else works with this App too. Then: {_own_app(setup)}"])
     try:
         found = _ask(setup, app_id, key)
     except Rejected as exc:
@@ -86,7 +88,8 @@ def look(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
     person = []
     wrong = _permission_problem(found.get("permissions"))
     if wrong:
-        person.append(f"The App has other permissions than it needs ({wrong}). On {_page(setup, found['slug'])}/permissions: Issues Read and write, Metadata Read-only, nothing else. Then accept the change on the page of the installation, if there is one. But when anything else works with this App, change nothing there. {_own_app(setup)}")
+        person.append(f"The App has other permissions than it needs ({wrong}). "
+                      + _when_only_ours(setup, f"on {_page(setup, found['slug'])}/permissions, choose Issues Read and write, Metadata Read-only, nothing else. Then accept the change on the page of the installation, if there is one"))
     noted = setup.record.confirmed(PRIVATE)
     if noted is None or noted.get("app") != app_id:
         person.append(f"See that nobody else can install the App: {_page(setup, found['slug'])}/advanced has the button \"Make public\", so it is private. Then: nhctl setup confirm {PRIVATE} --yes")
@@ -116,15 +119,15 @@ def look_installation(setup: Setup, options: Optional[argparse.Namespace]) -> Re
     facts, person = [f"installed on {account}: installation ID {number_there}"], []
     page = installation.get("html_url") or install
     if installation.get("suspended_at"):
-        person.append(f"The installation is suspended. Open {page} and click Unsuspend")
+        person.append(f"The installation is suspended. {_when_only_ours(setup, f'open {page} and click Unsuspend')}")
     else:
         # The repositories come first: an App that works for others too is not to be changed at all.
         every = installation.get("repository_selection") != "selected"
         problems, shared = _repository_problems(setup, app_id, key, number_there, str(number), name, page, every)
         wrong = _permission_problem(installation.get("permissions"))
         if wrong and not shared:
-            person.append(f"The installation has other permissions than it needs ({wrong}). Correct them on {_page(setup, slug)}/permissions, then accept the change on {page}. "
-                          f"But when anything else works with this App, change nothing there. {_own_app(setup)}")
+            person.append(f"The installation has other permissions than it needs ({wrong}). "
+                          + _when_only_ours(setup, f"correct them on {_page(setup, slug)}/permissions, then accept the change on {page}"))
         person += problems
     if person:
         return Report(PERSON, facts, person)
@@ -147,7 +150,7 @@ def make(setup: Setup, args: argparse.Namespace, out: TextIO) -> int:
     start = _before(setup)
     tried, app_id = setup.record.app, setup.optional(APP_ID)
     if not args.again and (tried or app_id):
-        raise Blocked(f"The settings have the App with the ID {app_id} already. nhctl setup status app says what is left. Only for another App: nhctl setup app --again" if app_id else _first_look(setup, tried))
+        raise Blocked(f"The settings have the App with the ID {app_id} already. nhctl setup status app says what is left. Only for another App: nhctl setup app --again. Decisions that the present one has recorded do not count with another one" if app_id else _first_look(setup, tried))
     keychain.check_room(setup)
     name = args.name or f"{setup.value('owner')}-needs-human"[:_NAME_LENGTH]
     action = _new_page(setup, start.account)
@@ -188,7 +191,7 @@ def import_key(setup: Setup, args: argparse.Namespace, out: TextIO) -> int:
         # After `setup app --again`, the key may be the one of the new App.
         another = bool(known and args.app_id and args.app_id != known)
         if another and (setup.record.app or {}).get("instead_of") != known:
-            raise Blocked(f"The settings have the App with the ID {known}, not {args.app_id}. When this one shall take its place: nhctl setup app --again --manual, and then this command again.")
+            raise Blocked(f"The settings have the App with the ID {known}, not {args.app_id}. When this one shall take its place: nhctl setup app --again --manual, and then this command again. Decisions that the present one has recorded do not count with another one.")
         app_id = args.app_id if another else known or args.app_id
         if not app_id:
             raise Blocked(f"The settings have no App yet. Its ID is on the page of the App ({_apps(setup)}): {_import(shlex.quote(args.file), '<App ID>')}")
@@ -325,18 +328,22 @@ def _permission_problem(found: Any) -> str:
 
 def _repository_problems(setup: Setup, app_id: str, key: Any, installation: str, number: str, name: str, page: str, every: bool) -> tuple:
     """What a person has to correct about the repositories that this installation can use, and whether there are others than the one of the settings. every: it was installed for all."""
-    save = f"Open {page}. Under \"Repository access\" choose only {name}, and click Save. Without Save, nothing of it counts"
+    def save() -> str:
+        return _when_only_ours(setup, f"open {page}. Under \"Repository access\" choose only {name}, and click Save. Without Save, nothing of it counts")
+
     auth = github.AppAuth(setup.tools.request, lambda: key, lambda: setup.tools.now().timestamp(), app_id, installation)
     try:
         data = _call(setup, "GET", "/installation/repositories?per_page=100", auth.token())
     except github.GitHubError as exc:
         if exc.status != 404:
             raise
-        return [f"The App cannot use any repository. {save}"], False
+        return [f"GitHub names no repository that the App can use. {save()}"], False
     there = {str(item["id"]): str(item["full_name"]) for item in (data or {}).get("repositories", [])}
-    count = max(int((data or {}).get("total_count") or 0), len(there))
-    if not count:
-        return [f"The App cannot use any repository. {save}"], False
+    count = (data or {}).get("total_count")
+    if count != len(there) and not (isinstance(count, int) and count > len(there) >= 100):
+        return [f"GitHub names {len(there)} repositories that the App can use, but counts {count}, so nobody can tell which ones they are. Look at {page}. {save()}"], False
+    if not there:
+        return [f"The App cannot use any repository. {save()}"], False
     if set(there) == {number} and count == 1:
         return ([f"The App can use every repository of {_account(setup)}, also later ones. Open {page}, choose \"Only select repositories\" and {name}, then click Save"] if every else []), False
     others = [other for known, other in there.items() if known != number]
@@ -345,11 +352,21 @@ def _repository_problems(setup: Setup, app_id: str, key: Any, installation: str,
             f"Only when you made this App for this installation and chose the others by mistake: open {page}, choose \"Only select repositories\" and {name} alone, then click Save"], True
 
 
+def _when_only_ours(setup: Setup, clicks: str) -> str:
+    """A change of an App or its installation, which would stop whatever else works with that App."""
+    return f"When only this installation uses the App: {clicks}. When anything else works with it, or nobody is sure, change nothing there. {_own_app(setup)}"
+
+
 def _own_app(setup: Setup) -> str:
-    """How this installation gets an App of its own when the one of the settings works for something else too."""
-    return (f"Make an App for this installation alone, and leave the present one as it is, with its repositories, permissions and keys: choose a new name for the Keychain item "
-            f"(nhctl setup plan settings --set {SERVICE}=<new name>), then in your own terminal, not through an agent: {_AGAIN}. "
-            f"Go on with nhctl setup status app, and install the new App for {setup.value('repository')} only")
+    """How this installation gets an App of its own when the one of the settings works for something else too. nhctl knows its records by the name of the App that wrote them, so an App that
+    has written some cannot be replaced."""
+    repository = setup.value("repository")
+    if setup.github.call("GET", f"repos/{repository}/issues?state=all&per_page=1").data:
+        return (f"{repository} has issues already. nhctl counts only the decisions and issues that the App of the settings has written, so with another App the ones until now would be lost to it. "
+                f"Leave the App, its repositories and the settings as they are. As long as nhctl works with this App, go on with it, and this step stays open. There is no command that moves the records to another App. "
+                f"Only when {setup.optional(SLUG) or 'the App'}[bot] has written no issue and no comment there: {_AGAIN_WAY.format(repository=repository)}")
+    way = _AGAIN_WAY.format(repository=repository)
+    return way[0].upper() + way[1:]
 
 
 def _try_commands(setup: Setup) -> list:

@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 e4797e3d83f873e0d6eb49476486fa49646a92887ba05f6d291423b82da46e2c -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 e0944afd25c88635faae70a1996f74637f4af63d3a223bf74a1bb8abb6c95a16 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -165,8 +165,12 @@ nhctl setup plan installation
 설치를 찾아 그 ID를 설정에 적고, 에이전트마다 그 폴더에서 `nhctl whoami`를, 이어서 `nhctl issue list`를 실행해 봅니다. GitHub가 404로 답하거나 저장소가 빠져 있으면 먼저 설치 페이지의 Repository access를 봅니다. 바꾼 선택은 **Save**를 눌러야
 적용됩니다.
 
-이 단계는 App이 이슈 저장소 하나만 쓸 수 있을 때 통과합니다. 다른 저장소의 이름이 나오고 그쪽에서 이 App을 쓰고 있으면, 그 저장소를 App에서 빼지 않습니다. 대신 이 설치에만 쓸 App을 따로 만듭니다.
-지금 App과 그 키는 그대로 둡니다.
+이 단계는 App이 이슈 저장소 하나만 쓸 수 있을 때 통과합니다. 다른 저장소의 이름이 나오고 그쪽에서 이 App을 쓰고 있으면, 그 저장소를 App에서 빼지 않습니다.
+
+**이슈 저장소에 이미 이슈가 있으면** 다른 App으로 바꾸지도 않습니다. nhctl은 설정에 있는 App이 쓴 결정과 이슈만 인정하고, 그 기록을 다른 App으로 옮기는 명령은 없습니다. nhctl이 지금 App으로 동작하는 동안은 그대로 쓰고, 이 단계는
+끝나지 않은 상태로 둡니다. 아래 방법은 App이 그 저장소에 이슈도 댓글도 쓴 적이 없을 때만 씁니다.
+
+**새로 설치하는 중이면** 이 설치에만 쓸 App을 따로 만듭니다. 지금 App과 그 키는 그대로 둡니다.
 
 1. Keychain 항목의 이름을 새로 정합니다: `nhctl setup plan settings --set github_app.keychain.service=<새 이름>`, 이어서 그 `apply`.
 2. 자기 터미널에서 `nhctl setup app --again --name <새 App 이름>`을 실행합니다. 직접 만들려면 `--manual`을 더합니다.

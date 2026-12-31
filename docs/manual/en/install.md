@@ -162,8 +162,12 @@ nhctl setup plan installation
 This finds the installation, writes its ID into the settings, and tries `nhctl whoami` in the folder of every agent and `nhctl issue list`. If GitHub answers 404 or the repository is missing, look at Repository access on the page of
 the installation first: a changed choice counts only after you clicked **Save**.
 
-The step accepts only an App that can use the issue repository and no other. When it names other repositories and something works with the App there, do not take them away from it. Make an App for this
-installation instead. The present App and its key stay as they are:
+The step accepts only an App that can use the issue repository and no other. When it names other repositories and something works with the App there, do not take them away from it.
+
+**When the issue repository has issues already,** do not change to another App either. nhctl counts only the decisions and issues that the App of the settings has written, and no command moves them to another App. As long as
+nhctl works with the present App, go on with it, and this step stays open. The way below is only for an App that has written no issue and no comment there.
+
+**In a new installation,** make an App for this installation instead. The present App and its key stay as they are:
 
 1. A new name for the Keychain item: `nhctl setup plan settings --set github_app.keychain.service=<new name>`, then the `apply` for it.
 2. In your own terminal: `nhctl setup app --again --name <name of the new App>`. When you make it by hand, add `--manual`.

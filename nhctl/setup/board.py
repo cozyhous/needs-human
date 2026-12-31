@@ -194,21 +194,19 @@ def look_views(setup: Setup, options: Optional[argparse.Namespace]) -> Report:
     views = found["views"]["nodes"]
     fields = {field["name"]: field.get("databaseId") for field in found["fields"]["nodes"] if field}
     for view in VIEWS:
-        same_name = next((item for item in views if item["name"] == view.name), None)
-        same_content = next((item for item in views if _content(item) == _wanted_content(view)), None) or next((item for item in views if _is_made(item, view)), None)
-        there = same_name or same_content
+        there = _there(views, view)
         if there is not None and _is_made(there, view) and _content(there) != _wanted_content(view):
             unsorted.append(_how_to_sort(found, there, view))
-        elif same_name is None and same_content is not None:
-            facts.append(f"{view.name}: is there as {same_content['name']}")
-        elif same_name is None:
+        elif there is not None and there["name"] != view.name:
+            facts.append(f"{view.name}: is there as {there['name']}")
+        elif there is None:
             missing = [name for name in (*VISIBLE, view.group, view.columns, "" if view.sort in SORTED_BY_HAND else view.sort) if name and not fields.get(name)]
             if missing:
                 person.append(f"The board has no field {', '.join(missing)}. Do the step board first, or make the view {view.name} by hand: {_described(view)}")
             else:
                 actions.append(_view_action(setup, view, fields))
-        elif _content(same_name) != _wanted_content(view):
-            person.append(f"The view {view.name} has other settings ({_content_text(_content(same_name))}). Change it on the page of the board, or rename it: {_described(view)}")
+        elif _content(there) != _wanted_content(view):
+            person.append(f"The view {view.name} has other settings ({_content_text(_content(there))}). Change it on the page of the board, or rename it: {_described(view)}")
         else:
             facts.append(f"{view.name}: right")
     first = next((item for item in views if item["name"] == FIRST_VIEW), None)
@@ -244,13 +242,13 @@ def confirm(setup: Setup, what: str) -> str:
     """Notes what a person has seen on the page of this board."""
     found = checked(setup)
     left = look_views(setup, None).actions if what == "views" else []
-    unsorted = [view.name for view in VIEWS if not any(_content(item) == _wanted_content(view) for item in found["views"]["nodes"])
-                and any(_is_made(item, view) for item in found["views"]["nodes"])] if what == "views" else []
+    views = {view: _there(found["views"]["nodes"], view) for view in VIEWS} if what == "views" else {}
+    others = [view.name for view, there in views.items() if there is None or _content(there) != _wanted_content(view)]
     on = _to_turn_off(found) if what == "workflows" else []
     if left:
         raise Blocked("Some views are still missing. First: nhctl setup plan views")
-    if unsorted:
-        raise Blocked(f"Not sorted yet: {', '.join(unsorted)}. nhctl setup status views says where to click. When you have sorted them, the last Save is missing.")
+    if others:
+        raise Blocked(f"Not as they have to be yet: {', '.join(others)}. nhctl setup status views says what to do. When you have sorted them already, the last Save is missing.")
     if on:
         raise Blocked(f"Still on: {', '.join(on)}. Turn them off on {found['url']}/workflows first.")
     setup.record.confirm(what, board=found["id"])
@@ -511,6 +509,12 @@ def _content(item: Mapping[str, Any]) -> dict:
 
 def _wanted_content(view: View) -> dict:
     return {"layout": "BOARD_LAYOUT" if view.columns else "TABLE_LAYOUT", "filter": view.filter, "group": view.group, "columns": view.columns, "sort": f"{view.sort} {view.direction}"}
+
+
+def _there(views: Sequence[Mapping[str, Any]], view: View) -> Optional[Mapping[str, Any]]:
+    """The view of the board that is this one: the one with its name, otherwise one with its settings, because a person may give it another name."""
+    return next((item for item in views if item["name"] == view.name), None) or next((item for item in views if _content(item) == _wanted_content(view)), None) \
+        or next((item for item in views if _is_made(item, view)), None)
 
 
 def _made_content(view: View) -> dict:

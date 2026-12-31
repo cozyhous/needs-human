@@ -542,7 +542,16 @@ class RefusalTest(SetupCase):
                          "(the first click sorts ascending, the second one descending). Click Save view, and in the window \"Save display options for …?\" click Save. Without this last Save nothing is saved")
         self.assertIn("The view Decisions is not sorted", texts[1])
         self.assertIn("the order is Needs me, All", texts[2])
-        self.assertIn("Not sorted yet: All, Decisions", self.nhctl("setup", "confirm", "views", "--yes")[2])
+        self.assertIn("Not as they have to be yet: All, Decisions", self.nhctl("setup", "confirm", "views", "--yes")[2])
+        # Another sort, and a copy that is right while the view itself is not.
+        self.world.sort_views()
+        for sort in ([("Priority", "asc")], []):
+            found["Decisions"]["sortByFields"]["nodes"] = [{"direction": direction.upper(), "field": {"name": name}} for name, direction in sort]
+            copied = {**found["Decisions"], "id": "PVTV_copy", "name": "Copy", "sortByFields": {"nodes": [{"direction": "DESC", "field": {"name": "Updated"}}]}}
+            made["views"]["nodes"].append(copied)
+            self.assertIn("The view Decisions ", self.report("views")["person"][0])
+            self.assertIn("Not as they have to be yet: Decisions.", self.nhctl("setup", "confirm", "views", "--yes")[2])
+            made["views"]["nodes"].remove(copied)
         # A name of its own does not bring a second one, and one click is not enough.
         found["All"].update(name="Everything", sortByFields={"nodes": [{"direction": "ASC", "field": {"name": "Updated"}}]})
         self.assertRegex(self.report("views")["person"][0], "The view Everything .* Updated once more \\(it is ascending now, and has to be descending\\)")

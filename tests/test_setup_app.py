@@ -466,13 +466,13 @@ class InstallationTest(AppCase):
         self.person("click Install, choose alice, \"Only select repositories\" and alice/inbox")
         other = self.world.add_repository("alice/diary")
         for more, repositories, says in (
-            ({}, (), "cannot use any repository.*click Save"),
+            ({}, (), "GitHub names no repository.*When only this installation uses the App: open .*click Save.*or nobody is sure, change nothing there. Make an App"),
             ({}, (other,), "other repositories than alice/inbox: alice/diary. .*do not take them away from it. Make an App for this installation alone"),
             ({}, (self.inbox, other), "other repositories than alice/inbox: alice/diary. .*do not take them away from it. Make an App for this installation alone"),
             ({"repository_selection": "all"}, (), "other repositories than alice/inbox: alice/diary. .*do not take them away from it. Make an App for this installation alone"),
             ({"permissions": {"issues": "read", "metadata": "read"}}, (self.inbox,), "issues: read"),
             ({"permissions": {"issues": "write", "metadata": "read", "contents": "read"}}, (self.inbox,), "contents: read"),
-            ({"suspended_at": "2030-01-01T00:00:00Z"}, (self.inbox,), "Unsuspend"),
+            ({"suspended_at": "2030-01-01T00:00:00Z"}, (self.inbox,), "When only this installation uses the App: open .* Unsuspend.*or nobody is sure, change nothing there. Make an App"),
         ):
             with self.subTest(says=says):
                 self.world.installations.clear()
@@ -521,6 +521,31 @@ class InstallationTest(AppCase):
                 self.assertEqual(self.world.installations[:-1], before)
                 self.assertLessEqual(old.items(), self.world.keychain.items())
                 self.refuses("import-key", self.file if way == "manual" else self.world.home / "x.pem", "--app-id", 1, says="not 1|is not there")
+
+    def test_number_of_repositories_that_does_not_fit(self):
+        """Only one repository in the list and in the count is enough."""
+        self.world.install(self.app, repositories=(self.inbox,))
+        real = self.world._as_app
+        for count in (None, 0, 2):
+            with self.subTest(count=count):
+                def answer(method, path, authorization, count=count):
+                    status, data = real(method, path, authorization)
+                    return status, {**data, "total_count": count} if path.startswith("/installation/repositories") else data
+
+                self.world._as_app = answer
+                self.person(f"names 1 repositories that the App can use, but counts {count}, .*or nobody is sure, change nothing there")
+
+    def test_app_that_has_written_already(self):
+        """Its records count only as long as it is the App of the settings, so nobody is sent to another one."""
+        other = self.world.add_repository("alice/diary")
+        self.world.install(self.app, repositories=(self.inbox, other))
+        self.world.issues[1] = object()
+        text = self.report("installation")["person"][0]
+        self.assertIn("do not take them away from it. alice/inbox has issues already.", text)
+        self.assertIn("Leave the App, its repositories and the settings as they are", text)
+        self.assertIn("Only when alice-needs-human[bot] has written no issue and no comment there: make an App", text)
+        self.world.issues.clear()
+        self.assertNotIn("has issues already", self.report("installation")["person"][0])
 
     def test_two_installations(self):
         for _ in range(2):

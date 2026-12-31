@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 7c80bc348d2297d8ca281816f367a4eb013be2cc1da72745e2cface1bbefce7f -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 376aba7272240c7ef56f9416feb46c9fd8d50cd4aa3f1eb3557aa8dad2ddab97 -->
 
 # needs-human 처음 구성하기
 
@@ -1000,7 +1000,7 @@ Ready로 시작합니다. 받을 에이전트는 Ready일 때 `nhctl request acc
 | `nh_hourly_attention.py --list`가 `-1`을 출력한다 | GitHub이나 설정을 읽지 못했습니다. `gh auth status`, 네트워크, `nhctl config show`를 확인합니다. 이때 precheck는 운영 봇을 깨웁니다. |
 | nhctl이 인스턴스 폴더를 찾지 못한다 | `nhctl setup status`가 어느 폴더를 보는지, 거기서 무엇이 남았는지 알려 줍니다. `~/.config/needs-human/instance`에 인스턴스 폴더의 절대 경로를 적습니다. |
 | `nhctl setup`의 단계가 멈추거나, 상태가 `blocked`나 `unknown`이다 | 무엇을 찾았고 무엇을 해야 하는지 함께 나옵니다. 자주 있는 경우는 [install.md의 "단계가 멈출 때"](install.md#단계가-멈출-때)에 있습니다. 이미 한 일은 그대로 남고, 같은 단계를 다시 실행하면 거기서 이어집니다. |
-| 저장소가 있는데도 명령이 404로 실패한다 | App이 그 저장소를 보지 못합니다. 설치 페이지를 엽니다(주소는 `nhctl setup status installation`에 나옵니다). Repository access에 이슈 저장소가 선택돼 있어야 합니다. 바꿨으면 **Save**를 누릅니다. 누르지 않으면 바뀌지 않습니다. App이 다른 저장소에서도 쓰이고 있으면 그 저장소를 빼지 말고, 이 설치에만 쓸 App을 따로 만듭니다([install.md의 4단계](install.md#4-github-app)). |
+| 저장소가 있는데도 명령이 404로 실패한다 | App이 그 저장소를 보지 못합니다. 설치 페이지를 엽니다(주소는 `nhctl setup status installation`에 나옵니다). Repository access에 이슈 저장소가 선택돼 있어야 합니다. 바꿨으면 **Save**를 누릅니다. 누르지 않으면 바뀌지 않습니다. App이 다른 저장소에서도 쓰이고 있으면 그 저장소를 빼지 않습니다. 할 일은 [install.md의 4단계](install.md#4-github-app)에 있습니다. |
 | nhctl이 어떤 환경 변수가 "is no longer used"라며 멈춘다 | 이전 버전에서 쓰던 이름입니다. 그 변수를 지우고 메시지가 알려 주는 변수를 씁니다. 자동화의 precheck는 이 말을 stderr에만 쓰고, 이때는 점검이 하나도 실행되지 않은 것입니다. 다른 프로그램이 그 변수를 써야 하면 precheck 명령 앞에 `env -u <변수>`를 붙입니다. |
 | 명령이 "is not an issue of this repository"라며 번호를 거절한다 | 번호에 다른 저장소의 이름이 붙어 있습니다. 옮겨 온 이슈면 이슈 저장소에서 새 번호를 찾습니다. |
 | 명령이 `HTTP 301`로 실패한다 | GitHub가 다른 주소로 넘긴 것입니다. 저장소 이름이 바뀌었거나 이슈를 다른 저장소로 옮긴 경우입니다. nhctl은 따라가지 않습니다. 설정 `repository`와 이슈 번호를 확인합니다. `decision relay`를 하던 중이었으면 이슈의 댓글을 확인한 뒤 `nhctl decision resume`으로 기록을 마칩니다. |
