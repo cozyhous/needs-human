@@ -133,14 +133,18 @@ def _left_in(path: Path, repository: str) -> str:
         if not stat.S_ISREG(os.stat(path).st_mode):
             # What is a folder by now is no file with instructions.
             return ""
-        # The marks and the heading can be found in a text with another encoding too.
-        text = path.read_bytes().decode("utf-8", errors="replace")
+        data = path.read_bytes()
     except (FileNotFoundError, NotADirectoryError):
         return ""
     except OSError as exc:
         return f"cannot be read ({exc.strerror}), so nobody can tell whether it has the section. Let this user read it, then look again"
+    text = data.decode("utf-8", errors="replace")
     what = _what_is_left(text, repository)
-    return f"seems to have the section still, and agents that read this file go on following it: {what}" if what else ""
+    if what:
+        return f"seems to have the section still, and agents that read this file go on following it: {what}"
+    if text.encode() != data or "\0" in text:
+        return "is no text in UTF-8, so nobody can tell whether it has the section. Save it as UTF-8, or move it away when it is no file with instructions. Then look again"
+    return ""
 
 
 def _what_is_left(text: str, repository: str) -> str:

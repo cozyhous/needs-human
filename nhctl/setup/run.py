@@ -122,8 +122,8 @@ class _Commands:
         self.plain, self._command = out, command
 
     def write(self, text: str) -> int:
-        # Not in a message of a commit, "... (nhctl setup board)".
-        return self.plain.write(re.sub(r"nhctl setup (?!\w+\))", lambda _found: self._command, text))
+        # Not in a message of a commit, "... (nhctl setup board)", and not in the path of a folder with such a name.
+        return self.plain.write(re.sub(r"(?<!/)nhctl setup (?!\w+\))", lambda _found: self._command, text))
 
     def flush(self) -> None:
         self.plain.flush()

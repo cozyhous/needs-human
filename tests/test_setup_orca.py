@@ -457,6 +457,12 @@ class RulesTest(StepCase):
         _code, out, _err = self.nhctl("--instance", self.world.folder, "setup", "plan", "rules")
         self.assertRegex(out, r"(?m)^ +-.*`nhctl setup status`")
         self.assertIn(f"1. {self.path}\n", out)
+        known = out.split("plan\t")[1].split("\n")[0]
+        shown = [out, self.nhctl("--instance", self.world.folder, "setup", "status", "rules", "--json")[1],
+                 self.nhctl("--instance", self.world.folder, "setup", "apply", "rules", "--yes", "--plan", known)[1]]
+        for text in shown:
+            self.assertIn(str(self.path), text)
+            self.assertNotIn("setup notes", text.replace(str(self.path), ""))
 
 
 class RulesWithoutBotTest(StepCase):
@@ -539,6 +545,8 @@ class RulesWithoutBotTest(StepCase):
 
     def test_left_out_while_a_file_cannot_be_read(self):
         """Its section may still be there, so it stays on the list."""
+        if os.geteuid() == 0:
+            self.skipTest("root reads every file")
         folder = self.world.home / "mine"
         folder.mkdir()
         path = folder / "rules.md"
@@ -561,6 +569,29 @@ class RulesWithoutBotTest(StepCase):
                     self.assertIn("delete everything from the line", " ".join(self.report("rules")["person"]))
                     self.done("settings", "--unset", "rules_left_out")
                     self.done("settings", "--set", f"paths.rules_files={path}") if change else None
+
+    def test_left_out_while_a_file_is_no_utf8(self):
+        path, usual = self.world.home / "rules.md", self.world.home / ".codex" / "AGENTS.md"
+        self.done("settings", "--set", f"paths.rules_files={path}")
+        self.done("rules")
+        text = path.read_text(encoding="utf-8")
+        notes = self.world.home / ".local" / "state" / "needs-human" / "setup" / "record.json"
+        notes.write_text(json.dumps({**json.loads(notes.read_text(encoding="utf-8")), "rules": {}}), encoding="utf-8")
+        path.write_text(text, encoding="utf-16")
+        self.done("settings", "--set", "rules_left_out=true", "--unset", "paths.rules_files")
+        self.assertIn(f"{path} is no text in UTF-8", " ".join(self.report("rules")["person"]))
+        path.write_text(text, encoding="utf-8")
+        self.assertIn(f"{path} seems to have the section", " ".join(self.report("rules")["person"]))
+        path.unlink()
+        usual.parent.mkdir(exist_ok=True)
+        for encoding, says in (("utf-16", "is no text in UTF-8"), ("utf-16-le", "is no text in UTF-8"), ("utf-32", "is no text in UTF-8"), ("utf-8-sig", "seems to have the section")):
+            with self.subTest(encoding=encoding):
+                usual.write_text(text, encoding=encoding)
+                self.assertIn(f"{usual} {says}", " ".join(self.report("rules")["person"]))
+        usual.write_bytes(text.encode() + b"\xff")
+        self.assertIn("delete everything from the line", " ".join(self.report("rules")["person"]))
+        usual.write_text("# Mine\n", encoding="utf-8")
+        self.assertEqual(self.state("rules"), "left out")
 
     def test_left_out_when_the_file_became_a_folder(self):
         path = self.world.home / "rules.md"
