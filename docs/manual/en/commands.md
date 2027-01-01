@@ -318,7 +318,7 @@ nhctl --agent global:claude:operator board sync
 nhctl --agent global:claude:operator board sync --json      # one line of JSON for automations
 ```
 
-- The operator bot runs it every hour after `nhctl self-update`. Labels that nhctl changed are already on the board, so it is mostly about cards that the owner moved and updates that failed or
+- The operator bot runs it every hour after `nhctl self-update --automatic`. Labels that nhctl changed are already on the board, so it is mostly about cards that the owner moved and updates that failed or
   were postponed.
 - It follows the rules in [design.md, "Syncing labels and the board"](../../design.md#syncing-labels-and-the-board): it adds items to the board, copies labels to the board and moves of the
   owner to the labels, sets the status of closed issues, comments on conflicts, and asks the owner for what is missing (a decision record, or closing a Decision or Approval).
@@ -393,7 +393,9 @@ nhctl config render <template> --set ITEM="item 7"   # fills in the {{NAME}} slo
 
 ```bash
 nhctl self-update          # fast-forwards the tool folder, then the instance folder
-nhctl self-update --json   # {"status": "updated"|"up_to_date"|"refused", "before", "after", "commits", "reason", "repo", "checkouts": [...]}
+nhctl self-update --automatic   # the same for a run that you did not ask for: it follows update.automatic
+nhctl self-update --to <commit>   # brings the tool to exactly this version, also when there is a newer one
+nhctl self-update --json   # {"status": "updated"|"up_to_date"|"available"|"refused", "before", "after", "commits", "reason", "repo", "checkouts": [...]}
 ```
 
 - The tool folder is the one of the `nhctl` that runs, and follows the branch `release` (setting `update.tool_branch`). The instance folder follows `main`.
@@ -403,7 +405,11 @@ nhctl self-update --json   # {"status": "updated"|"up_to_date"|"refused", "befor
   and `commits` are those of the tool folder. `checkouts` has the values of each folder.
 - A lock in `.git/needs-human/` of each folder keeps two runs apart. It does not use the state folder, so an update works with broken settings too. When it is not free within 10 seconds, the
   command refuses. The lock ends with its process, so a file that is left over does not block the next run.
-- The operator bot runs it right after it sees a merge in the tool or the issue repository, and every hour before `board sync`.
+- The operator bot runs `nhctl self-update --automatic` right after it sees a merge in the tool or the issue repository, and every hour before `board sync`.
+- With `update.automatic: false` in the settings, `--automatic` does not change the tool folder. It fetches, and when there is a new version, `status` of this folder is `available`, `after` its commit and `commits` the number of new ones. That
+  is no failure: the exit code is 1 only when a folder was refused. The instance folder is updated first, so a changed setting counts at once. When the settings file is broken somewhere else, nhctl goes by the line `automatic` in it. When the file is missing or the value is wrong,
+  the tool folder is refused. Without `--automatic`, the setting does not count. How to choose:
+  [operations.md, "Automatic updates of the tool"](operations.md#automatic-updates-of-the-tool).
 
 Other commands, except `config` and `setup`, run `git fetch` at most once an hour for each folder, with a short time limit. One command fetches one folder at most. Then they compare both folders with what was fetched last and write one line to stderr for each folder that is behind.
 They do this first, so also before a command that is then refused.
@@ -414,5 +420,6 @@ The instance folder is behind the remote (commits: 1). Update with `nhctl self-u
 ```
 
 - nhctl never pulls by itself. When you see the message, go on with your work and do not pull. The operator bot updates the folders.
+- With `update.automatic: false`, the first line ends differently: `It is updated only when the owner says so (update.automatic is false).`
 - When the fetch fails, for example without a network, nhctl goes by what was fetched last. When the fetch takes too long or the folder is not a git repository, it writes nothing. stdout, also with `--json`, stays as it is.
 - `NHCTL_NO_UPDATE_CHECK=1` turns the check off.

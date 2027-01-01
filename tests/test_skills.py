@@ -111,6 +111,36 @@ class AttentionTest(unittest.TestCase):
         with mock.patch.object(self.module, "unanswered_owner_comments", return_value=[]), mock.patch.object(self.module, "unrouted_requests", return_value=[]), mock.patch.object(self.module, "unrefined_drafts", return_value=[]):
             self.assertFalse(self.module.needs_attention(*self._files(CLEAN_SYNC, {"status": "up_to_date"})))
 
+    def test_new_version_wakes_once(self):
+        """A version that was left alone wakes the bot until the bot has marked it as told. The next version wakes it again."""
+        first, second = "a" * 40, "b" * 40
+
+        def waiting(version: str) -> dict:
+            return {"status": "available", "checkouts": [{"name": "tool", "status": "available", "after": version, "commits": 2}, {"name": "instance", "status": "up_to_date"}]}
+
+        def wakes(update: dict) -> bool:
+            with mock.patch.object(self.module, "unanswered_owner_comments", return_value=[]), mock.patch.object(self.module, "unrouted_requests", return_value=[]), mock.patch.object(self.module, "unrefined_drafts", return_value=[]):
+                return self.module.needs_attention(*self._files(CLEAN_SYNC, update))
+
+        def run(*options) -> tuple:
+            env = dict(os.environ, NH_HOURLY_DIR=str(self.tmp))
+            result = subprocess.run([sys.executable, "-I", str(ATTENTION), *options], env=env, capture_output=True, text=True, timeout=30)
+            return result.returncode, result.stdout
+
+        self.assertTrue(wakes(waiting(first)))
+        self.assertEqual(run("--new-version"), (0, f"{first} 2\n"))
+        self.assertTrue(wakes(waiting(first)), "a run that stopped before it told the owner is repeated")
+        self.assertEqual(run("--told", first[:7]), (1, ""))
+        self.assertEqual(run("--told", first), (0, ""))
+        self.assertFalse(wakes(waiting(first)))
+        self.assertEqual(run("--new-version"), (0, ""))
+        self.assertFalse(wakes({**waiting(first), "status": "updated"}), "the instance folder was updated in the same run")
+        self.assertTrue(wakes({**waiting(second), "status": "updated"}))
+        self.assertEqual(run("--new-version"), (0, f"{second} 2\n"))
+        self.assertTrue(wakes({**waiting(first), "status": "refused"}))
+        (self.tmp / "self-update.json").unlink()
+        self.assertEqual(run("--new-version"), (1, ""))
+
     def test_wakes_on_failures_changes_and_owner_comments(self):
         cases = [
             ({"summary": {"conflicts": 1}}, {"status": "updated"}, []),
@@ -257,9 +287,9 @@ class PrecheckTest(unittest.TestCase):
 
     def test_quiet_run_reads_config_and_skips(self):
         self.assertEqual(self._run(), 1)
-        self.assertEqual(self.log.read_text(encoding="utf-8").splitlines()[:2], ["nhctl self-update --json", "nhctl config show"])
+        self.assertEqual(self.log.read_text(encoding="utf-8").splitlines()[:2], ["nhctl self-update --automatic --json", "nhctl config show"])
         calls = self._calls()
-        self.assertEqual(calls[0], "nhctl self-update --json")
+        self.assertEqual(calls[0], "nhctl self-update --automatic --json")
         self.assertEqual(calls[1], "nhctl --agent global:claude:operator board sync --json")
         self.assertEqual(
             calls[2],
@@ -295,7 +325,7 @@ class PrecheckTest(unittest.TestCase):
         self.assertEqual(self._run(), 2)
         self.assertIn("is the result folder of someone/inbox", self.errors)
         self.assertEqual([path.name for path in self.out.iterdir()], ["repository.txt"])
-        self.assertEqual(self._calls(), ["nhctl self-update --json"])
+        self.assertEqual(self._calls(), ["nhctl self-update --automatic --json"])
         (self.out / "repository.txt").write_text("Example-Owner/Example-Inbox\n", encoding="utf-8")
         self.assertEqual(self._run(), 1)
 
@@ -305,7 +335,7 @@ class PrecheckTest(unittest.TestCase):
         for make in (lambda: owner.symlink_to("none.txt"), owner.touch):
             make()
             self.assertEqual(self._run(), 2)
-            self.assertEqual(set(self._calls()), {"nhctl self-update --json"})
+            self.assertEqual(set(self._calls()), {"nhctl self-update --automatic --json"})
             self.assertEqual([path.name for path in self.out.iterdir()], ["repository.txt"])
             owner.unlink()
 
@@ -324,7 +354,7 @@ class PrecheckTest(unittest.TestCase):
                 self.log.unlink(missing_ok=True)
                 self.assertEqual(self._run(NH_OWNER="a", NH_OPERATOR_AGENT="global:claude:x", NH_HOURLY_DIR=str(self.out), **{name: value}), 2)
                 self.assertIn("NHCTL_INSTANCE_DIR", self.errors)
-                self.assertEqual((self._calls(), self.out.exists()), (["nhctl self-update --json"], False))
+                self.assertEqual((self._calls(), self.out.exists()), (["nhctl self-update --automatic --json"], False))
 
     def test_two_repositories_start_in_the_same_folder(self):
         """When two repositories use an empty folder for the first time at the same moment, only one of them syncs."""
@@ -362,7 +392,7 @@ class PrecheckTest(unittest.TestCase):
                 self.assertEqual(self._run(CONFIG_RC="1", UPDATE_RC="1", HOME=str(home), XDG_STATE_HOME=str(self.tmp / "xdg"), **extra), 2)
                 self.assertIn("no settings", self.errors)
                 self.assertIn('"status"', self.errors)
-                self.assertEqual(self._calls(), ["nhctl self-update --json"])
+                self.assertEqual(self._calls(), ["nhctl self-update --automatic --json"])
                 self.assertEqual((list(home.iterdir()), [(self.tmp / name).exists() for name in ("xdg", "sandbox", "hourly")]), ([], [False] * 3))
 
 

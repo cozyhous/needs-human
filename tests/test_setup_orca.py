@@ -332,6 +332,22 @@ class RulesTest(StepCase):
         self.assertNotIn("{{", self.section())
         self.assertNotIn("There is no operator bot here", self.section())
 
+    def test_who_updates_the_tool(self):
+        """Another choice for the updates of the tool means another section. The default needs none."""
+        self.choose()
+        self.done("rules")
+        usual = self.section()
+        self.assertIn("The operator bot updates both every hour", usual)
+        self.done("settings", "--set", "update.automatic=true")
+        self.assertRegex(self.nhctl("setup", "status", "rules")[1], r"(?m)^rules\tdone")
+        self.done("settings", "--set", "update.automatic=false")
+        self.assertNotRegex(self.nhctl("setup", "status", "rules")[1], r"(?m)^rules\tdone")
+        self.done("rules")
+        self.assertIn("It updates nhctl only when the owner says so", self.section())
+        self.done("settings", "--unset", "update.automatic")
+        self.done("rules")
+        self.assertEqual(self.section(), usual)
+
     def test_plan_shows_the_whole_text_of_a_new_file(self):
         self.choose()
         _known, out = self.plan("rules")
@@ -933,6 +949,16 @@ class AutomationsTest(StepCase):
         self.assertIn("item 7", self.world.automations[1]["prompt"])
         self.apply("webhook")
         self.assertIn("item 7", self.world.automations[0]["prompt"])
+
+    def test_prompt_of_the_hourly_check_without_automatic_updates(self):
+        self.done("automations", "--with", "agent-wait")
+        usual = [item["prompt"] for item in self.world.automations]
+        self.assertNotIn("update.automatic", "".join(usual))
+        self.done("settings", "--set", "update.automatic=false")
+        self.done("automations")
+        changed = [item["prompt"] for item in self.world.automations]
+        self.assertEqual([old == new for old, new in zip(usual, changed)], [name != "hourly" for name in ("webhook", "hourly", "agent-wait")])
+        self.assertIn("nh_hourly_attention.py --new-version`", changed[1])
 
     def test_as_in_the_manual(self):
         """The commands of the manual make what setup makes."""

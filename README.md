@@ -52,7 +52,7 @@ The installation makes a private repository for the issues, a board and a GitHub
 - **An answer in a session cannot be checked.** For a comment, `nhctl` checks that your account wrote it. For a session, it relies on the agent quoting you correctly.
 - **It uses your `gh` login** for the installation, the board and the operator bot. Other programs of your macOS user can use this login too, and can read the key of the App in the Keychain.
 - **It adds one section to the global instructions of your agents,** which the agents of all your projects read.
-- **Updates:** with an operator bot, the hourly check updates the tool folder by itself to the newest version on the branch `release`. Without one, you run `nhctl self-update` yourself.
+- **Updates:** with an operator bot, the hourly check updates the tool folder by itself to the newest version on the branch `release`. You can [turn this off](docs/manual/en/operations.md#updating): then the bot tells you about a new version and updates when you say so. Without a bot, you run `nhctl self-update` yourself.
 
 ## Installation
 

@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 f3bda3f4b204c24f3a15c007e520d16b58a03342150a6db457dc4d2baf02537d -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 d7d7d3a3b612ad1d4f37c8eb2450b3ea4f1fbf404025d4160dc0e55baa3364ed -->
 
 # needs-human 처음 구성하기
 
@@ -486,7 +486,7 @@ GitHub는 기본 브랜치의 양식만 보여 줍니다. push한 뒤 New issue 
 
 ### 갱신과 보드
 
-- **갱신.** `nhctl self-update`가 도구 폴더와 인스턴스 폴더를 갱신합니다. 운영 봇이 있으면 매시간 실행하고, 없으면 직접 실행합니다: [operations.md의 "갱신"](operations.md#갱신).
+- **갱신.** `nhctl self-update`가 도구 폴더와 인스턴스 폴더를 갱신합니다. 운영 봇이 있으면 매시간 실행하며, 기본값으로는 두 폴더를 모두 갱신합니다. 도구를 승인할 때만 갱신하는 방법과 봇이 없을 때 할 일: [operations.md의 "갱신"](operations.md#갱신).
 - **보드 즉시 반영.** 이슈를 만들거나 라벨, 상태를 바꾼 명령은 끝날 때 보드도 맞춥니다: [commands.md](commands.md#보드-즉시-반영).
 
 ## 6. 스킬 설치

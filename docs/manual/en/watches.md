@@ -52,7 +52,7 @@ first runs `nh-hourly-precheck.sh`.
 
 What `nh-hourly-precheck.sh` does:
 
-1. `nhctl self-update --json`
+1. `nhctl self-update --automatic --json`
 2. It reads the ID of the operator bot, the repository, the owner and the result folder from the settings (`nhctl config show`). self-update can change
    the settings, so it reads them once, after it.
 3. `nhctl --agent <operator-id> board sync --json`
@@ -64,6 +64,8 @@ What `nh-hourly-precheck.sh` does:
      comment after the last one was written. Comments written or edited less than 10 minutes ago do not count.
    - There is a Ready work request that nobody has sent or accepted yet (`nh_hourly_attention.py --requests`).
    - There is a Draft work request that the operator bot has not refined yet (`nh_hourly_attention.py --drafts`).
+   - With `update.automatic: false`, there is a new version of the tool that the owner has not heard of (`nh_hourly_attention.py --new-version`). The bot tells the owner, and marks the version with `--told <commit>` in the next run, when it sees that the
+     message is there. After that, the check does not wake it for the same version ([operations.md](operations.md#automatic-updates-of-the-tool)).
 
 When the settings cannot be read or the result folder cannot be used (it belongs to another repository, or the value is not an absolute path), there is no sync and the script ends
 with 2. The files in the result folder are then from the last check or only partly new, so do not use them. `nh_watch_precheck.py` writes the

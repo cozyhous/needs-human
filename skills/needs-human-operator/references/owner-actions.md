@@ -25,6 +25,11 @@ The procedure for when the webhook automation or the hourly check woke the opera
     at all, remove the cause and then run the whole command of the automation again.
   - Otherwise tell the owner in one or two lines what is wrong and what you need. Do not delete local changes or change the code of
     nhctl.
+- With `update.automatic: false`, the hourly check leaves the tool folder alone. That is no failure. `nh_hourly_attention.py --new-version` prints a
+  new version that is not marked as told (whole commit and number of new commits), or nothing. If the final message of an earlier run in this chat names
+  this commit, the owner has heard of it: run `nh_hourly_attention.py --told <commit>` and do not tell them again. Otherwise tell them in the final
+  message, with the whole commit and the command that shows what changed (`git -C <tool-dir> log HEAD..<commit>`). Do not mark it in the same run, because
+  that message could still get lost. The next check wakes you once more for the mark. Update only when the owner says so (`SKILL.md`, "A new version of the tool").
 - Read every file that `take` of the scripts hands over for `request`, `agent-wait` and `issue`. A result is handed over only once.
   `decision/pending.json` and `question/pending.json` keep an entry until you `ack` it. So handle whatever you get, even if a watch failed
   or did not run.

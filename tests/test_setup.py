@@ -182,9 +182,9 @@ class WayTest(SetupCase):
         self.done("settings", "--folder", self.world.folder, *self.ANSWERS, "--set", "language=ko")
         self.assertNotIn("language", self.settings()["operator"])
         self.done("repository")
-        self.done("settings", "--set", "timezone=Asia/Seoul", "--set", "paths.rules_files=/a/x.md:/b/y.md", "--set", "watch.request.stale_days=5", "--set", "link_bare_numbers=false")
+        self.done("settings", "--set", "timezone=Asia/Seoul", "--set", "paths.rules_files=/a/x.md:/b/y.md", "--set", "watch.request.stale_days=5", "--set", "link_bare_numbers=false", "--set", "update.automatic=false")
         found = self.settings()
-        self.assertEqual((found["timezone"], found["paths"]["rules_files"], found["watch"]["request"]["stale_days"], found["link_bare_numbers"]), ("Asia/Seoul", ["/a/x.md", "/b/y.md"], 5, False))
+        self.assertEqual((found["timezone"], found["paths"]["rules_files"], found["watch"]["request"]["stale_days"], found["link_bare_numbers"], found["update"]["automatic"]), ("Asia/Seoul", ["/a/x.md", "/b/y.md"], 5, False, False))
         self.assertEqual(self.git("rev-parse", "HEAD"), self.world.main())
 
 

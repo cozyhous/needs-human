@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/watches.md, SHA-256 04f5dcf5531ba5b1738d3cc0beb095e8e2cfe077702d641a815df61e824148b9 -->
+<!-- Translated from docs/manual/en/watches.md, SHA-256 c61d36fae2241a5747d8e8d2caf0cf2a97229c57762654571da42579625a3244 -->
 
 # 1시간 점검과 감시
 
@@ -49,7 +49,7 @@ mkdir -p <instance-dir>/tmp     # 프롬프트를 둘 폴더
 
 `nh-hourly-precheck.sh`가 하는 일:
 
-1. `nhctl self-update --json`
+1. `nhctl self-update --automatic --json`
 2. 설정에서 운영 봇 ID, 저장소, 오너, 결과 폴더를 읽습니다(`nhctl config show`). self-update가 설정을 바꿀 수 있으므로 그 뒤에 한 번만 읽습니다.
 3. `nhctl --agent <operator-id> board sync --json`
 4. 결과를 `<hourly-dir>`에 씁니다(`self-update.json`과 `.err`, `board-sync.json`과 `.err`, `last-run`).
@@ -60,6 +60,8 @@ mkdir -p <instance-dir>/tmp     # 프롬프트를 둘 폴더
      고친 지 10분이 안 된 댓글은 세지 않습니다.
    - 아직 아무도 보내거나 받지 않은 Ready 작업 요청이 있습니다(`nh_hourly_attention.py --requests`).
    - 운영 봇이 아직 다듬지 않은 Draft 작업 요청이 있습니다(`nh_hourly_attention.py --drafts`).
+   - `update.automatic: false`일 때, 오너에게 아직 알리지 않은 도구의 새 버전이 있습니다(`nh_hourly_attention.py --new-version`). 봇은 오너에게 알리고, 다음 실행에서 그 메시지가 남아 있는지 확인한 뒤
+     `--told <commit>`으로 표시합니다. 그 뒤에는 같은 버전 때문에 봇을 깨우지 않습니다([operations.md](operations.md#도구의-자동-갱신)).
 
 설정을 읽지 못하거나 결과 폴더를 쓸 수 없으면(다른 저장소의 폴더이거나 절대 경로가 아님) sync를 하지 않고 2로 끝납니다. 이때 결과 폴더의 파일은 지난 점검의 것이거나 일부만 새것이므로
 쓰지 않습니다. `nh_watch_precheck.py`가 이유와 실패한 self-update의 출력을 `error.txt`에 남기고 운영 봇을 깨웁니다.

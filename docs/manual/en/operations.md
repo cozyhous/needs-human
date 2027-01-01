@@ -4,12 +4,36 @@ What comes after the installation: updating, adding a project, finding out why s
 
 ## Updating
 
-- **With an operator bot** you do nothing. The hourly check runs `nhctl self-update`, which brings the tool folder to the newest version on the branch `release`, and the instance folder to `main`. The bot also does this right after it sees a merge in one of the two repositories.
+- **With an operator bot** you do nothing. The hourly check runs `nhctl self-update --automatic`, which brings the tool folder to the newest version on the branch `release`, and the instance folder to `main`. The bot also does this right after it sees a merge in one of the two repositories.
+  If you want to see first what has changed, [turn off the automatic updates of the tool](#automatic-updates-of-the-tool).
 - **Without an operator bot,** run `nhctl self-update` yourself now and then. The other commands write a line to stderr when a folder is behind.
 - The links of the skills lead into the tool folder, so the skills are updated too.
 - After an update, `nhctl setup status` shows whether a prompt, an issue form or the section in your global instructions has changed. Those are copies, which no update changes by itself.
 
 When an update is refused, and what exactly the command does, is in [commands.md, "Updates"](commands.md#updates).
+
+### Automatic updates of the tool
+
+With an operator bot, you choose how new versions of the tool reach this Mac:
+
+| `update.automatic` | What happens |
+| --- | --- |
+| `true` (default, recommended) | The hourly check updates the tool folder. You get a fix at once, but new code of this repository runs on your Mac before you have looked at it |
+| `false` | The tool folder stays as it is. The operator bot tells you once about each new version. You can look at the changes first, but you also get fixes later |
+
+```bash
+nhctl setup plan settings --set update.automatic=false
+```
+
+Run the `apply` line that it prints, and then `nhctl setup status`. The prompt of the hourly check and the section in your global instructions say how the tool is updated, so the steps `automations` and `rules` are to be done again. Do the same when
+you switch back with `--set update.automatic=true`.
+
+With `false`:
+
+- The bot says how to see the changes: `git -C <tool-dir> log HEAD..<commit>`. To update, tell the bot: it installs exactly the version that it told you about. Or run `nhctl self-update` yourself: that always brings the newest version, whatever the setting says.
+- The instance folder is updated as before, because it has only your own settings, Registry and forms.
+- When nhctl cannot find out what the setting says, because the file is not there or the value is wrong, the hourly check does not update the tool and reports that as a failure.
+- A version that waits is no failure. `nhctl setup health` accepts it too.
 
 ## Adding a project
 
@@ -38,7 +62,7 @@ the commands of [step 5 of setup.md](setup.md#making-the-issue-forms) read that 
 3. Create the label `project:<key>` (command in [step 2 of setup.md](setup.md#labels)). On the web page of the board, add an option to the field Project. Its name is the `board_option` of the project,
    which is `<key>` without `project:`.
 4. Make the issue forms again ([step 5 of setup.md, "Making the issue forms"](setup.md#making-the-issue-forms), without the commit at its end: that comes with item 5). `nhctl config check` compares their choices with the Registry.
-5. Open a pull request with these changes in the issue repository and merge it. Then the operator bot runs `nhctl self-update`. If you worked on a branch
+5. Open a pull request with these changes in the issue repository and merge it. Then the operator bot runs `nhctl self-update --automatic`. If you worked on a branch
    in the instance folder, switch it back to `main` first: self-update refuses a folder on another branch.
 6. Add the project to the scope of the needs-human section in the global instructions.
 7. Send the coordinator session a message (`orca orchestration send --to <terminal handle> --type handoff --subject "<subject>" --body-file <file>`) that says:
@@ -70,7 +94,7 @@ Check: `nhctl whoami` prints the right Agent ID in every workspace, and the issu
 | --- | --- |
 | The owner commented, but no run started | Look at the delivery and the response code in the App under Advanced → Recent Deliveries. If there is no delivery, check that the webhook is Active, the URL and the events under Subscribe to events. If the response is 200 but there is no run, `orca webhooks check --hook <hook ID>` shows whether the call matched the `where=` filters (login of the sender, name of the repository, event header). When the cause is gone, send the event again with Redeliver. The hourly check also finds a missed comment, but not every one (["When an answer cannot be delivered"](how-it-works.md#when-an-answer-cannot-be-delivered)). |
 | The GitHub events of Orca do not start from what the owner does | Orca works that way. What the owner does arrives through the webhook of the App ([steps 8 and 9 of setup.md](setup.md#8-connecting-orca)). |
-| `nhctl self-update` refuses | `checkouts` in the output of `nhctl self-update --json` names the folder and the `reason`: it is not on its branch (`release` for the tool, `main` for the instance), files in git were changed, it cannot be fast-forwarded, or git takes it for a part of another repository. The operator bot does not delete or revert local changes. It tells the owner. |
+| `nhctl self-update` refuses | `checkouts` in the output with `--json` names (for the hourly check: in `<hourly-dir>/self-update.json`) the folder and the `reason`: it is not on its branch (`release` for the tool, `main` for the instance), files in git were changed, it cannot be fast-forwarded, or git takes it for a part of another repository. The operator bot does not delete or revert local changes. It tells the owner. |
 | The automatic permission check of Claude Code refuses a decision that was forwarded | In auto mode it does not treat a decision of the owner that another agent passed on as an instruction of the owner. Do not work around it and do not hand the work to another agent. The owner gives the instruction directly in that session. Do not weaken the check with an allow rule. For merging approved pull requests see item 8 of ["Adding a project"](#adding-a-project). |
 | The address of the webhook changed (the automation was created again, or the key was rotated) | Copy the new address with Copy URL on the card, enter it in the webhook settings of the App and save. Check for a 200 with Redeliver under Recent Deliveries or with a trial comment. Redeliver the events that failed until then too. |
 | The operator bot is woken because of an `error.txt` | A watch did not finish. Look at the exit code and the output in `<watch-dir>/<watch>/error.txt`. "the time limit was exceeded": see `--budget` in [step 10 of setup.md](setup.md#hourly-check). "The lock was not free": another run was active, and the next check does it again. "Could not read the state file": correct the permissions or the content of the file it names. Only that watch stopped, so that its baseline and the results that nobody took are not overwritten. If there is a `precheck/<automation>/error.txt`, check that `nhctl config show` works and look at the precheck command of the automation. The file is deleted when the watch ends normally again. |

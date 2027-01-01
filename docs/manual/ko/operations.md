@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/operations.md, SHA-256 ec4abc902eebc90c0e1761d436d4ab26cfd6200d602842f4acd9696edd45b0d7 -->
+<!-- Translated from docs/manual/en/operations.md, SHA-256 ae65bcdfd1a2ddcf1c3a07b477deb4bc30f27a05c069aa8be3bcbc2f9695f02e -->
 
 # needs-human 운영하기
 
@@ -6,12 +6,36 @@
 
 ## 갱신
 
-- **운영 봇이 있으면** 직접 할 일이 없습니다. 1시간 점검이 `nhctl self-update`를 실행해 도구 폴더를 `release` 브랜치의 새 버전으로, 인스턴스 폴더를 `main`으로 갱신합니다. 봇은 두 저장소 가운데 하나에서 머지를 확인한 직후에도 실행합니다.
+- **운영 봇이 있으면** 직접 할 일이 없습니다. 1시간 점검이 `nhctl self-update --automatic`을 실행해 도구 폴더를 `release` 브랜치의 새 버전으로, 인스턴스 폴더를 `main`으로 갱신합니다. 봇은 두 저장소 가운데 하나에서 머지를 확인한 직후에도 실행합니다.
+  바뀐 내용을 먼저 보고 싶으면 [도구의 자동 갱신](#도구의-자동-갱신)을 끕니다.
 - **운영 봇이 없으면** `nhctl self-update`를 가끔 직접 실행합니다. 폴더가 뒤처져 있으면 다른 명령이 stderr에 한 줄로 알려 줍니다.
 - 스킬 링크가 도구 폴더를 가리키므로 스킬도 함께 갱신됩니다.
 - 갱신한 뒤 `nhctl setup status`를 실행하면 프롬프트, 이슈 양식, 전역 지침의 절이 달라졌는지 알 수 있습니다. 이 셋은 복사해 둔 것이라 갱신해도 저절로 바뀌지 않습니다.
 
 갱신이 거절되는 경우와 명령의 자세한 동작은 [commands.md의 "갱신"](commands.md#갱신)에 있습니다.
+
+### 도구의 자동 갱신
+
+운영 봇이 있으면 도구의 새 버전을 언제 적용할지 고를 수 있습니다.
+
+| `update.automatic` | 동작 |
+| --- | --- |
+| `true`(기본값, 추천) | 1시간 점검이 도구 폴더를 갱신합니다. 수정이 바로 적용되지만, 이 저장소의 새 코드가 확인하기 전에 이 Mac에서 실행됩니다 |
+| `false` | 도구 폴더를 그대로 둡니다. 새 버전이 나올 때마다 운영 봇이 한 번 알려 줍니다. 바뀐 내용을 먼저 볼 수 있지만, 수정도 늦게 적용됩니다 |
+
+```bash
+nhctl setup plan settings --set update.automatic=false
+```
+
+출력된 `apply` 줄을 실행하고 `nhctl setup status`를 봅니다. 1시간 점검의 프롬프트와 전역 지침의 절에 도구를 갱신하는 방법이 적혀 있으므로 `automations`와 `rules` 단계를 다시 합니다.
+`--set update.automatic=true`로 되돌릴 때도 같습니다.
+
+`false`이면:
+
+- 바뀐 내용을 보는 명령은 봇이 알려 줍니다: `git -C <tool-dir> log HEAD..<commit>`. 갱신하려면 봇에게 말합니다. 봇은 알려 준 바로 그 버전을 설치합니다. `nhctl self-update`를 직접 실행해도 됩니다. 이때는 설정과 관계없이 가장 새 버전으로 갱신합니다.
+- 인스턴스 폴더는 그대로 자동으로 갱신합니다. 자기 설정과 Registry, 양식만 들어 있기 때문입니다.
+- 설정 파일이 없거나 값이 잘못돼 설정을 확인할 수 없으면, 1시간 점검은 도구를 갱신하지 않고 실패로 알립니다.
+- 갱신을 기다리는 새 버전이 있어도 실패가 아닙니다. `nhctl setup health`도 정상으로 봅니다.
 
 ## 프로젝트 추가하기
 
@@ -36,7 +60,7 @@
    필요가 없습니다.
 3. 라벨 `project:<key>`를 만듭니다([setup.md 2단계](setup.md#라벨)의 명령). 보드의 웹 페이지에서 Project 필드에 옵션을 더합니다. 옵션 이름은 프로젝트의 `board_option` 값, 곧 `project:`를 뺀 `<key>`입니다.
 4. 이슈 양식을 다시 만듭니다([setup.md 5단계의 "이슈 양식 만들기"](setup.md#이슈-양식-만들기). 끝에 있는 커밋은 하지 않습니다. 5번에서 함께 커밋합니다). `nhctl config check`가 양식의 선택지를 Registry와 비교합니다.
-5. 이 변경을 이슈 저장소에 PR로 올려 머지합니다. 그 뒤 운영 봇이 `nhctl self-update`를 실행합니다. 인스턴스 폴더의 브랜치에서 고쳤으면 먼저 `main`으로
+5. 이 변경을 이슈 저장소에 PR로 올려 머지합니다. 그 뒤 운영 봇이 `nhctl self-update --automatic`을 실행합니다. 인스턴스 폴더의 브랜치에서 고쳤으면 먼저 `main`으로
    되돌립니다. 다른 브랜치에 있는 폴더는 self-update가 거절합니다.
 6. 전역 지침에서 needs-human 절의 적용 대상에 프로젝트를 더합니다.
 7. 조율 세션에 메시지를 보냅니다(`orca orchestration send --to <터미널 핸들> --type handoff --subject "<제목>" --body-file <파일>`). 넣을 내용:
@@ -62,7 +86,7 @@
 | --- | --- |
 | 오너가 댓글을 달았는데 실행이 시작되지 않는다 | App의 Advanced → Recent Deliveries에서 전송과 응답 코드를 봅니다. 전송이 없으면 webhook이 Active인지, URL과 Subscribe to events의 이벤트가 맞는지 확인합니다. 응답이 200인데 실행이 없으면 `orca webhooks check --hook <훅 ID>`로 호출이 `where=` 필터(보낸 사람의 로그인, 저장소 이름, 이벤트 헤더)에 맞았는지 봅니다. 원인을 고친 뒤 Redeliver로 이벤트를 다시 보냅니다. 1시간 점검도 놓친 댓글을 찾지만, 모두 찾지는 못합니다(["답을 전달하지 못할 때"](how-it-works.md#답을-전달하지-못할-때)). |
 | Orca의 GitHub 이벤트가 오너의 행동으로 시작되지 않는다 | Orca가 원래 그렇게 동작합니다. 오너의 행동은 App의 webhook으로 받습니다([setup.md의 8단계와 9단계](setup.md#8-orca-연결)). |
-| `nhctl self-update`가 거절한다 | `nhctl self-update --json` 출력의 `checkouts`에 폴더와 `reason`이 있습니다. 정해진 브랜치(도구는 `release`, 인스턴스는 `main`)가 아니거나, git에 있는 파일이 바뀌었거나, fast-forward할 수 없거나, git이 그 폴더를 다른 저장소의 일부로 보는 경우입니다. 운영 봇은 로컬 변경을 지우거나 되돌리지 않고 오너에게 알립니다. |
+| `nhctl self-update`가 거절한다 | `--json` 출력의 `checkouts`(1시간 점검은 `<hourly-dir>/self-update.json`)에 폴더와 `reason`이 있습니다. 정해진 브랜치(도구는 `release`, 인스턴스는 `main`)가 아니거나, git에 있는 파일이 바뀌었거나, fast-forward할 수 없거나, git이 그 폴더를 다른 저장소의 일부로 보는 경우입니다. 운영 봇은 로컬 변경을 지우거나 되돌리지 않고 오너에게 알립니다. |
 | Claude Code의 자동 권한 검사가 전달받은 결정을 거절한다 | auto 모드는 다른 에이전트가 전한 오너의 결정을 오너의 지시로 보지 않습니다. 우회하거나 다른 에이전트에게 넘기지 않습니다. 오너가 그 세션에서 직접 지시합니다. 허용 규칙을 더해 검사를 약하게 만들지 않습니다. 승인된 PR의 머지는 ["프로젝트 추가하기"](#프로젝트-추가하기)의 8번을 봅니다. |
 | webhook 주소가 바뀌었다(자동화를 다시 만들었거나 키를 교체함) | 카드의 Copy URL로 새 주소를 복사해 App의 webhook 설정에 넣고 저장합니다. Recent Deliveries의 Redeliver나 시험 댓글로 응답이 200인지 확인합니다. 그동안 실패한 이벤트도 Redeliver로 다시 보냅니다. |
 | 운영 봇이 `error.txt` 때문에 깨어난다 | 끝나지 못한 감시가 있습니다. `<watch-dir>/<감시>/error.txt`의 종료 코드와 출력을 봅니다. "the time limit was exceeded"면 [setup.md 10단계](setup.md#1시간-점검)의 `--budget`을 봅니다. "The lock was not free"면 다른 실행과 겹친 것이고 다음 점검이 다시 합니다. "Could not read the state file"이면 거기 적힌 파일의 권한이나 내용을 고칩니다. 비교 기준과 아직 꺼내지 않은 결과를 덮어쓰지 않으려고 그 감시만 멈춘 것입니다. `precheck/<자동화>/error.txt`가 있으면 `nhctl config show`가 되는지 확인하고 자동화의 precheck 명령을 봅니다. 감시가 다시 정상으로 끝나면 파일은 지워집니다. |

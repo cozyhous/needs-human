@@ -17,10 +17,16 @@ The usual results (synced fields, an updated nhctl) are already in place after t
   A request that an agent files with nhctl starts as Ready and does not trigger the webhook, so it is found here.
 - a draft request that the operator bot has not refined yet (type:request and status:draft, without an edit record of the App's bot).
   That is rare, because a request that the owner opens with the form triggers the webhook.
+- a new version of the tool that was left alone because update.automatic is false, until the operator bot has marked it as told (`--told`).
+  It does that in the run after the one that told the owner, when it sees that the message is there.
 
 `--list` prints the numbers of the issues with an unanswered comment of the owner, `--requests` those of the work requests that were not sent,
 and `--drafts` those of the draft requests that were not refined, separated by spaces.
 When the read fails, it prints `-1` and ends with 1. A missing nhctl or gh counts as a failure too.
+
+`--new-version` prints the commit of a new version of the tool that the owner has not heard of, and the number of new commits, by the last
+check. It prints nothing when there is none. `--told <commit>` writes down that the owner knows this version. It is kept in told-version.txt
+of the result folder.
 
 The repository is always the one of the instance settings, as nhctl names it. The operator bot passes the numbers on to nhctl as they are. So
 if the environment variable NH_REPO or NH_REPOSITORY names another repository, nothing is read and the command fails. The login of the owner
@@ -37,7 +43,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent))
@@ -46,6 +52,8 @@ import nh_watch_common as common  # noqa: E402
 
 WATCH = common.Watch("hourly")
 PER_PAGE = 100
+UPDATE_FILE = "self-update.json"
+TOLD_FILE = "told-version.txt"
 # How long (seconds) the webhook run has to handle a comment after the owner wrote or edited it. A run usually ends within a few minutes.
 OWNER_COMMENT_GRACE_SECONDS = 10 * 60
 # The mark of nhctl that a work request was sent or accepted (first line of a comment by the App's bot).
@@ -83,6 +91,47 @@ def unrefined_drafts() -> List[int]:
     return _requests_without_mark("status:draft", _EDIT_MARK_RE)
 
 
+def untold_version(update: dict, folder: Path) -> Optional[Tuple[str, int]]:
+    """The commit and the number of new commits of a version of the tool that was left alone and that the owner has not heard of."""
+    for checkout in update.get("checkouts") or []:
+        if checkout.get("name") == "tool" and checkout.get("status") == "available":
+            try:
+                told = (folder / TOLD_FILE).read_text(encoding="utf-8").strip()
+            except (OSError, ValueError):
+                told = ""
+            return None if told == checkout["after"] else (checkout["after"], checkout["commits"])
+    return None
+
+
+def print_new_version() -> int:
+    """--new-version"""
+    try:
+        folder = Path(WATCH.setting("paths.hourly_dir"))
+        found = untold_version(json.loads((folder / UPDATE_FILE).read_text(encoding="utf-8")), folder)
+    except (OSError, ValueError, common.WatchError) as exc:
+        sys.stderr.write(f"The read failed: {exc}\n")
+        return 1
+    if found:
+        print(*found)
+    return 0
+
+
+def mark_told(version: str) -> int:
+    """--told <commit>"""
+    if not re.fullmatch(r"[0-9a-f]{40,64}", version):
+        sys.stderr.write("--told takes the whole commit that --new-version prints.\n")
+        return 1
+    try:
+        path = Path(WATCH.setting("paths.hourly_dir")) / TOLD_FILE
+        temp = path.with_name(f".{TOLD_FILE}.{os.getpid()}")
+        temp.write_text(version + "\n", encoding="utf-8")
+        os.replace(temp, path)
+    except (OSError, common.WatchError) as exc:
+        sys.stderr.write(f"The version could not be written down: {exc}\n")
+        return 1
+    return 0
+
+
 def needs_attention(sync_path: str, update_path: str) -> bool:
     """Whether to wake the bot, from the two result files of the precheck and the state of the open issues."""
     try:
@@ -95,7 +144,9 @@ def needs_attention(sync_path: str, update_path: str) -> bool:
     summary = sync.get("summary", {})
     if any(summary.get(key, 0) for key in ("conflicts", "problems", "errors")):
         return True
-    if update.get("status") not in ("up_to_date", "updated"):
+    if update.get("status") not in ("up_to_date", "updated", "available"):
+        return True
+    if untold_version(update, Path(update_path).parent):
         return True
     if summary.get("label_fields", 0) or summary.get("issue_updates", 0):
         return True
@@ -185,7 +236,11 @@ if __name__ == "__main__":
         numbers = listing[sys.argv[1]]()
         print(" ".join(str(n) for n in numbers))
         sys.exit(1 if numbers == [-1] else 0)
+    if sys.argv[1:] == ["--new-version"]:
+        sys.exit(print_new_version())
+    if len(sys.argv) == 3 and sys.argv[1] == "--told":
+        sys.exit(mark_told(sys.argv[2]))
     if len(sys.argv) != 3:
-        sys.stderr.write("usage: nh_hourly_attention.py <board-sync.json> <self-update.json> | --list | --requests | --drafts\n")
+        sys.stderr.write("usage: nh_hourly_attention.py <board-sync.json> <self-update.json> | --list | --requests | --drafts | --new-version | --told <commit>\n")
         sys.exit(0)
     sys.exit(0 if needs_attention(sys.argv[1], sys.argv[2]) else 1)

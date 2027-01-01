@@ -63,7 +63,8 @@ def _hourly(folder: Path, since: datetime) -> list:
         found.append(f"{folder / 'config.err'} is there: the settings could not be read")
     update = _json(folder / "self-update.json")
     states = {str(item.get("name")): str(item.get("status")) for item in (update or {}).get("checkouts") or [] if isinstance(item, dict)}
-    if states != {"tool": "up_to_date", "instance": "up_to_date"}:
+    # available: a new version waits for the owner, because update.automatic is false.
+    if states not in ({"tool": "up_to_date", "instance": "up_to_date"}, {"tool": "available", "instance": "up_to_date"}, {"tool": "available", "instance": "updated"}):
         found.append(f"{folder / 'self-update.json'} has to say up_to_date for the tool and for the instance, not {', '.join(f'{name}: {status}' for name, status in states.items()) or 'nothing'}")
     summary = (_json(folder / "board-sync.json") or {}).get("summary")
     wrong = {name: summary.get(name) for name in ("conflicts", "problems", "errors") if summary.get(name) != 0} if isinstance(summary, dict) else {"summary": "missing"}

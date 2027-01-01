@@ -74,6 +74,8 @@ paths:
 # The branch of the tool repository that nhctl self-update follows (optional). The instance repository always follows main.
 update:
   tool_branch: release
+  # automatic: false                              # with an operator bot: update the tool folder only when the owner says so (optional). Default: true,
+                                                  # the hourly check updates it. The instance folder is always updated
 
 # The operator bot's watches (optional). The numbers are the defaults, so only the ones that you change have to be here. How to turn the
 # watches on: docs/manual/en/watches.md.

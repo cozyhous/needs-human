@@ -57,6 +57,32 @@ WATCH_DIR_NAME = "watch"
 FOLDER_OWNER_FILE = "repository.txt"
 # The branch that self-update follows for the tool. The instance always follows main.
 DEFAULT_TOOL_BRANCH = "release"
+AUTOMATIC_KEY = "update.automatic"
+# In a settings file that cannot be read as a whole: a line with this word where a key stands, also without its colon, and the one kind
+# of line that counts.
+_AUTOMATIC_MENTION_RE = re.compile(r"""(?:[^#]*[{,])?[ \t]*(?:[-?][ \t]+)?(?:["']?update["']?[ \t]*[:.][ \t]*)?["']?automatic(?![\w-])""", re.IGNORECASE)
+_AUTOMATIC_LINE_RE = re.compile(r"""[ \t]*automatic:[ \t]+(["']?)(true|false)\1[ \t]*(#.*)?""", re.IGNORECASE)
+# A key that is this one or was meant to be: with the group in its name, or without the space after the colon.
+_AUTOMATIC_NAME_RE = re.compile(r"(.*\.)?automatic(:.*)?", re.IGNORECASE)
+# A line with the key that YAML took for text, because the colon or the space after it is missing.
+_AUTOMATIC_TEXT_RE = re.compile(r"(?:^|\s)automatic[^\w./-]", re.IGNORECASE)
+# What the section for the agents says about who updates.
+_BOT_UPDATES_BOTH = "The operator bot updates both every hour before `board sync`, and also right after it sees a change in one of the repositories."
+_BOT_UPDATES_INSTANCE = (
+    "The operator bot updates the instance folder every hour before `board sync`, and also right after it sees a change there. It updates nhctl only when the owner says so "
+    "(`update.automatic` is false)."
+)
+# What the prompt of the hourly check says besides, when update.automatic is false. As the last message of a run cannot be followed by
+# anything, the next run looks whether it arrived.
+_NEW_VERSION = (
+    "\n\n**A new version of the tool.** The setting `update.automatic` is false, so the precheck does not update the tool folder. It also wakes you when there is a version "
+    "that is not marked as told. Run `/usr/bin/python3 -I {script} --new-version`. It prints the commit of that version and the number of new commits, or nothing. "
+    "If it prints a version, look whether the final message of an earlier run in this chat names this whole commit. If it does, the owner has heard of it: run "
+    "`/usr/bin/python3 -I {script} --told <commit>`, and do not tell them again. If not, say in E that there is a new version, with the whole commit, how to see what changed "
+    "(`git -C {tool} log HEAD..<commit>`), and that you update when the owner says so. Do not mark it in the same run: the next check wakes you once more for that. "
+    "This is no failure. Do not update the tool before the owner says so. "
+    "What to do then is in the skill, \"A new version of the tool\"."
+)
 INSTANCE_BRANCH = "main"
 # The default pattern that tells whether the last message of an idle session asks the owner something. Every language asks in
 # its own way. Letters that are not ASCII are written as codes, because `config show` prints the pattern.
@@ -148,6 +174,8 @@ class Instance:
     watch_dir: Optional[Path] = None
     watch: WatchSettings = field(default_factory=WatchSettings)
     tool_branch: str = DEFAULT_TOOL_BRANCH
+    # Whether the hourly check and the operator bot update the tool by themselves (self-update --automatic).
+    tool_automatic: bool = True
     # Whether a bare #number in a body or comment means an issue of this repository. Turn it off when issues were transferred
     # from another repository.
     link_bare_numbers: bool = True
@@ -217,6 +245,7 @@ class Instance:
             **self.watch.values(),
             "watch.started": self.watch_started or "",
             "update.tool_branch": self.tool_branch,
+            "update.automatic": "true" if self.tool_automatic else "false",
             "link_bare_numbers": "true" if self.link_bare_numbers else "false",
             "rules_left_out": "true" if self.rules_left_out else "false",
         }
@@ -272,6 +301,7 @@ SETTING_KEYS = (
     *WatchSettings().values(),
     "watch.started",
     "update.tool_branch",
+    "update.automatic",
     "link_bare_numbers",
     "rules_left_out",
 )
@@ -377,7 +407,8 @@ def read_partial(root: Path, text: Optional[str] = None) -> Partial:
     text is read instead of the file."""
     target = root / SETTINGS_PATH
     try:
-        data = yaml.safe_load(target.read_text(encoding="utf-8") if text is None else text)
+        text = target.read_text(encoding="utf-8") if text is None else text
+        data = yaml.safe_load(text)
     except FileNotFoundError:
         raise NhctlError(
             f"The instance settings {target} do not exist. Make them with "
@@ -428,6 +459,7 @@ def read_partial(root: Path, text: Optional[str] = None) -> Partial:
         ),
         watch_started=reader.day("watch.started"),
         tool_branch=reader.optional("update.tool_branch") or DEFAULT_TOOL_BRANCH,
+        tool_automatic=reader.automatic(text),
         link_bare_numbers=reader.flag("link_bare_numbers", True),
         rules_left_out=reader.flag("rules_left_out", False),
         unknown_keys=reader.unknown(SETTING_KEYS),
@@ -523,6 +555,33 @@ def tool_branch() -> str:
         return DEFAULT_TOOL_BRANCH
 
 
+def tool_automatic() -> bool:
+    """Whether the tool may be updated without the owner asking for it (update.automatic). True when it is not set.
+
+    It is read from the file each time, because an update of the instance folder can change it. NhctlError when the file is not found
+    or the value is wrong: then nobody knows what the owner wants. In a file that cannot be read as a whole, only the line itself is
+    looked up. Without that line, an update may still repair the settings, also when the file is broken.
+    """
+    folder = instance_folder().path
+    try:
+        partial = read_partial(folder)
+    except NhctlError:
+        try:
+            text = (folder / SETTINGS_PATH).read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            raise NhctlError(f"Could not read the instance settings: {folder / SETTINGS_PATH} ({exc.strerror})") from None
+        lines = [line for line in text.splitlines() if _AUTOMATIC_MENTION_RE.match(line)]
+        if not lines:
+            return True
+        found = _AUTOMATIC_LINE_RE.fullmatch(lines[0])
+        if len(lines) > 1 or not found:
+            raise NhctlError(f"{AUTOMATIC_KEY} must be true or false, once, on a line of its own") from None
+        return found.group(2).lower() == "true"
+    if AUTOMATIC_KEY in partial.problems:
+        raise NhctlError(partial.problems[AUTOMATIC_KEY])
+    return partial.fields["tool_automatic"]
+
+
 def template_slots(text: str) -> list:
     """The names of the {{NAME}} slots in a template, in order and without repetitions."""
     return list(dict.fromkeys(_TEMPLATE_SLOT_RE.findall(text)))
@@ -555,9 +614,12 @@ def template_values(value: Instance, extra: Optional[Mapping[str, str]] = None) 
         "MERGE_WORD": words.merge_title,
         # <n> stays: it stands for the number of an issue.
         "WAITING_LINE": words.waiting_line.format(issue=f"{value.repo_name}#<n>"),
+        "WHO_UPDATES": _BOT_UPDATES_BOTH if value.tool_automatic else _BOT_UPDATES_INSTANCE,
     }
     filled.update(extra or {})
-    return {name: text for name, text in filled.items() if text}
+    # Nothing stands in the prompt when the updates are automatic.
+    new_version = "" if value.tool_automatic else _NEW_VERSION.format(script=f"{filled['SKILL_DIR']}/scripts/nh_hourly_attention.py", tool=filled["TOOL_DIR"])
+    return {"NEW_VERSION": new_version, **{name: text for name, text in filled.items() if text}}
 
 
 def render_template(text: str, values: Mapping[str, str]) -> tuple:
@@ -584,6 +646,24 @@ def _default_state_dir() -> Path:
     # By the XDG specification, a value that is not an absolute path is ignored.
     xdg = Path(os.environ.get("XDG_STATE_HOME") or "")
     return (xdg if xdg.is_absolute() else Path.home() / ".local" / "state") / "needs-human"
+
+
+def _find_automatic(node: yaml.Node, place: str, places: list, seen: set) -> None:
+    """Notes where the key update.automatic is, or something that was meant to be it. A node with an alias is looked at once."""
+    if id(node) in seen:
+        return
+    seen.add(id(node))
+    if isinstance(node, yaml.MappingNode):
+        for key, value in node.value:
+            name = f"{place}{key.value}" if isinstance(key, yaml.ScalarNode) else f"{place}?"
+            if isinstance(key, yaml.ScalarNode) and _AUTOMATIC_NAME_RE.fullmatch(key.value):
+                places.append(name)
+            _find_automatic(value, f"{name}.", places, seen)
+    elif isinstance(node, yaml.SequenceNode):
+        for value in node.value:
+            _find_automatic(value, place, places, seen)
+    elif place.lower().startswith("update.") and _AUTOMATIC_TEXT_RE.search(node.value):
+        places.append(f"{place}{node.value}")
 
 
 class _Reader:
@@ -683,6 +763,24 @@ class _Reader:
             self._wrong(key, f"{key} must be true or false ({value})")
             return default
         return value.lower() == "true"
+
+    def automatic(self, text: str) -> bool:
+        """update.automatic. Stricter than flag: new code must not run by itself because of a slip. The whole file may have the key only
+        once, in its place. Otherwise YAML would drop one of two, and one in a wrong place would have no effect."""
+        places: list = []
+        _find_automatic(yaml.compose(text, Loader=yaml.SafeLoader), "", places, set())
+        if not places:
+            return True
+        group = self._data.get("update")
+        # It can be the only one and still have no effect, when a second group update follows.
+        if places != [AUTOMATIC_KEY] or not isinstance(group, Mapping) or "automatic" not in group:
+            self._wrong(AUTOMATIC_KEY, f"{AUTOMATIC_KEY} may be there only once, as the line `automatic: false` (or true), indented below `update:` (found: {', '.join(places)})")
+            return False
+        value = str(group["automatic"]).lower()
+        if value not in ("true", "false"):
+            self._wrong(AUTOMATIC_KEY, f"{AUTOMATIC_KEY} must be true or false ({'empty' if value in ('', 'none') else value})")
+            return False
+        return value == "true"
 
     def timezone(self, key: str) -> Optional[str]:
         value = self.optional(key)

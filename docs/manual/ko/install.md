@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 f2e2434774bbe30e2e9ccf18139eb892e4b5a242fe2f5bbd653d152bed7d63d4 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 13b70a2acaccebeabf5c223f7f57360d414714f85d72f8de77390dd945b42836 -->
 
 # 명령으로 needs-human 설치하기
 
@@ -44,7 +44,7 @@ Begin with the talk: what it changes, what I have to decide, and what you recomm
 ```
 
 1. 에이전트가 GitHub, 이 Mac, Orca에 무엇이 만들어지는지와 직접 할 일을 설명합니다. 지금 무엇이 있는지 보기만 하고 아직 아무것도 바꾸지 않습니다.
-2. 선택할 것을 함께 정합니다. 운영 봇을 쓸지, 새 봇을 만들지 있는 봇을 쓸지, 첫 프로젝트, 규칙을 넣을 파일, 언어입니다. 에이전트가 무엇이 달라지는지와 추천을 말하고, 나중에 바꾸기 어려운 것도 알려 줍니다.
+2. 선택할 것을 함께 정합니다. 운영 봇을 쓸지, 새 봇을 만들지 있는 봇을 쓸지, 도구를 자동으로 갱신할지, 첫 프로젝트, 규칙을 넣을 파일, 언어입니다. 에이전트가 무엇이 달라지는지와 추천을 말하고, 나중에 바꾸기 어려운 것도 알려 줍니다.
 3. 정한 것을 요약해 보여 줍니다. 동의하면 설치를 시작합니다.
 4. 그 뒤에도 단계마다 무엇이 바뀌는지 보여 주고 따로 동의를 받습니다. 전역 지침에 넣을 절은 따로 논의합니다. 에이전트가 지침 파일을 읽고 절과 맞지 않는 규칙을 보여 주며, 그 규칙을 마음대로 고치지 않습니다.
 
@@ -116,6 +116,7 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 - `settings`는 설정, Registry, 그리고 `~/.config/needs-human/instance`를 만듭니다. 마지막 파일은 이 사용자의 모든 nhctl이 쓸 인스턴스 폴더를 가리킵니다. 이슈에 한국어로 쓰려면 `language`를 `ko`로 합니다. 정할 수 있는 키는 모두
   [templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml)에 있습니다.
 - 운영 봇이 일지를 적을 Orca 항목이 있으면 `--set operator.log_item="<item>"`을 더합니다. 없으면 봇은 자기 대화에 일지를 남깁니다.
+- 운영 봇의 1시간 점검은 도구를 자동으로 갱신합니다. 새 버전을 먼저 살펴보고 적용하려면 `--set update.automatic=false`를 더합니다([차이](operations.md#도구의-자동-갱신)).
 - `repository`는 비공개 저장소와 첫 커밋을 만듭니다.
 - `project`는 에이전트가 하나인 프로젝트를 더합니다. 에이전트 ID는 `<key>:claude:main`입니다. 뒤의 두 부분은 `--engine`과 `--role`로 바꿉니다. Codex라면 `--engine codex`를 더합니다. `<key>`는 직접 정하는 짧은 이름이고, 프로젝트의 GitHub 저장소는 없어도 됩니다.
   터미널마다 제목(`title`)과 폴더(`worktreePath`)는 `orca terminal list --json`에 나옵니다. 이 폴더에 이 제목의 터미널이 정확히 하나여야 답을 전달할 수 있습니다. 해당 프로젝트의 저장소에 있는 이슈에 관한 옵션은
@@ -224,7 +225,7 @@ nhctl setup confirm webhook --yes
 nhctl setup plan automations
 ```
 
-- 자동화는 모두 **꺼진 상태로** 만듭니다. 마지막 단계에서 켭니다. 켠 뒤에 webhook 자동화는 오너가 댓글을 달거나 이슈를 바꿀 때마다 실행됩니다. 1시간 점검은 매시 정각에 실행됩니다. 도구 폴더를 `release` 브랜치로, 인스턴스 폴더를 `main`으로 갱신하고(스킬도 함께 새 버전이
+- 자동화는 모두 **꺼진 상태로** 만듭니다. 마지막 단계에서 켭니다. 켠 뒤에 webhook 자동화는 오너가 댓글을 달거나 이슈를 바꿀 때마다 실행됩니다. 1시간 점검은 매시 정각에 실행됩니다. 도구 폴더를 `release` 브랜치로(`update.automatic`이 false이면 제외), 인스턴스 폴더를 `main`으로 갱신하고(스킬도 함께 새 버전이
   됩니다), 보드를 맞추고, 놓친 것이 있는지 찾습니다. webhook 자동화는 실행마다 채팅을 새로 열고, 끝난 지 1시간이 넘은 지난 실행의 채팅을 닫습니다. 기록은 Orca에 남습니다.
 - **`confirm webhook` 전에:** Orca에서 `status webhook`이 알려 주는 이름, 봇, ID의 자동화를 열어 **Copy URL**을 누르고, 그 주소를 App 페이지(General, Webhook URL)에 붙여 넣습니다. Active를 켜고 Save changes를 누릅니다. 이어서 Permissions & events의
   Subscribe to events에서 Issues와 Issue comment를 고르고 Save changes를 누릅니다. 이 주소는 비밀입니다. 아는 사람은 누구나 실행을 시작할 수 있습니다. 다른 곳에는, 에이전트와의 대화에도 붙여 넣지

@@ -498,7 +498,7 @@ issue, marked as meant for maintainers. Do not use it: a blank issue has no labe
 
 ### Updates and the board
 
-- **Updates.** `nhctl self-update` updates the tool folder and the instance folder. The operator bot runs it every hour. Without the bot you do: [operations.md, "Updating"](operations.md#updating).
+- **Updates.** `nhctl self-update` updates the tool folder and the instance folder. The operator bot runs it every hour, by default for both folders. How to have the tool updated only when you say so, and what you do without the bot: [operations.md, "Updating"](operations.md#updating).
 - **Immediate update of the board.** A command that files an issue or changes its labels or status updates the board when it ends: [commands.md](commands.md#immediate-update-of-the-board).
 
 ## 6. Installing the skills

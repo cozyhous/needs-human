@@ -34,7 +34,7 @@
   - Look at the latest main right before the merge. If main is ahead, bring it into the branch, solve conflicts, and merge after the checks passed. Commits made this way are covered by the approval. Say in a comment on the needs-human issue what changed. If the change alters what the pull request does, do not merge. File a new Approval with `--related <number of the old one>`.
   - After the merge, leave the full link and the merge commit in a comment on the needs-human issue.
 - Do not edit the board. Every nhctl command that writes also updates the board item of its issue, and every hour the operator bot catches what was missed with `nhctl board sync`. If a line on stderr says that the board was not updated, the command itself worked. Go on.
-- If you see `nhctl is behind the remote (commits: N)` or `The instance folder is behind the remote (commits: N)`, do not pull or run `nhctl self-update` yourself. Go on. The operator bot updates both every hour before `board sync`, and also right after it sees a change in one of the repositories.
+- If you see `nhctl is behind the remote (commits: N)` or `The instance folder is behind the remote (commits: N)`, do not pull or run `nhctl self-update` yourself. Go on. {{WHO_UPDATES}}
 - If you see `The default Python does not work (...)`, the command ran with another Python. Go on, and do not run the repair command from the notice. The operator bot tells the owner and repairs it when the owner says so.
 - Do not write company secrets such as keys or customer data into needs-human.
 - `nhctl` is `~/.local/bin/nhctl` (→ `{{TOOL_DIR}}/bin/nhctl`). All commands are described in `{{TOOL_DIR}}/docs/manual/en/commands.md`. For filing, answering and relay records follow the skill `needs-human-agent`.

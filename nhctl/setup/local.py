@@ -346,7 +346,7 @@ def _changes(options: argparse.Namespace) -> dict:
 def _typed(key: str, text: str) -> Any:
     if key == "paths.rules_files":
         return [part for part in text.split(os.pathsep) if part]
-    if key in ("link_bare_numbers", "rules_left_out"):
+    if key in ("link_bare_numbers", "rules_left_out", "update.automatic"):
         return {"true": True, "false": False}.get(text.lower(), text)
     return int(text) if key.startswith("watch.") and text.isascii() and text.isdigit() else text
 

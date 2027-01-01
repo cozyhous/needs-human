@@ -42,7 +42,7 @@ Begin with the talk: what it changes, what I have to decide, and what you recomm
 ```
 
 1. The agent says what the installation makes on GitHub, on this Mac and in Orca, and what you have to do yourself. It looks at what is there, and changes nothing yet.
-2. You go through the choices together: an operator bot or none, a new bot or one that is there, the first project, the file for the rules, the language. The agent says what is different and what it recommends. It also says what is hard to change later.
+2. You go through the choices together: an operator bot or none, a new bot or one that is there, automatic updates of the tool or not, the first project, the file for the rules, the language. The agent says what is different and what it recommends. It also says what is hard to change later.
 3. It sums up what you have decided. The installation begins after your yes.
 4. Each step still shows what it would change and waits for a yes of its own. The section for the global instructions gets a talk of its own: the agent reads your file, shows you rules that do not fit together with the section, and changes none of them by itself.
 
@@ -114,6 +114,7 @@ nhctl setup plan project --key <key> --name "<name of the project>" --folder <fo
 - `settings` writes the settings, the Registry and `~/.config/needs-human/instance`, which names the instance folder for every nhctl of this user. All keys that you can set are in
   [templates/instance/config/instance.yaml](../../../templates/instance/config/instance.yaml).
 - With an item in Orca in which the operator bot shall keep its log, add `--set operator.log_item="<item>"`. Without it the bot keeps its log in its chat.
+- The hourly check of the operator bot updates the tool by itself. To look at a new version before it runs on your Mac, add `--set update.automatic=false` ([what is different](operations.md#automatic-updates-of-the-tool)).
 - `repository` makes the private repository and the first commit.
 - `project` adds a project with one agent, `<key>:claude:main`. `--engine` and `--role` change the last two parts: for Codex, add `--engine codex`. `<key>` is a short name of your choice, and a GitHub repository of the project is not needed.
   `orca terminal list --json` shows the title of each terminal (`title`) and its folder (`worktreePath`). Exactly one terminal may have this title in this folder, or answers cannot be delivered. The options for issues of the project's own repository are in
@@ -221,7 +222,7 @@ nhctl setup confirm webhook --yes
 nhctl setup plan automations
 ```
 
-- All automations are made **turned off**. The last step turns them on. The webhook automation then runs for each of your comments and each issue that you change. The hourly check runs at every full hour: it updates the tool folder from the branch `release` and the instance folder from `main`, which also
+- All automations are made **turned off**. The last step turns them on. The webhook automation then runs for each of your comments and each issue that you change. The hourly check runs at every full hour: it updates the tool folder from the branch `release` (unless `update.automatic` is false) and the instance folder from `main`, which also
   brings new versions of the skills, then syncs the board and looks for what was missed. Every run of the webhook automation has a chat of its own, and closes the chats of its earlier runs an hour after they ended. Their history stays in Orca.
 - **Before `confirm webhook`:** in Orca, open the automation with the name, the bot and the ID that `status webhook` shows, click **Copy URL**, and paste the address into the page of the App (General, Webhook URL). Check Active and click Save changes. Then, under
   Permissions & events, check Issues and Issue comment under Subscribe to events, and click Save changes. The address is a secret: everybody who has it can start runs. Do not paste it anywhere else, also not into a

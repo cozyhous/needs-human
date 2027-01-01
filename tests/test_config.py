@@ -124,9 +124,11 @@ class InstanceTest(unittest.TestCase):
     def test_new_settings_have_defaults(self):
         base = SETTINGS.read_text(encoding="utf-8")
         values = config.load_instance(FIXTURE).values()
-        self.assertEqual((values["link_bare_numbers"], values["update.tool_branch"]), ("true", "release"))
-        values = config.load_instance(self.write(base + "link_bare_numbers: false\nupdate: {tool_branch: main}\n")).values()
-        self.assertEqual((values["link_bare_numbers"], values["update.tool_branch"]), ("false", "main"))
+        self.assertEqual((values["link_bare_numbers"], values["update.tool_branch"], values["update.automatic"]), ("true", "release", "true"))
+        values = config.load_instance(self.write(base + "link_bare_numbers: false\nupdate: {tool_branch: main, automatic: false}\n")).values()
+        self.assertEqual((values["link_bare_numbers"], values["update.tool_branch"], values["update.automatic"]), ("false", "main", "false"))
+        with self.assertRaisesRegex(NhctlError, r"update.automatic must be true or false \(sometimes\)"):
+            config.load_instance(self.write(base + "update: {automatic: sometimes}\n"))
         with self.assertRaises(NhctlError) as raised:
             config.load_instance(self.write(base + "link_bare_numbers: later\n"))
         self.assertIn("link_bare_numbers", str(raised.exception))
@@ -697,6 +699,28 @@ class ConfigCommandTest(unittest.TestCase):
                 self.assertIn("Write in English everything", english)
                 self.assertEqual(english.replace("English", "German"), german)
 
+    def test_only_without_automatic_updates_the_texts_say_so(self):
+        """With the default, the prompts and the section for the agents have the text that they had before the setting existed."""
+        templates = self.prompts() + [config.TOOL_DIR / "skills" / "needs-human-operator" / "templates" / "agents-md-section.md"]
+        with_slot = {"nh-hourly-prompt.md": ("{{NEW_VERSION}}", "", "--new-version"), "agents-md-section.md": (
+            "{{WHO_UPDATES}}", "The operator bot updates both every hour before `board sync`, and also right after it sees a change in one of the repositories.",
+            "It updates nhctl only when the owner says so (`update.automatic` is false).")}
+        for path in templates:
+            with self.subTest(path=path.name):
+                default, by_hand = self.render(path, ""), self.render(path, "update.automatic: false")
+                self.assertEqual(default, self.render(path, "update.automatic: true"))
+                self.assertNotIn("update.automatic", default)
+                slot, usual, says = with_slot.get(path.name, ("", "", ""))
+                if not slot:
+                    self.assertEqual(by_hand, default)
+                    continue
+                with tempfile.TemporaryDirectory() as temp:
+                    old = Path(temp) / path.name
+                    old.write_text(path.read_text(encoding="utf-8").replace(slot, usual), encoding="utf-8")
+                    self.assertEqual(default, self.render(old, ""), "the slot is the only difference")
+                self.assertIn(says, by_hand)
+                self.assertNotIn("{{", by_hand)
+
     def test_prompts_have_the_phrases_of_the_issues(self):
         """The phrases that the operator bot looks for in issues, or tells an agent to write, are in the language of the issues."""
         def phrases(texts) -> list:
@@ -731,7 +755,7 @@ class ConfigCommandTest(unittest.TestCase):
                 settings = folder / config.SETTINGS_PATH
                 data = yaml.safe_load(settings.read_text(encoding="utf-8"))
                 *parents, name = key.split(".")
-                functools.reduce(lambda values, parent: values[parent], parents, data)[name] = text
+                functools.reduce(lambda values, parent: values.setdefault(parent, {}), parents, data)[name] = text
                 settings.write_text(yaml.safe_dump(data), encoding="utf-8")
             with mock.patch.dict(os.environ, {"NHCTL_INSTANCE_DIR": str(folder)}):
                 config.reset_instance()
@@ -742,7 +766,7 @@ class ConfigCommandTest(unittest.TestCase):
     @staticmethod
     def prompt_values(path: Path, rules: str) -> list:
         """Values for the slots that a prompt takes with --set."""
-        values = {"ITEM": "item 3", "INSTANCE_RULES": rules}
+        values = {"ITEM": "item 3", "INSTANCE_RULES": rules, "SCOPE": "the project app"}
         slots = config.template_slots(path.read_text(encoding="utf-8"))
         return [part for name, value in values.items() if name in slots for part in ("--set", f"{name}={value}")]
 

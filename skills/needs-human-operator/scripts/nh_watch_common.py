@@ -70,7 +70,7 @@ READ_ERRORS = (OSError, ValueError, KeyError, subprocess.SubprocessError)
 # This file names the repository (owner/name) that used the folder first.
 FOLDER_OWNER_FILE = "repository.txt"
 
-_ENV_NAMES = {"operator.agent_id": "NH_OPERATOR_AGENT", "paths.watch_dir": "NH_WATCH_DIR"}
+_ENV_NAMES = {"operator.agent_id": "NH_OPERATOR_AGENT", "paths.hourly_dir": "NH_HOURLY_DIR", "paths.watch_dir": "NH_WATCH_DIR"}
 # Values that come from the instance settings only, and the environment variables that are refused when they say something else.
 # The App has none that is refused, but its variable is not read: whose marks count must be the same here as in nhctl.
 _FIXED = {"repository": ("NH_REPO", "NH_REPOSITORY"), "paths.instance_dir": (), "github_app.bot_login": ()}

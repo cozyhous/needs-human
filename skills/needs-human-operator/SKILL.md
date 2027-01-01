@@ -84,10 +84,14 @@ needs-human section of your global instructions have it as your instance uses it
 ## Regular work
 
 - **When you see that the branch `update.tool_branch` of the tool or `main` of the issue repository changed,** run
-  `nhctl self-update` right away. It updates the tool folder and the instance folder. The skills are links into the tool folder, so they
-  are updated too.
+  `nhctl self-update --automatic` right away. It updates the tool folder and the instance folder. The skills are links into the tool folder, so they
+  are updated too. When `update.automatic` is false in the settings, it leaves the tool folder alone. The hourly check then has you tell the owner.
+- **A new version of the tool** (only with `update.automatic: false`). The hourly check wakes you for a version that is not marked as told. How you tell the
+  owner and mark it is in [references/owner-actions.md](references/owner-actions.md), section 0. When the owner says that you shall update, run
+  `nhctl self-update --to <commit>` with the whole commit of the version that they agreed to. When there is a newer one by now, the next check reports that one.
+  Then run `nhctl setup status`, which shows whether a prompt, a form or the section for the agents has to be made again.
 - **Every hour** an Orca automation first runs `scripts/nh_watch_precheck.py --name hourly --hourly request decision question`. It runs
-  self-update and board sync, and wakes the operator bot only for a failure, a label that sync changed, an owner comment without an answer, a
+  self-update and board sync, and wakes the operator bot only for a failure, a new version of the tool that waits for the owner, a label that sync changed, an owner comment without an answer, a
   change on a work request that was sent, a decision with something left to do (not forwarded, record not finished, a later owner
   comment, effects on other questions), or an owner question that was forwarded and has no answer. Labels that nhctl changed are already on
   the board through the immediate update, so board sync only has the owner's own moves and what the immediate update postponed or

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Callable, Optional, Sequence, TextIO
@@ -46,7 +47,8 @@ Blocking) before it ends. The board is written with the owner's gh login (scope 
 says so, the command still succeeds, and the hourly board sync does it later. NHCTL_NO_BOARD_SYNC=1 turns this off.
 
 When the installed nhctl is behind its remote branch, one line on stderr says so (checked once an hour,
-NHCTL_NO_UPDATE_CHECK=1 turns it off). Go on with your work and do not pull. The operator bot updates it with nhctl self-update."""
+NHCTL_NO_UPDATE_CHECK=1 turns it off). Go on with your work and do not pull. The operator bot updates it with nhctl self-update, or the owner
+does (update.automatic)."""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -315,6 +317,12 @@ def build_parser() -> argparse.ArgumentParser:
             "fast-forward. If one of them cannot be updated, the command says why and exits with 1."
         ),
     )
+    which = self_update.add_mutually_exclusive_group()
+    which.add_argument(
+        "--automatic", action="store_true",
+        help="for a run that the owner did not ask for: with update.automatic false in the settings, only say whether there is a new version of the tool",
+    )
+    which.add_argument("--to", metavar="<commit>", type=_whole_commit, help="bring the tool to exactly this version (whole commit), also when there is a newer one")
     self_update.add_argument("--json", action="store_true", help="print the result as one line of JSON")
     self_update.set_defaults(handler=None, standalone=True)
 
@@ -452,13 +460,19 @@ def _run(
     return code
 
 
+def _whole_commit(text: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", text):
+        raise argparse.ArgumentTypeError("the whole commit is needed, not a name or its first characters")
+    return text
+
+
 def _self_update(args: argparse.Namespace, out: TextIO, err: TextIO, updater: Optional[update.Updater]) -> int:
     """self-update runs without the Registry and the App token, because an update may be what repairs broken settings or a broken Registry."""
     try:
         _warn_unknown_keys(err)
     except NhctlError:
         pass
-    result = (updater or update.default_updater()).self_update()
+    result = (updater or update.default_updater()).self_update(automatic=args.automatic, version=args.to)
     if args.json:
         out.write(json.dumps(result.as_json(), ensure_ascii=False) + "\n")
     else:

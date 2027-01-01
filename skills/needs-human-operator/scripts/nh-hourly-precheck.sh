@@ -1,8 +1,9 @@
 #!/bin/zsh
 # The hourly check of needs-human. `nh_watch_precheck.py --hourly` calls it.
 #
-# It runs `nhctl self-update` and `nhctl board sync` and keeps the results in the result folder.
-# Exit codes: 0 wake the operator bot (something failed, sync changed a label, or a comment of the owner has no answer yet),
+# It runs `nhctl self-update --automatic` and `nhctl board sync` and keeps the results in the result folder.
+# Exit codes: 0 wake the operator bot (something failed, sync changed a label, a comment of the owner has no answer yet, or there is a new version
+# of the tool that the owner has to hear of, because update.automatic is false),
 # 1 nothing to do, 2 the check did not run (the settings could not be read or the result folder could not be written). With 2 there was
 # no board sync, and the reason is on stderr. The files in the result folder may be from the last check or only partly new.
 # nh_watch_precheck.py puts that reason into error.txt and wakes the operator bot.
@@ -47,7 +48,7 @@ trap 'rm -rf "$work"' EXIT
 # The working folder is outside the workspaces of the Registry, so that nhctl goes by --agent only.
 cd "$work" || stop "Could not use the temporary folder."
 
-"$NH_NHCTL" self-update --json >self-update.json 2>self-update.err
+"$NH_NHCTL" self-update --automatic --json >self-update.json 2>self-update.err
 update_rc=$?
 
 "$NH_NHCTL" config show >config.txt 2>config.err || stop "Could not read the instance settings. $(<config.err)"

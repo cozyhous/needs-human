@@ -7,6 +7,11 @@ follows main.
 - self-update updates the tool first and then the instance. When one is refused, the other is still updated. It runs
   `git pull --ff-only` only on the right branch, without changes in tracked files, and when that is a fast-forward. If either
   is refused, it says why and exits with a code other than 0. Only one run at a time works on a checkout.
+- self-update --automatic is the same command for the runs that nobody asked for: the hourly check, and the operator bot after a
+  merge. With the setting update.automatic false it only looks whether there is a new version of the tool (available). It updates
+  the instance first, because the new settings may have just changed that. When the setting cannot be found out, the tool is refused.
+- self-update --to <commit> brings the tool to exactly this version, the one that the owner has agreed to, also when there is a
+  newer one by now.
 - A folder is updated only when it is the top folder of its repository. Otherwise a tool folder that was unpacked inside some
   other repository would update that one.
 - The notice: at most once an hour for each checkout it runs `git fetch` with a short time limit, and writes one line to stderr
@@ -69,7 +74,10 @@ class Checkout:
 
 @dataclass(frozen=True)
 class CheckoutResult:
-    """The result for one checkout. status is updated, up_to_date or refused."""
+    """The result for one checkout. status is updated, up_to_date, refused or available.
+
+    available: there is a new version (after), and nothing was changed, because update.automatic is false.
+    """
 
     status: str
     name: str
@@ -79,29 +87,40 @@ class CheckoutResult:
     after: Optional[str] = None
     commits: int = 0
     reason: Optional[str] = None
+    # Whether this is the version that --to names.
+    asked: bool = False
 
     def as_json(self) -> dict:
-        return asdict(self)
+        return {name: value for name, value in asdict(self).items() if name != "asked"}
 
     def line(self) -> str:
         label = _LABELS[self.name]
         if self.status == "updated":
             return f"{label} updated: {_short(self.before)} → {_short(self.after)} (commits: {self.commits})"
         if self.status == "up_to_date":
-            return f"{label} up to date: {_short(self.before)} (same as {REMOTE}/{self.branch})"
+            if self.asked:
+                return f"{label} up to date: {_short(self.before)} (this version is already there)"
+            same = self.after == self.before
+            return f"{label} up to date: {_short(self.before)} ({'same as' if same else 'nothing new on'} {REMOTE}/{self.branch})"
+        if self.status == "available":
+            return (
+                f"{label} not updated, because update.automatic is false: {_short(self.before)}, new version {_short(self.after)} (commits: {self.commits}). "
+                "`nhctl self-update` updates it."
+            )
         return f"{label} self-update refused: {self.reason}"
 
 
 @dataclass(frozen=True)
 class UpdateResult:
-    """The result of self-update: refused when either checkout was refused, otherwise updated when either one changed."""
+    """The result of self-update: refused when either checkout was refused, otherwise updated when either one changed, otherwise
+    available when there is a version of the tool that was left alone."""
 
     checkouts: tuple
 
     @property
     def status(self) -> str:
         found = {checkout.status for checkout in self.checkouts}
-        return next(status for status in ("refused", "updated", "up_to_date") if status in found)
+        return next(status for status in ("refused", "updated", "available", "up_to_date") if status in found)
 
     @property
     def ok(self) -> bool:
@@ -145,16 +164,33 @@ class Updater:
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
         lock_wait: float = LOCK_WAIT,
+        tool_automatic: Callable[[], bool] = lambda: True,
     ):
         self._checkouts = tuple(checkouts)
         self._git = git
         self._clock = clock
         self._sleep = sleep
         self._lock_wait = lock_wait
+        self._tool_automatic = tool_automatic
 
-    def self_update(self) -> UpdateResult:
-        """Fast-forwards every checkout that meets the conditions. The result of one that does not is refused."""
-        return UpdateResult(tuple(self._update_one(checkout) for checkout in self._checkouts))
+    def self_update(self, automatic: bool = False, version: Optional[str] = None) -> UpdateResult:
+        """Fast-forwards every checkout that meets the conditions. The result of one that does not is refused.
+
+        automatic: nobody asked for this run, so the setting update.automatic decides about the tool.
+        version: the commit to which the tool is brought, instead of the newest one.
+        """
+        if not automatic:
+            return UpdateResult(tuple(self._update_one(checkout, self._update_to(version) if version and checkout.name == TOOL else self._update) for checkout in self._checkouts))
+        results = {}
+        # The tool comes last: the setting may have come with the update of the instance.
+        for checkout in sorted(self._checkouts, key=lambda checkout: checkout.name == TOOL):
+            try:
+                left_alone = checkout.name == TOOL and not self._tool_automatic()
+            except NhctlError as exc:
+                results[checkout.name] = _refused(checkout, f"it is not known whether the tool may be updated by itself. {exc}")
+                continue
+            results[checkout.name] = self._update_one(checkout, self._look if left_alone else self._update)
+        return UpdateResult(tuple(results[checkout.name] for checkout in self._checkouts))
 
     def behind_notices(self) -> list:
         """One line for each checkout that is behind its remote. Empty when that cannot be checked or is turned off. Never raises."""
@@ -180,13 +216,13 @@ class Updater:
                 lines.append(line)
         return lines
 
-    def _update_one(self, checkout: Checkout) -> CheckoutResult:
+    def _update_one(self, checkout: Checkout, work: Callable[[Checkout, Path], CheckoutResult]) -> CheckoutResult:
         try:
             if checkout.problem:
                 raise _Refused(checkout.problem)
             folder = self._own_folder(checkout)
             with self._lock(folder):
-                return self._update(checkout, folder)
+                return work(checkout, folder)
         except _Refused as exc:
             return _refused(checkout, exc.reason, exc.before)
         except OSError as exc:
@@ -255,9 +291,41 @@ class Updater:
         count = int(result.stdout.strip() or "0")
         if count <= 0:
             return None
-        return f"{_NOTICE_SUBJECTS[checkout.name]} is behind the remote (commits: {count}). Update with `nhctl self-update`."
+        what = f"{_NOTICE_SUBJECTS[checkout.name]} is behind the remote (commits: {count})."
+        if checkout.name == TOOL and not self._notice_automatic():
+            return f"{what} It is updated only when the owner says so (update.automatic is false)."
+        return f"{what} Update with `nhctl self-update`."
 
-    def _update(self, checkout: Checkout, folder: Path) -> CheckoutResult:
+    def _notice_automatic(self) -> bool:
+        try:
+            return self._tool_automatic()
+        except NhctlError:
+            return True
+
+    def _look(self, checkout: Checkout, folder: Path) -> CheckoutResult:
+        """Only whether there is a new version. Another branch or a changed file does not matter here, because nothing is updated."""
+        before = self._rev(checkout, "HEAD")
+        target = self._fetch(checkout, before)
+        count = self._run(checkout, ["rev-list", "--count", f"{before}..{target}"])
+        if count.returncode != 0:
+            raise _Refused("could not count the new commits", before)
+        self._stamp(folder)
+        commits = int(count.stdout.strip() or "0")
+        if not commits:
+            return _result("up_to_date", checkout, before=before, after=target)
+        return _result("available", checkout, before=before, after=target, commits=commits)
+
+    def _fetch(self, checkout: Checkout, before: str) -> str:
+        """The newest commit of the remote branch."""
+        fetch = self._run(checkout, ["fetch", "--quiet", REMOTE, checkout.branch], FETCH_TIMEOUT)
+        if fetch.returncode != 0:
+            raise _Refused(f"could not fetch {REMOTE}/{checkout.branch} ({_last_line(fetch.stderr)})", before)
+        return self._rev(checkout, f"{REMOTE}/{checkout.branch}")
+
+    def _update_to(self, version: str) -> Callable[[Checkout, Path], CheckoutResult]:
+        return lambda checkout, folder: self._update(checkout, folder, version)
+
+    def _update(self, checkout: Checkout, folder: Path, version: Optional[str] = None) -> CheckoutResult:
         branch = checkout.branch
         head = self._run(checkout, ["symbolic-ref", "--quiet", "--short", "HEAD"])
         current = head.stdout.strip() if head.returncode == 0 else ""
@@ -269,21 +337,25 @@ class Updater:
         if status.stdout.strip():
             raise _Refused("tracked files have changes")
         before = self._rev(checkout, "HEAD")
-        fetch = self._run(checkout, ["fetch", "--quiet", REMOTE, branch], FETCH_TIMEOUT)
-        if fetch.returncode != 0:
-            raise _Refused(f"could not fetch {REMOTE}/{branch} ({_last_line(fetch.stderr)})", before)
-        target = self._rev(checkout, f"{REMOTE}/{branch}")
-        if target == before:
+        target = self._fetch(checkout, before)
+        if target == before and not version:
             self._stamp(folder)
             return _result("up_to_date", checkout, before=before, after=before)
+        if version:
+            for older, newer, problem in ((version, target, f"{version} is not on {REMOTE}/{branch}"), (before, version, f"{version} is not newer than {_short(before)}")):
+                if self._run(checkout, ["merge-base", "--is-ancestor", older, newer]).returncode != 0:
+                    raise _Refused(problem, before)
+            if version == before:
+                return _result("up_to_date", checkout, before=before, after=before, asked=True)
         ancestor = self._run(checkout, ["merge-base", "--is-ancestor", "HEAD", f"{REMOTE}/{branch}"])
         if ancestor.returncode == 1:
             raise _Refused(f"not a fast-forward: the local {branch} has commits that the remote does not have", before)
         if ancestor.returncode != 0:
             raise _Refused("could not tell whether this is a fast-forward", before)
-        pull = self._run(checkout, ["pull", "--ff-only", "--quiet", REMOTE, branch], PULL_TIMEOUT)
+        command = ["merge", "--ff-only", "--quiet", version] if version else ["pull", "--ff-only", "--quiet", REMOTE, branch]
+        pull = self._run(checkout, command, PULL_TIMEOUT)
         if pull.returncode != 0:
-            raise _Refused(f"git pull --ff-only failed ({_last_line(pull.stderr)})", before)
+            raise _Refused(f"git {command[0]} --ff-only failed ({_last_line(pull.stderr)})", before)
         after = self._rev(checkout, "HEAD")
         count = self._run(checkout, ["rev-list", "--count", f"{before}..{after}"])
         self._stamp(folder)
@@ -329,7 +401,7 @@ def default_checkouts() -> tuple:
 
 def default_updater() -> Updater:
     """The Updater for the two installed checkouts."""
-    return Updater(default_checkouts())
+    return Updater(default_checkouts(), tool_automatic=config.tool_automatic)
 
 
 def print_behind_notice(stream: TextIO, updater: Optional[Updater] = None) -> None:

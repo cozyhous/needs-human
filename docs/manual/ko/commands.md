@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/commands.md, SHA-256 76053f7518cc83e8b43db52aff2d8bf41bee82d627fee4f96005babb1acfdf03 -->
+<!-- Translated from docs/manual/en/commands.md, SHA-256 3ee61cf555c146b84148c682a67afe7e6c79cbe3d20a69a2478defdf01544c0e -->
 
 # nhctl 명령
 
@@ -289,7 +289,7 @@ nhctl --agent global:claude:operator board sync
 nhctl --agent global:claude:operator board sync --json      # 자동화에 쓸 JSON 한 줄
 ```
 
-- 운영 봇이 매시간 `nhctl self-update` 다음에 실행합니다. nhctl이 바꾼 라벨은 이미 보드에 있으므로, 주로 오너가 옮긴 카드와 실패했거나 미룬 반영을 처리합니다.
+- 운영 봇이 매시간 `nhctl self-update --automatic` 다음에 실행합니다. nhctl이 바꾼 라벨은 이미 보드에 있으므로, 주로 오너가 옮긴 카드와 실패했거나 미룬 반영을 처리합니다.
 - 규칙은 [design.md의 "Syncing labels and the board"](../../design.md#syncing-labels-and-the-board)에 있습니다. 이슈를 보드에 추가하고, 라벨을 보드에 복제하고, 오너가 옮긴 것은 라벨에 옮깁니다. 닫힌 이슈의 상태를 정하고, 충돌은 댓글로 알리고, 빠진
   것(결정 기록, Decision이나 Approval 닫기)은 오너에게 요청합니다.
 - 비교 기준은 상태 폴더의 `board-sync.json`입니다. 상태 폴더는 `--state-dir`, `NHCTL_STATE_DIR`, 설정 `paths.state_dir`, `$XDG_STATE_HOME/needs-human`, `~/.local/state/needs-human` 순서로 정합니다.
@@ -358,7 +358,9 @@ nhctl config render <템플릿> --set ITEM="7번 항목"   # 스킬 템플릿의
 
 ```bash
 nhctl self-update          # 도구 폴더를, 이어서 인스턴스 폴더를 fast-forward한다
-nhctl self-update --json   # {"status": "updated"|"up_to_date"|"refused", "before", "after", "commits", "reason", "repo", "checkouts": [...]}
+nhctl self-update --automatic   # 사람이 시키지 않은 실행에 쓴다. update.automatic을 따른다
+nhctl self-update --to <commit>   # 더 새 버전이 있어도 도구를 바로 이 버전으로 갱신한다
+nhctl self-update --json   # {"status": "updated"|"up_to_date"|"available"|"refused", "before", "after", "commits", "reason", "repo", "checkouts": [...]}
 ```
 
 - 도구 폴더는 실행한 `nhctl`이 들어 있는 폴더이고 `release` 브랜치를 따릅니다(설정 `update.tool_branch`). 인스턴스 폴더는 `main`을 따릅니다.
@@ -366,7 +368,10 @@ nhctl self-update --json   # {"status": "updated"|"up_to_date"|"refused", "befor
 - 한쪽이 거절돼도 다른 쪽은 갱신합니다. 이때 `status`는 `refused`이고 종료 코드는 1입니다. `--json`의 바깥쪽에서 `status`와 `reason`은 두 폴더를 합친 값이고, `repo`, `before`, `after`, `commits`는
   도구 폴더의 값입니다. 폴더마다의 값은 `checkouts`에 있습니다.
 - 두 실행이 겹치지 않게 폴더마다 `.git/needs-human/`에 잠금을 둡니다. 상태 폴더를 쓰지 않으므로 설정이 잘못돼 있어도 갱신할 수 있습니다. 10초 안에 잠금을 얻지 못하면 거절합니다. 잠금은 프로세스가 끝나면 풀리므로, 남은 파일이 다음 실행을 막지 않습니다.
-- 운영 봇이 도구나 이슈 저장소의 머지를 확인한 직후와 매시간 `board sync` 전에 실행합니다.
+- 운영 봇은 도구나 이슈 저장소의 머지를 확인한 직후와 매시간 `board sync` 전에 `nhctl self-update --automatic`을 실행합니다.
+- 설정이 `update.automatic: false`이면 `--automatic`은 도구 폴더를 바꾸지 않습니다. fetch만 하고, 새 버전이 있으면 이 폴더의 `status`는 `available`, `after`는 새 버전의 커밋, `commits`는 새 커밋의 수입니다. 이것은 실패가 아닙니다. 종료 코드는 거절된 폴더가 있을 때만 1입니다. 인스턴스 폴더를 먼저
+  갱신하므로 바뀐 설정이 바로 적용됩니다. 설정 파일의 다른 곳이 잘못됐으면 파일의 `automatic` 줄을 따릅니다. 파일이 없거나 값이 잘못됐으면 도구 폴더의 갱신을 거절합니다. `--automatic` 없이 실행하면 이 설정을 따르지 않습니다. 고르는 방법은
+  [operations.md의 "도구의 자동 갱신"](operations.md#도구의-자동-갱신)에 있습니다.
 
 `config`와 `setup`을 뺀 다른 명령은 폴더마다 한 시간에 한 번까지 제한 시간을 짧게 두고 `git fetch`를 실행합니다. 명령 한 번에 많아야 폴더 하나를 fetch합니다. 그다음 두 폴더를 마지막으로 fetch한 상태와 비교해, 뒤처진 폴더마다 stderr에 한 줄을 씁니다.
 이 확인을 가장 먼저 하므로, 뒤이어 거절되는 명령도 확인은 합니다.
@@ -377,5 +382,6 @@ The instance folder is behind the remote (commits: 1). Update with `nhctl self-u
 ```
 
 - nhctl이 스스로 pull하지는 않습니다. 이 메시지가 보이면 하던 일을 계속하고 직접 pull하지 않습니다. 폴더는 운영 봇이 갱신합니다.
+- `update.automatic: false`이면 첫 줄의 끝이 다릅니다: `It is updated only when the owner says so (update.automatic is false).`
 - 네트워크가 없는 등의 이유로 fetch가 실패하면 마지막으로 받아 둔 내용과 비교합니다. fetch가 너무 오래 걸리거나 폴더가 git 저장소가 아니면 아무것도 쓰지 않습니다. stdout(`--json`도)은 그대로입니다.
 - `NHCTL_NO_UPDATE_CHECK=1`이면 확인하지 않습니다.

@@ -1077,10 +1077,15 @@ class HealthTest(TrialCase):
         code, out = self.health()
         self.assertEqual((code, out.splitlines()[0]), (0, f"Everything was read since {self.before(75)} (hourly, agent-wait)."))
         self.assertIn("Not looked at: the optional watches", out, "what this command cannot see")
+        # A version that waits for the owner is no failure.
+        for instance in ("up_to_date", "updated"):
+            self.world.scheduled_run(HOURLY, **{"self-update.json": {"checkouts": [{"name": "tool", "status": "available"}, {"name": "instance", "status": instance}]}})
+            self.assertEqual(self.health()[0], 0, instance)
         up, behind, tool_behind = {"name": "tool", "status": "up_to_date"}, {"name": "instance", "status": "behind"}, {"name": "tool", "status": "behind"}
         for name, automation, data, says in (
             ("self-update.json", HOURLY, {"checkouts": [up, behind]}, "has to say up_to_date for the tool and for the instance, not tool: up_to_date, instance: behind"),
             ("self-update.json", HOURLY, {"checkouts": [up]}, "not tool: up_to_date$"),
+            ("self-update.json", HOURLY, {"checkouts": [{"name": "tool", "status": "available"}, {"name": "instance", "status": "refused"}]}, "not tool: available, instance: refused$"),
             ("self-update.json", HOURLY, {"checkouts": [up, tool_behind]}, "not tool: behind$"),
             ("self-update.json", HOURLY, "{", "not nothing"),
             ("board-sync.json", HOURLY, {"summary": {"conflicts": 0, "problems": 2, "errors": 0}}, "problems 2$"),

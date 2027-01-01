@@ -301,7 +301,7 @@ The operator bot sends the decision and what to do with `orca orchestration send
   rest. If stderr shows `nhctl: could not update the board right away (...)` or `board update postponed (...)`, the command itself worked. Go on
   and do not run it again.
 - If you see `nhctl is behind the remote (commits: N)` or `The instance folder is behind the remote`, do not pull or run `nhctl self-update` yourself. Go on.
-  The operator bot updates both every hour, and also right after it sees a change in one of the repositories.
+  The operator bot updates both every hour, and also right after it sees a change in one of the repositories. With `update.automatic: false` in the settings, it updates nhctl only when the owner says so.
 - If you see `The default Python does not work (...)`, the command ran with another Python. Go on, and do not run the repair command from the notice.
   The operator bot tells the owner and repairs it when the owner says so.
 - Do not write secrets into needs-human.
