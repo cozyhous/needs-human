@@ -97,7 +97,7 @@ If sending failed, stop watching the issue (`nh_issue_watch.py remove <repositor
   note. For an issue that is already watched, this changes only the note. Changes that were not passed on yet go out at the next check.
 - When the pull request is made, or it is decided not to go on, close the item. When the issue is closed or the work is done, stop watching it
   (`nh_issue_watch.py remove <repository> <number>`). The Approval covers the merge decision.
-- Without the issue watch automation (`docs/manual/en/setup.md` step 10) nobody notices changes on the issue. Turn it on together with `pr`.
+- Without the issue watch automation (`docs/manual/en/watches.md`) nobody notices changes on the issue. Turn it on together with `pr`.
 
 ## 6. Message to the owner
 

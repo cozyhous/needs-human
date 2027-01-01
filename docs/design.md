@@ -543,7 +543,7 @@ Event in the issue repository (the owner files, comments or closes)
   - `question`: an agent has not answered a question of the owner that the operator bot forwarded. It is sent once more, and if there is still no answer, the owner is told once. The watch goes by the mark of the forwarding comment (`owner-forward`) and the
     replies to that comment of the owner, while the issue is open. For a question on a closed issue the operator bot adds a bot item. Questions that the operator bot asks the owner are on the board (Needs Human) and are not tracked.
   - `agent-wait`: a project session asked the owner something and has been idle for long. The question should then become an issue. Nothing is reported when every question in the message is certainly in an issue that waits for the owner. A
-    question counts as registered when it only points to the issue, or when it repeats the question of the issue word for word and is not too short (the exact conditions are in step 10 of [setup.md](manual/en/setup.md)). A question in other words is reported, also a question to merge the pull request of an open Approval: the
+    question counts as registered when it only points to the issue, or when it repeats the question of the issue word for word and is not too short (the exact conditions are in [watches.md](manual/en/watches.md#sessions-that-wait-for-an-answer-optional)). A question in other words is reported, also a question to merge the pull request of an open Approval: the
     Approval may be about another branch, a trial or a later time, and a hidden question costs more than one unnecessary run. The session is reported when there is another question in the message, or when the issue cannot be read.
   - `issue`: an issue that was added to this watch has changed, or a repository that was added has a new or changed issue or a newly merged pull request. An entry in the Registry alone does not add a repository.
   - `upstream`: a repository from which a project awaits a fix has a new release, a pinned revision changed, or a commit that is awaited got into a release. Orca has no event for GitHub releases, so this is found in the check. What is awaited stays on the
@@ -674,8 +674,8 @@ First the issues are recorded and handled by hand, then delivery becomes automat
 | **3 Extend** | more projects, drafts of priorities, pointing out long-open issues, duplicates and dependencies between projects, a weekly report by a report bot | Every item of the report and the drafts can be traced to its issue, and the owner confirms priorities and decisions. |
 | **4 When it is needed** | a permanent receiver for webhooks, workers on several computers, MCP or a management page | There is a proven need for less delay or more availability, and redelivery, recovery after being offline and access control between computers are tested. |
 
-In phase 1, give the instructions for `nhctl` only to the agents of the first project and the operator bot. Once that works, extend them to other projects. A second project can be added after phase 1. It does not have to wait for phase 2. Step 12 of
-[setup.md](manual/en/setup.md) has everything that belongs to a new project: `registry/projects.yaml`, `registry/agents.yaml`, the label `project:<key>`, the option of the board field Project, and the choices in the issue forms.
+In phase 1, give the instructions for `nhctl` only to the agents of the first project and the operator bot. Once that works, extend them to other projects. A second project can be added after phase 1. It does not have to wait for phase 2. The part "Adding a project" of
+[operations.md](manual/en/operations.md#adding-a-project) has everything that belongs to a new project: `registry/projects.yaml`, `registry/agents.yaml`, the label `project:<key>`, the option of the board field Project, and the choices in the issue forms.
 
 ## Open items
 

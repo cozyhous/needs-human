@@ -3430,15 +3430,15 @@ class PrecheckTest(WatchCase):
         self.assertIn("unknown watch", self.not_run_without_settings("test"))
 
     def test_prompts_and_setup_use_the_same_names(self):
-        """The --name of the setup guide and the error files that the prompts look for are the same."""
-        setup = (SCRIPTS.parents[2] / "docs" / "manual" / "en" / "setup.md").read_text(encoding="utf-8")
-        for prompt, name in (("nh-hourly-prompt.md", "hourly"), ("nh-agent-wait-prompt.md", "agent-wait"), ("nh-issue-watch-prompt.md", "issue")):
+        """The --name of the manual and the error files that the prompts look for are the same."""
+        for prompt, name, page in (("nh-hourly-prompt.md", "hourly", "setup.md"), ("nh-agent-wait-prompt.md", "agent-wait", "watches.md"), ("nh-issue-watch-prompt.md", "issue", "watches.md")):
             with self.subTest(prompt=prompt):
                 text = (SCRIPTS.parent / "templates" / prompt).read_text(encoding="utf-8")
                 self.assertIn(f"{{{{WATCH_DIR}}}}/precheck/{name}/error.txt", text)
                 self.assertIn(f"~/.local/state/needs-human/watch/precheck/{name}/error.txt", text)
                 self.assertIn(f"nh_watch_precheck.py --name {name} ", text)
-                self.assertRegex(setup, rf'--precheck "[^"]*nh_watch_precheck\.py --name {name} ')
+                manual = (SCRIPTS.parents[2] / "docs" / "manual" / "en" / page).read_text(encoding="utf-8")
+                self.assertRegex(manual, rf'--precheck "[^"]*nh_watch_precheck\.py --name {name} ')
 
     def test_unsaved_run_record_keeps_the_result(self):
         """If the record of a run cannot be written after the watch ended, the result stays, the bot is woken and the next watch runs."""
@@ -3546,7 +3546,7 @@ class ProcedureTest(unittest.TestCase):
             for part in parts:
                 with self.subTest(file=name, part=part):
                     self.assertIn(part, text)
-        for name in ("docs/manual/en/setup.md", "docs/manual/ko/setup.md", "docs/design.md", "templates/instance/registry/projects.yaml"):
+        for name in ("docs/manual/en/operations.md", "docs/manual/ko/operations.md", "docs/design.md", "templates/instance/registry/projects.yaml"):
             with self.subTest(file=name):
                 self.assertIn("merge_audit_authors", (root / name).read_text(encoding="utf-8"))
         self.assertIn("merge_audit_authors", {field.name for field in dataclasses.fields(registry.Repository)})

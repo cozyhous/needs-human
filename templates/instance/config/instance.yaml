@@ -76,7 +76,7 @@ update:
   tool_branch: release
 
 # The operator bot's watches (optional). The numbers are the defaults, so only the ones that you change have to be here. How to turn the
-# watches on: docs/manual/en/setup.md step 10.
+# watches on: docs/manual/en/watches.md.
 watch:
   # started: 2030-01-31                           # the day of the first baseline. nhctl setup fills it in, so that a lost state folder is noticed
   request:

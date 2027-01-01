@@ -20,7 +20,7 @@ from tests.setup_orca import STATES, issue_entry, request_entry
 from tests.setup_world import BEFORE, Killed, SetupCase
 
 ROOT = Path(__file__).resolve().parent.parent
-MANUAL = ROOT / "docs" / "manual" / "en" / "setup.md"
+MANUALS = [ROOT / "docs" / "manual" / "en" / name for name in ("setup.md", "watches.md")]
 
 
 class StepCase(SetupCase):
@@ -938,7 +938,7 @@ class AutomationsTest(StepCase):
         """The commands of the manual make what setup makes."""
         self.done("automations", "--with", "agent-wait")
         made, self.world.automations = self.world.automations, []
-        text = MANUAL.read_text(encoding="utf-8")
+        text = "\n".join(path.read_text(encoding="utf-8") for path in MANUALS)
         values = {"<bot>": "Operator", "<owner>": "alice", "<repo>": "alice/inbox", "<IANA time zone, such as Europe/Berlin>": "Europe/Berlin", "<IANA time zone>": "Europe/Berlin", "<item>": orca.NO_ITEM,
                   "$S": str(self.world.home / ".agents/skills/needs-human-operator/scripts"), "$T": str(orca.TEMPLATES)}
         prompts, commands = {}, []

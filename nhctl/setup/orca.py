@@ -40,7 +40,7 @@ SUBJECT = "body.issue.number"
 
 @dataclass(frozen=True)
 class Automation:
-    """What docs/manual/en/setup.md creates by hand."""
+    """What docs/manual/en/setup.md and watches.md create by hand."""
 
     what: str
     name: str

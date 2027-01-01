@@ -3,8 +3,8 @@
 How to set up needs-human with `install.sh` and `nhctl setup`, from an empty account to a running operator bot. An agent can run nearly all of
 it while you agree to each change. A few steps are yours alone, because they need a login, a consent or a secret.
 
-[setup.md](setup.md) has the same steps by hand, with the reasons for each value. Read it when a step here stops, when you want to do one yourself, and for
-everything after the installation: how it works together, adding a project, troubleshooting, removing it.
+[setup.md](setup.md) has the same steps by hand, with the reasons for each value. Read it when a step here stops, or when you want to do one yourself. What comes after the installation
+is in [operations.md](operations.md), and how it all works together in [how-it-works.md](how-it-works.md).
 
 - Never write the webhook URL, the private key of the App or a token into a document, an issue, a chat or a file. No command here asks for one in a chat.
 - `<...>` in a command is a placeholder. Replace it with your value.
@@ -117,7 +117,7 @@ nhctl setup plan project --key <key> --name "<name of the project>" --folder <fo
 - `repository` makes the private repository and the first commit.
 - `project` adds a project with one agent, `<key>:claude:main`. `--engine` and `--role` change the last two parts: for Codex, add `--engine codex`. `<key>` is a short name of your choice, and a GitHub repository of the project is not needed.
   `orca terminal list --json` shows the title of each terminal (`title`) and its folder (`worktreePath`). Exactly one terminal may have this title in this folder, or answers cannot be delivered. The options for issues of the project's own repository are in
-  [setup.md, step 12](setup.md#12-adding-a-project).
+  [operations.md, "Adding a project"](operations.md#adding-a-project).
 
 ## 3. Labels, board, forms
 
@@ -227,8 +227,8 @@ nhctl setup plan automations
   Permissions & events, check Issues and Issue comment under Subscribe to events, and click Save changes. The address is a secret: everybody who has it can start runs. Do not paste it anywhere else, also not into a
   chat with an agent.
 - Optional: `nhctl setup plan automations --with agent-wait` also makes a check every 10 minutes for sessions that wait for your answer, and has their questions filed. It covers all workspaces of the project in Orca, also those that are not registered. It keeps the last
-  messages of the sessions that it reports in the state folder, and the bot may read more of such a session ([setup.md, step 10](setup.md#sessions-that-wait-for-an-answer-optional)).
-- The other optional automations (changes of project issues, new issues, upstream fixes) are made by hand, as in [setup.md, step 10](setup.md#10-the-hourly-check-and-the-watches). Only some of them need the
+  messages of the sessions that it reports in the state folder, and the bot may read more of such a session ([watches.md](watches.md#sessions-that-wait-for-an-answer-optional)).
+- The other optional automations (changes of project issues, new issues, upstream fixes) are made by hand, as in [watches.md](watches.md). Only some of them need the
   GitHub connection of Orca.
 
 ## 7. The final check
@@ -265,7 +265,7 @@ This turns off the automations that the trial has turned on. It names each one t
 turned one on, the plan says that nobody can tell who has turned it on: the owner decides about that one before `apply`, which turns it off only when the plan lists it as a change. Closing the issue of the trial is up to you.
 
 Later, with an operator bot, `nhctl setup health` tells whether the last hourly check has read everything. It ends with 1 when it has not, and names what. It covers the update of the folders, the board, the three watches of the hourly
-check and the check for waiting sessions. It does not cover the optional watches that you made by hand: [setup.md, step 10](setup.md#10-the-hourly-check-and-the-watches) says where they leave their errors.
+check and the check for waiting sessions. It does not cover the optional watches that you made by hand: [watches.md](watches.md) says where they leave their errors.
 
 ## Without an operator bot
 
@@ -302,13 +302,13 @@ When the installation had a bot before, turn on the webhook of the App again, wi
 | there is a Keychain item with another key | Nobody can tell whose key it is, so it is left alone. Choose another name: `nhctl setup plan settings --set github_app.keychain.service=<name>` |
 | a baseline of the watches is missing or damaged, but there was one before | Put the state folder back from a backup, if you have one. What waited in it is lost otherwise. Without a backup go through the list of `plan watches` |
 
-Everything else is in [setup.md, step 13](setup.md#13-troubleshooting).
+Everything else is in [operations.md, "Troubleshooting"](operations.md#troubleshooting).
 
 ## Changing something later
 
 - **Another project:** `nhctl setup plan project --key <key> ...`. It adds the label and the option of the board too. Then plan `forms` and `rules`.
 - **A setting:** `nhctl setup plan settings --set <key>=<value>`. Then `nhctl setup status`: it names every step whose result does not fit the settings any more.
-- **To give up the operator bot:** cancel a final check that is still open. Turn off the automations that `nhctl setup status webhook` and `nhctl setup status automations` show in Orca, and the ones that you made by hand ([setup.md, step 10](setup.md#10-the-hourly-check-and-the-watches)): they are only in `orca automations list`. Note which ones you turned off, in case the bot comes back. Turn off the webhook on the page of the App.
+- **To give up the operator bot:** cancel a final check that is still open. Turn off the automations that `nhctl setup status webhook` and `nhctl setup status automations` show in Orca, and the ones that you made by hand ([watches.md](watches.md)): they are only in `orca automations list`. Note which ones you turned off, in case the bot comes back. Turn off the webhook on the page of the App.
   Then `nhctl setup plan settings --unset operator.bot`, and plan `forms` and `rules` again. From then on, [setup.md, "Without Orca"](setup.md#without-orca) says what you do by hand.
 - **After an update of the tool:** `nhctl setup status` shows when a prompt, a form or the section has changed.
 - **A new key for the App**, because the old one is lost or somebody else may have it: when the Keychain still has the old one, first choose a new name for the item with

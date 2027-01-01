@@ -15,7 +15,7 @@ answers and forwards them to sessions), checks related issues, passes on new pro
 installed nhctl and adds new projects. The owner decides. The operator bot only records and passes on what the owner said.
 
 The design and its rules are in `docs/design.md` of the tool folder (`<tool-dir>`), the commands in `docs/manual/en/commands.md`, and
-the setup in `docs/manual/en/setup.md`. If this skill says something else, those documents are right.
+the setup in `docs/manual/en/setup.md`, the watches in `docs/manual/en/watches.md`. If this skill says something else, those documents are right.
 
 ## Values of the instance
 
@@ -78,8 +78,8 @@ needs-human section of your global instructions have it as your instance uses it
 | Someone opened an issue in a project repository | [references/new-issues.md](references/new-issues.md) |
 | An event in an upstream (a repository whose fixes a project waits for), a result of the `upstream` watch, adding or removing something that a project waits for | [references/upstreams.md](references/upstreams.md) |
 | Setting up a new environment, or a step of `nhctl setup status` that is not done | the skill `needs-human-setup` |
-| Adding a project | `nhctl setup plan project` with the owner (skill `needs-human-setup`), then `docs/manual/en/setup.md` in the tool folder, step 12, items 7 and 8. For the coordinator session, `references/coordinator.md` of the `needs-human-agent` skill |
-| Something does not work | `docs/manual/en/setup.md` in the tool folder, step 13 |
+| Adding a project | `nhctl setup plan project` with the owner (skill `needs-human-setup`), then `docs/manual/en/operations.md` in the tool folder, "Adding a project", items 7 and 8. For the coordinator session, `references/coordinator.md` of the `needs-human-agent` skill |
+| Something does not work | `docs/manual/en/operations.md` in the tool folder, "Troubleshooting" |
 
 ## Regular work
 
@@ -95,9 +95,9 @@ needs-human section of your global instructions have it as your instance uses it
 - **Comments of the owner and issues that the owner closes** wake the bot right away: App webhook → Orca webhook automation. The hourly check
   finds what was missed.
 - **Sessions that wait for an answer, changes on project issues, upstream releases and pinned revisions:** the watches `agent-wait`, `issue`
-  and `upstream` run separately if they are turned on (`docs/manual/en/setup.md` step 10).
+  and `upstream` run separately if they are turned on (`docs/manual/en/watches.md`).
 - **New issues, and pull requests and issues of an upstream:** GitHub events wake the bot right away if this is turned on
-  (`docs/manual/en/setup.md` step 10).
+  (`docs/manual/en/watches.md`).
 - **Merge audit:** every time you wake up, check that recently merged project pull requests have an approved Approval and a record of the
   merge. In a repository that names the authors to check, only their pull requests count, and the exceptions of a repository are not
   reported (`references/owner-actions.md` section 6).
@@ -128,7 +128,7 @@ needs-human section of your global instructions have it as your instance uses it
 | `templates/agents-md-section.md` | the needs-human section for the global instructions |
 
 - The scripts read the settings of the instance through nhctl. The environment variables `NH_OWNER`, `NH_OPERATOR_AGENT`, `NH_HOURLY_DIR`,
-  `NH_WATCH_DIR`, `NH_NHCTL` and `NH_PYTHON` take precedence (`docs/manual/en/setup.md` step 10). There is none for the repository and for the App whose marks count. To try
+  `NH_WATCH_DIR`, `NH_NHCTL` and `NH_PYTHON` take precedence (`docs/manual/en/watches.md`). There is none for the repository and for the App whose marks count. To try
   another repository, choose another instance folder with `NHCTL_INSTANCE_DIR`.
 - `nhctl config render <template> --set ITEM=... [--set SCOPE=...] [--set INSTANCE_RULES=...]` fills the `{{...}}` slots of a template.
   Instructions that only one instance needs do not go into the template. Keep them in `config/prompts/` and pass them as

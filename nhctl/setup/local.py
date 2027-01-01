@@ -33,7 +33,7 @@ AGENT_PERMISSIONS = ["create", "comment", "edit", "accept", "triage", "resolve",
 OPERATOR_PERMISSIONS = [*AGENT_PERMISSIONS, "register", "sync", "route"]
 
 _PROJECTS_TEXT = """# The projects of this instance. Every key is explained in the example of the tool, templates/instance/registry/projects.yaml.
-# Add a project with `nhctl setup plan project`, or by hand as in docs/manual/en/setup.md, "Adding a project".
+# Add a project with `nhctl setup plan project`, or by hand as in docs/manual/en/operations.md, "Adding a project".
 
 version: 1
 

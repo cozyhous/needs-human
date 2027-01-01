@@ -8,7 +8,7 @@
 # - Every instance has the project needs-human (issues about nhctl itself). Its key can be changed. Exactly one project must have the
 #   operator bot as its coordinator.
 # - When you add a project, also create its label (project:<key>) and an option of the board field Project with the name in
-#   board_option (<key>), and make the issue forms again: they get board_option as a choice (docs/manual/en/setup.md "Adding a project").
+#   board_option (<key>), and make the issue forms again: they get board_option as a choice (docs/manual/en/operations.md "Adding a project").
 
 version: 1
 
@@ -49,7 +49,7 @@ projects:
 
     # Repositories in which this project waits for a fix (optional, none by default). The operator bot does not write there. When
     # something is fixed, it has the waiting work continued. What the project is waiting for right now is not written here
-    # (docs/manual/en/setup.md step 10, "Fixes in upstream repositories").
+    # (docs/manual/en/watches.md, "Fixes in upstream repositories").
     # upstreams:
     #   - repository: <org>/<engine>
     #     fixed_when: [pr_merged, issue_completed]   # the default. Also release (it is in a release) and pin_changed (a pinned revision changed)

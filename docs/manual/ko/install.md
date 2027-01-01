@@ -1,12 +1,12 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 8e5f06666f3fb4eeed2518261b90cfe5b86b2892d31670406449ce276b805cf3 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 f2e2434774bbe30e2e9ccf18139eb892e4b5a242fe2f5bbd653d152bed7d63d4 -->
 
 # 명령으로 needs-human 설치하기
 
 `install.sh`와 `nhctl setup`으로 needs-human을 구성하는 방법입니다. 빈 계정에서 시작해 운영 봇이 실행되는 데까지 갑니다. 대부분은 에이전트가 하고, 바뀌는 것마다
 동의를 받습니다. 로그인, 동의, 비밀 값이 필요한 몇 가지는 직접 해야 합니다.
 
-같은 일을 손으로 하는 방법과 값마다의 이유는 [setup.md](setup.md)에 있습니다. 여기서 어떤 단계가 멈추거나, 직접 하고 싶은 단계가 있을 때 봅니다. 설치한 뒤의 일, 곧 전체가 함께 동작하는 방식, 프로젝트 추가, 문제 해결, 지우는
-방법도 거기에 있습니다.
+같은 일을 손으로 하는 방법과 값마다의 이유는 [setup.md](setup.md)에 있습니다. 여기서 어떤 단계가 멈추거나, 직접 하고 싶은 단계가 있을 때 봅니다. 설치한 뒤에 필요한 일은
+[operations.md](operations.md)에, 전체가 함께 동작하는 방식은 [how-it-works.md](how-it-works.md)에 있습니다.
 
 - webhook URL, App 개인 키, 토큰은 문서, 이슈, 대화, 파일 어디에도 적지 않습니다. 여기 나오는 명령은 대화에서 이런 값을 묻지 않습니다.
 - 명령의 `<...>`는 자리표시자입니다. 자기 값으로 바꿉니다.
@@ -119,7 +119,7 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 - `repository`는 비공개 저장소와 첫 커밋을 만듭니다.
 - `project`는 에이전트가 하나인 프로젝트를 더합니다. 에이전트 ID는 `<key>:claude:main`입니다. 뒤의 두 부분은 `--engine`과 `--role`로 바꿉니다. Codex라면 `--engine codex`를 더합니다. `<key>`는 직접 정하는 짧은 이름이고, 프로젝트의 GitHub 저장소는 없어도 됩니다.
   터미널마다 제목(`title`)과 폴더(`worktreePath`)는 `orca terminal list --json`에 나옵니다. 이 폴더에 이 제목의 터미널이 정확히 하나여야 답을 전달할 수 있습니다. 해당 프로젝트의 저장소에 있는 이슈에 관한 옵션은
-  [setup.md의 12단계](setup.md#12-프로젝트-추가하기)에 있습니다.
+  [operations.md의 "프로젝트 추가하기"](operations.md#프로젝트-추가하기)에 있습니다.
 
 ## 3. 라벨, 보드, 양식
 
@@ -230,8 +230,8 @@ nhctl setup plan automations
   Subscribe to events에서 Issues와 Issue comment를 고르고 Save changes를 누릅니다. 이 주소는 비밀입니다. 아는 사람은 누구나 실행을 시작할 수 있습니다. 다른 곳에는, 에이전트와의 대화에도 붙여 넣지
   않습니다.
 - 선택: `nhctl setup plan automations --with agent-wait`을 쓰면 답을 기다리는 세션을 10분마다 찾아 그 질문을 이슈로 등록하게 하는 자동화도 만듭니다. 등록하지 않은 것까지 Orca에 있는 그 프로젝트의 워크스페이스를 모두 봅니다. 찾아낸 세션의 마지막
-  메시지를 상태 폴더에 저장하고, 봇이 그 세션을 더 읽을 수도 있습니다([setup.md의 10단계](setup.md#답을-기다리는-세션선택)).
-- 나머지 선택 자동화(프로젝트 이슈의 변화, 새 이슈, 업스트림의 수정)는 [setup.md의 10단계](setup.md#10-1시간-점검과-감시)대로 손으로 만듭니다. Orca의 GitHub 연결은 그중 일부에만
+  메시지를 상태 폴더에 저장하고, 봇이 그 세션을 더 읽을 수도 있습니다([watches.md](watches.md#답을-기다리는-세션선택)).
+- 나머지 선택 자동화(프로젝트 이슈의 변화, 새 이슈, 업스트림의 수정)는 [watches.md](watches.md)대로 손으로 만듭니다. Orca의 GitHub 연결은 그중 일부에만
   필요합니다.
 
 ## 7. 마지막 확인
@@ -268,7 +268,7 @@ nhctl setup apply trial --cancel --yes --plan <ID>
 없다고 `plan`에 나옵니다. 이때는 `apply` 전에 오너가 그 자동화를 끌지 정합니다. `apply`는 `plan`에 바꿀 것으로 나온 자동화만 끕니다. 시험용 이슈를 닫을지는 직접 정합니다.
 
 나중에는 운영 봇이 있으면 `nhctl setup health`가 마지막 1시간 점검이 모두 읽었는지 알려 줍니다. 읽지 못한 것이 있으면 이름을 대고 1로 끝납니다. 폴더 갱신, 보드, 1시간 점검의 감시 세 가지, 답을 기다리는 세션의 점검을 봅니다. 손으로 만든
-선택 감시는 보지 않습니다. 그 오류가 어디에 남는지는 [setup.md의 10단계](setup.md#10-1시간-점검과-감시)에 있습니다.
+선택 감시는 보지 않습니다. 그 오류가 어디에 남는지는 [watches.md](watches.md)에 있습니다.
 
 ## 운영 봇 없이 쓰기
 
@@ -305,13 +305,13 @@ nhctl setup plan project --key <key> --name "<프로젝트 이름>" --folder <�
 | Keychain 항목에 다른 키가 있다 | 누구의 키인지 알 수 없어 그대로 둡니다. 다른 이름을 고릅니다: `nhctl setup plan settings --set github_app.keychain.service=<이름>` |
 | 전에 있던 감시의 비교 기준이 없거나 망가졌다 | 백업이 있으면 상태 폴더를 되돌립니다. 없으면 거기서 기다리던 것은 잃습니다. 백업이 없으면 `plan watches`의 목록을 확인합니다 |
 
-그 밖의 문제는 [setup.md의 13단계](setup.md#13-문제-해결)에 있습니다.
+그 밖의 문제는 [operations.md의 "문제 해결"](operations.md#문제-해결)에 있습니다.
 
 ## 나중에 바꾸기
 
 - **프로젝트 추가:** `nhctl setup plan project --key <key> ...`. 라벨과 보드의 옵션도 함께 더합니다. 그다음 `forms`와 `rules`를 plan합니다.
 - **설정 변경:** `nhctl setup plan settings --set <key>=<value>`. 그다음 `nhctl setup status`를 실행하면 결과가 설정과 맞지 않게 된 단계를 모두 알려 줍니다.
-- **운영 봇을 그만 쓸 때:** 끝나지 않은 최종 점검이 있으면 취소합니다. `nhctl setup status webhook`과 `nhctl setup status automations`에 나오는 자동화를 Orca에서 끕니다. 손으로 만든 자동화([setup.md의 10단계](setup.md#10-1시간-점검과-감시))는 `orca automations list`에만 나오므로 함께 찾아 끕니다. 나중에 봇을 다시 쓸 때를 위해 무엇을 껐는지 적어 둡니다. App 페이지에서 webhook도 끕니다.
+- **운영 봇을 그만 쓸 때:** 끝나지 않은 최종 점검이 있으면 취소합니다. `nhctl setup status webhook`과 `nhctl setup status automations`에 나오는 자동화를 Orca에서 끕니다. 손으로 만든 자동화([watches.md](watches.md))는 `orca automations list`에만 나오므로 함께 찾아 끕니다. 나중에 봇을 다시 쓸 때를 위해 무엇을 껐는지 적어 둡니다. App 페이지에서 webhook도 끕니다.
   그다음 `nhctl setup plan settings --unset operator.bot`을 실행하고 `forms`와 `rules`를 다시 plan합니다. 그 뒤로 직접 할 일은 [setup.md의 "Orca 없이 쓰기"](setup.md#orca-없이-쓰기)에 있습니다.
 - **도구를 갱신한 뒤:** 프롬프트, 양식, 절이 달라졌는지 `nhctl setup status`로 봅니다.
 - **App의 새 키:** 옛 키를 잃었거나 다른 사람이 알게 됐을 수 있을 때 만듭니다. Keychain에 옛 키가 아직 있으면 먼저 항목의 새 이름을 정합니다:

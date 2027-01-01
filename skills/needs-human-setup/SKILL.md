@@ -11,7 +11,7 @@ description: >-
 
 First you and the owner decide together what the installation shall be like. Then you run the commands, and the owner agrees to each change and does what needs a login, a consent or a secret. The
 page for this is `docs/manual/en/install.md` in the tool folder. Read it first. `docs/manual/en/setup.md` has the same steps by hand,
-troubleshooting and how to remove everything. If this skill says something else, those documents are right.
+`docs/manual/en/operations.md` updating, troubleshooting and how to remove everything. If this skill says something else, those documents are right.
 
 Speak with the owner in their language. What nhctl prints is English: say in your own words what it means, and give names, addresses and
 commands exactly as printed.
@@ -209,5 +209,5 @@ Tell the owner: the address of the repository and the board, which automations a
 or in the session of the agent), and that `nhctl setup status` shows later whether everything is still right (with an operator bot, also `nhctl setup health`). Without a bot, one question of the project goes the whole way first, as in `docs/manual/en/install.md`, "Without an operator bot". Mention what they did not want or
 what could not be checked.
 
-To remove needs-human, follow "Removing needs-human" in `docs/manual/en/setup.md`. Ask before you delete each thing, and never delete the issue repository or the board on your own: they hold the
+To remove needs-human, follow "Removing needs-human" in `docs/manual/en/operations.md`. Ask before you delete each thing, and never delete the issue repository or the board on your own: they hold the
 decisions.
