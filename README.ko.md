@@ -1,4 +1,4 @@
-<!-- Translated from README.md, SHA-256 fba379fc366f7f9ae545425d90648257c7a7d557c722453acdb23c4dbeaa9537 -->
+<!-- Translated from README.md, SHA-256 ef2cfec6124b722e2a8c3707d3e37f5553364d7edaa401d2eff06171b40f558e -->
 
 ![AI 코딩 에이전트가 터미널에서 A-1 명세의 stale-epoch 상황을 어떻게 처리할지 묻는 화면. 선택지 네 개를 보여 주지만 어느 것도 설명하지 않는다.](docs/images/banner.png)
 
@@ -44,7 +44,7 @@ Codex나 Claude 같은 코딩 에이전트에게 일을 맡기면 중간중간 �
 
 - Mac. GitHub App의 키를 macOS Keychain에 두기 때문에 Linux에서는 동작하지 않습니다. Mac에서 실행한 Linux 컨테이너도 마찬가지입니다
 - Python 3.11 이상, Xcode Command Line Tools, 이름과 이메일을 설정한 git
-- 자기 계정으로 로그인하고 `repo`와 `project` 권한을 준 [GitHub CLI](https://cli.github.com). GitHub Free로 충분합니다
+- 자기 계정으로 로그인하고 `repo`와 `project` 권한을 준 [GitHub CLI](https://cli.github.com)(`project`는 `gh auth refresh -s project`로 더합니다). GitHub Free로 충분합니다
 - 답을 자동으로 전달하려면 Mac 한 대에서 실행하는 Orca. 없으면 [몇 가지를 직접 합니다](docs/manual/ko/setup.md#orca-없이-쓰기)
 
 설치하면 이슈를 둘 비공개 저장소, 보드, 자기 GitHub App이 생깁니다. 쓸지 정하기 전에 다음을 알아 두세요.
@@ -64,7 +64,9 @@ Codex나 Claude 같은 코딩 에이전트에게 일을 맡기면 중간중간 �
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
 ```
 
-그다음 코딩 에이전트에게 아래와 같이 말합니다. 한국어로 "`<tool-dir>`에 있는 needs-human을 설치하려고 해. 그 폴더의 `skills/needs-human-setup/SKILL.md`를 읽고 따라 줘. 무엇이 바뀌는지, 내가 무엇을 정해야 하는지, 추천은 무엇인지부터 이야기하고, 내가 동의하기 전에는 아무것도 바꾸지 마."라고 해도 됩니다.
+다음으로 코딩 에이전트와 이야기할 세션을 고릅니다. 이 Mac에서 연 일반 세션(예: 터미널)이 가장 좋고, Orca 봇의 Home Chat에서도 처음부터 끝까지 설치할 수 있습니다. 봇의 다른 채팅에서는 하지 않습니다([이유](docs/manual/ko/install.md#어느-세션에서-할지)).
+
+그 세션에서 에이전트에게 아래와 같이 말합니다. 한국어로 "`<tool-dir>`에 있는 needs-human을 설치하려고 해. 그 폴더의 `skills/needs-human-setup/SKILL.md`를 읽고 따라 줘. 무엇이 바뀌는지, 내가 무엇을 정해야 하는지, 추천은 무엇인지부터 이야기하고, 내가 동의하기 전에는 아무것도 바꾸지 마."라고 해도 됩니다.
 
 ```text
 Help me install needs-human. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.

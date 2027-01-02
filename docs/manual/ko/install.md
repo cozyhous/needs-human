@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/install.md, SHA-256 13b70a2acaccebeabf5c223f7f57360d414714f85d72f8de77390dd945b42836 -->
+<!-- Translated from docs/manual/en/install.md, SHA-256 ed87856a3d4b814a3bd13ce3a62aaee4940ce6b92bd51620b951ccec7307230d -->
 
 # 명령으로 needs-human 설치하기
 
@@ -14,7 +14,7 @@
 ## 필요한 것
 
 - macOS와 Command Line Tools(`xcode-select --install`), Python 3.11 이상(예: Homebrew의 Python).
-- 오너로 로그인한 `gh`와 scope `repo`, `project`: `gh auth login`, 이어서 `gh auth refresh -s project`.
+- 오너로 로그인한 `gh`와 scope `repo`, `project`: `gh auth login`, 이어서 `gh auth refresh -s project`. 둘 다 터미널과 브라우저에서 확인을 받으므로 터미널 창을 열어 직접 실행합니다. 지금 있는 scope는 `gh auth status`로 봅니다.
 - 커밋에 쓸 이름과 이메일 주소를 설정한 `git`.
 - 답을 자동으로 전달하려면 Orca. 없으면 [운영 봇 없이 쓰기](#운영-봇-없이-쓰기)를 봅니다.
 - 첫 프로젝트의 에이전트가 일하는 폴더와 그 에이전트. Orca를 쓰면 그 에이전트의 터미널에 고정된 제목이 있어야 합니다.
@@ -32,7 +32,7 @@
 
 ## 에이전트와 함께 하기
 
-도구를 아직 clone하지 않았으면 clone하고 에이전트에게 맡깁니다. 에이전트는 이 문서를 따르는 스킬 `needs-human-setup`을 읽습니다.
+도구를 아직 clone하지 않았으면 clone하고, 일반 세션이나 봇의 Home Chat에서 에이전트에게 맡깁니다([어느 세션에서 할지](#어느-세션에서-할지)). 에이전트는 이 문서를 따르는 스킬 `needs-human-setup`을 읽습니다.
 
 ```bash
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
@@ -49,6 +49,27 @@ Begin with the talk: what it changes, what I have to decide, and what you recomm
 4. 그 뒤에도 단계마다 무엇이 바뀌는지 보여 주고 따로 동의를 받습니다. 전역 지침에 넣을 절은 따로 논의합니다. 에이전트가 지침 파일을 읽고 절과 맞지 않는 규칙을 보여 주며, 그 규칙을 마음대로 고치지 않습니다.
 
 직접 해야 하는 일이 나오면 에이전트가 어디를 눌러야 하는지 알려 줍니다. App의 키와 webhook URL은 에이전트에게 보여 주지 않습니다.
+
+[필요한 것](#필요한-것) 가운데 빠진 것이 있으면, 예를 들어 scope `project`가 없으면 에이전트가 실행할 명령을 알려 줍니다. 터미널 창에서 그 명령을 실행하고, 끝났다고 말한 뒤 같은 세션에서 이어 갑니다. `nhctl setup status`는 `install.sh`를 실행한 뒤에야 쓸 수 있고,
+여기서는 필요하지 않습니다. 그 세션이 이미 없으면 새 세션에서 위의 말을 다시 합니다. 요약에 동의하기 전까지는 에이전트가 아무것도 바꾸지 않습니다.
+
+### 어느 세션에서 할지
+
+needs-human을 설치할 이 Mac에서 연 세션이어야 합니다.
+
+| 세션 | 할 수 있는 것 |
+| --- | --- |
+| 터미널이나 Orca 워크스페이스에서 연 코딩 에이전트의 일반 세션 | 전부. 가장 권하는 방법입니다 |
+| Orca 봇의 Home Chat | 전부. 그 봇을 운영 봇으로 써도 됩니다 |
+| 운영 봇의 다른 채팅 | [6단계](#6-운영-봇과-자동화)의 `webhook`과 `automations`를 뺀 전부. 이 두 단계는 위의 두 세션 중 하나에서 합니다 |
+
+- **어느 세션에서든 직접 실행할 명령이 있습니다.** `gh auth login`, `gh auth refresh`, `nhctl setup app`, `nhctl setup import-key`는 채팅이 아니라 이 Mac에서 연 터미널 창에서 직접 실행합니다.
+- **운영 봇의 다른 채팅에서 하지 않는 이유:** webhook 자동화는 실행할 때마다 새 채팅을 열어야 합니다. 그런데 Orca의 도움말(`orca automations create --help`)에 따르면 Home Chat이 아닌 채팅에서 만든 자동화는 새 채팅이 아니라 만든 채팅에서 실행될 수 있습니다. `nhctl setup`도 이 명령을 쓰므로, 두 단계는 그럴 일이 없는 세션에서 합니다.
+  `nhctl setup`은 실행마다 새 채팅을 열도록 Orca에 요청합니다. 자동화를 만든 직후에는 어디에서 실행되고 결과가 어디로 가는지 확인하고, 하나라도 요청과 다르면 자동화를 끄고 단계를 멈춥니다. 그때는 위의 두 세션 중 하나에서 같은 단계를 다시 plan하고 apply합니다.
+- **운영 봇의 Home Chat에서 할 때 다른 점:** 1시간 점검과 답을 기다리는 세션의 점검이 이 채팅에서 실행됩니다. 그래서 두 점검을 켠 뒤에는 설치하는 대화 사이에 점검 메시지가 섞일 수 있습니다. 또 이 채팅의 에이전트가 바로 운영 봇입니다. [마지막 확인](#7-마지막-확인)에서 오너가 단 답은 이 채팅이 아니라
+  webhook으로 시작된 실행이 기록합니다.
+- **새로 만들 운영 봇은 아직 없어도 됩니다.** 6단계에서 만듭니다. 그때까지는 일반 세션이나 이미 있는 봇의 Home Chat에서 합니다.
+- **언제든 다른 세션에서 이어 갈 수 있습니다.** 1단계를 마친 뒤에는 어느 세션에서든 `nhctl setup status`가 끝난 단계와 다음 단계를 보여 줍니다. 남은 단계에 대해 정한 것은 대화에만 있으므로, 요약을 새 세션에 옮겨 줍니다.
 
 ## 명령의 동작
 
@@ -216,7 +237,7 @@ nhctl setup plan rules
 
 ## 6. 운영 봇과 자동화
 
-설정에 적은 이름으로 이 Mac의 Orca 앱에서 봇을 만듭니다. `orca automations trigger-options --bot <bot>`의 출력에 `webhook.call`이 있어야 하고, 봇이 `nhctl`, `gh`, `orca`를 실행할 수 있어야 합니다. 그다음:
+설정에 적은 이름으로 이 Mac의 Orca 앱에서 봇을 만듭니다. 이미 있는 봇을 쓰면 만들지 않아도 됩니다. `orca automations trigger-options --bot <bot>`의 출력에 `webhook.call`이 있어야 하고, 봇이 `nhctl`, `gh`, `orca`를 실행할 수 있어야 합니다. 그다음:
 
 ```bash
 nhctl setup plan bot

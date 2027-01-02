@@ -1,11 +1,13 @@
-<!-- Translated from docs/manual/en/watches.md, SHA-256 c61d36fae2241a5747d8e8d2caf0cf2a97229c57762654571da42579625a3244 -->
+<!-- Translated from docs/manual/en/watches.md, SHA-256 48445ba1ce0cb6e1169f4e8945dd7c747445ebf3ccb822f52afc90e6b5460beb -->
 
 # 1시간 점검과 감시
 
 운영 봇의 정기 점검이 무엇을 보는지, 결과를 어디에 남기는지, 선택 감시를 어떻게 켜는지 설명합니다. 1시간 점검 자체는 [setup.md의 10단계](setup.md#10-1시간-점검과-감시)나 `nhctl setup`으로 만듭니다.
 운영 봇이 없으면 해당하지 않습니다. 전체 문서는 [문서 목록](../../../README.ko.md#문서)에 있습니다.
 
-자리표시자(`<...>`)는 [setup.md](setup.md#자리표시자와-설정)에 설명이 있습니다. 이 문서의 명령을 실행하기 전에 터미널에서 아래 두 값을 정하고, `orca automations create`는 그 터미널이나 봇의 Home Chat에서 실행합니다([이유](setup.md#자동화-만들기)).
+자리표시자(`<...>`)는 [setup.md](setup.md#자리표시자와-설정)에 설명이 있습니다. `orca automations create`는 자기 터미널이나 일반 세션, 봇의 Home Chat에서 실행하고, 봇의 다른 채팅에서는 실행하지 않습니다([이유](install.md#어느-세션에서-할지)).
+
+이 문서의 명령을 실행하기 전에, 명령을 실행할 셸에서 아래 두 값을 정합니다. 새 셸을 열 때마다 다시 정합니다. 에이전트는 호출할 때마다 새 셸을 쓸 수 있습니다. 그때는 같은 호출 안에서 명령보다 위에, 한 줄에 하나씩 이 줄을 먼저 넣습니다. `$S`가 비어 있으면 자동화에 잘못된 경로가 들어가고 점검이 한 번도 실행되지 않습니다.
 
 ```bash
 T=<tool-dir>/skills/needs-human-operator/templates

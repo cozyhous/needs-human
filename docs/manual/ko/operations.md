@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/operations.md, SHA-256 ae65bcdfd1a2ddcf1c3a07b477deb4bc30f27a05c069aa8be3bcbc2f9695f02e -->
+<!-- Translated from docs/manual/en/operations.md, SHA-256 54875c1677662f5c37764b291aa9c5f6adde201a5e1abd81edf48d399e1359f8 -->
 
 # needs-human 운영하기
 
@@ -114,7 +114,7 @@ nhctl setup plan settings --set update.automatic=false
    - 다음 둘은 조건이 맞을 때만 이 설치의 것입니다. `~/.config/needs-human/instance` 파일은 `<instance-dir>`이 적혀 있을 때, `~/.local/bin/nhctl` 링크는 `<tool-dir>` 안을 가리킬 때입니다. 둘 다 확인합니다.
    - `~/.config/needs-human/setup.lock`은 이 사용자의 모든 설치가 함께 쓰는 파일이라 그대로 둡니다. 보통은 빈 파일이지만, 설치 명령을 쓰기 전부터 다른 용도로 있던 파일일 수도 있습니다.
    - 이 사용자에게 시험용 같은 다른 설치가 있으면 그 설정과 비교합니다. 둘이 함께 쓰는 폴더, Keychain 항목, 봇, 도구 폴더는 지우지 않습니다.
-2. 적어 둔 ID의 자동화를 Orca에서 지우고, App의 webhook 설정을 지웁니다. 봇은 이 용도로만 만들었을 때만 지웁니다.
+2. 적어 둔 ID의 자동화를 Orca에서 지우고, App의 webhook 설정을 지웁니다. 봇은 이 용도로만 만들었을 때만 지웁니다. 에이전트가 그 봇의 채팅에서 이 작업을 하고 있으면 봇은 맨 마지막에 지웁니다.
 3. 전역 지침에서 `<repo>`의 needs-human 절을 뺍니다. `nhctl setup plan rules`로 넣은 절은 `<!-- needs-human rules: <repo> -->` 줄부터
    `<!-- end of needs-human rules: <repo> -->` 줄까지입니다. 스킬 링크를 지웁니다: `<tool-dir>/skills/install.sh --uninstall`([setup.md 6단계](setup.md#6-스킬-설치)에서 `--source`를
    줬으면 똑같이 줍니다)

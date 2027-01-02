@@ -1,4 +1,4 @@
-<!-- Translated from docs/manual/en/setup.md, SHA-256 d7d7d3a3b612ad1d4f37c8eb2450b3ea4f1fbf404025d4160dc0e55baa3364ed -->
+<!-- Translated from docs/manual/en/setup.md, SHA-256 f1d8f45d8b828d071813cc290038be39963758b8c39065a877f32594d13c7745 -->
 
 # needs-human 처음 구성하기
 
@@ -576,10 +576,9 @@ Orca 설정의 GitHub 연결에 오너 계정과 `<repo>`를 추가합니다. �
 
 ### 자동화 만들기
 
-이 단계와 10단계의 `orca automations create`는 자기 터미널이나 봇의 Home Chat에서 실행합니다. 봇의 다른 채팅에서 만든 자동화는 `--runs-in new`를 주어도 그 채팅에서
-실행됩니다.
+이 단계와 10단계의 `orca automations create`는 자기 터미널이나 일반 세션, 봇의 Home Chat에서 실행합니다. 봇의 다른 채팅에서는 실행하지 않습니다([이유](install.md#어느-세션에서-할지)).
 
-`$T`는 7단계에서, `$S`는 10단계에서 정합니다. 새 터미널을 열었으면 다시 정합니다.
+`$T`는 7단계에서, `$S`는 10단계에서 정합니다. 새 터미널을 열었으면 다시 정합니다. 에이전트는 호출할 때마다 새 셸을 쓸 수 있습니다. 그때는 같은 호출 안에서 명령보다 위에, 한 줄에 하나씩 이 값을 먼저 정합니다.
 
 ```bash
 nhctl config render "$T/nh-webhook-prompt.md" --set ITEM="<항목>" > <instance-dir>/tmp/nh-webhook-prompt.md

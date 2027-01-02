@@ -12,7 +12,7 @@ is in [operations.md](operations.md), and how it all works together in [how-it-w
 ## What you need
 
 - macOS with the Command Line Tools (`xcode-select --install`), and Python 3.11 or newer, for example from Homebrew.
-- `gh`, logged in as the owner, with the scopes `repo` and `project`: `gh auth login`, then `gh auth refresh -s project`.
+- `gh`, logged in as the owner, with the scopes `repo` and `project`: `gh auth login`, then `gh auth refresh -s project`. Run both in a terminal window of your own, because they ask you there and in the browser. `gh auth status` shows the scopes.
 - `git` with your name and email address for commits.
 - Orca, when answers are to be delivered automatically. Without it, see [Without an operator bot](#without-an-operator-bot).
 - A folder in which the agent of your first project works, and that agent. With Orca: a terminal of that agent with a fixed title.
@@ -30,7 +30,7 @@ Decide before you start. With an agent you decide this together, and it proposes
 
 ## With an agent
 
-Clone the tool, if you have not done that yet, and tell an agent to go on. It reads the skill `needs-human-setup`, which follows this page:
+Clone the tool, if you have not done that yet, and tell an agent to go on, in an ordinary session or in the Home Chat of a bot ([In which session](#in-which-session)). It reads the skill `needs-human-setup`, which follows this page:
 
 ```bash
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
@@ -47,6 +47,27 @@ Begin with the talk: what it changes, what I have to decide, and what you recomm
 4. Each step still shows what it would change and waits for a yes of its own. The section for the global instructions gets a talk of its own: the agent reads your file, shows you rules that do not fit together with the section, and changes none of them by itself.
 
 The agent tells you where to click when something is yours to do. It must never see the key of the App or the webhook URL.
+
+When something from [What you need](#what-you-need) is missing, such as the scope `project`, the agent names the command for it. Run it in a terminal window, tell the agent that it is done, and go on in the same session. `nhctl setup status` cannot help before `install.sh` has run, and you do not need
+it for this. When that session is gone, give the text above to a new one. Before your yes to the summary, the agent has changed nothing.
+
+### In which session
+
+The agent has to run on this Mac.
+
+| Session | What can be done there |
+| --- | --- |
+| an ordinary session of a coding agent, in a terminal or in a workspace of Orca | everything. This is the best place |
+| the Home Chat of a bot in Orca | everything, also when this bot becomes the operator bot |
+| another chat of the operator bot | everything except the steps `webhook` and `automations` in [step 6](#6-the-operator-bot-and-its-automations). Do these two in one of the sessions above |
+
+- **Some commands are yours in every session.** Run `gh auth login`, `gh auth refresh`, `nhctl setup app` and `nhctl setup import-key` in a terminal window of your own on this Mac, not in the chat.
+- **Why not another chat of the operator bot:** every run of the webhook automation has to begin a new chat. According to the help of Orca (`orca automations create --help`), an automation can run in the chat in which it was made instead, when that is not the Home Chat. `nhctl setup` uses this command too, so do both steps where this cannot happen.
+  `nhctl setup` asks Orca for a new chat for each run. Right after making the automation, it looks where the automation runs and where the results go. When one of the two is not as asked, it turns the automation off and the step stops. Then plan and apply the same step again in one of the other sessions.
+- **What is different in the Home Chat of the operator bot:** the hourly check runs in this chat, and so does the check for waiting sessions. Once they are on, their messages can come between those of the installation. And the agent in this chat is the operator bot itself. In the [final check](#7-the-final-check), it leaves your answer to
+  the run that the webhook starts.
+- **A new operator bot does not have to exist yet.** You make it in step 6. Until then, use an ordinary session or the Home Chat of a bot that you have already.
+- **You can go on in another session at any time.** After step 1, `nhctl setup status` shows there what is done and what is next. What you have decided for later steps is only in the talk, so take the summary with you.
 
 ## How the commands work
 
@@ -213,7 +234,7 @@ nhctl setup plan rules
 
 ## 6. The operator bot and its automations
 
-Create the bot in the Orca app, with the name from the settings, on this Mac. `orca automations trigger-options --bot <bot>` has to list `webhook.call`, and the bot has to be able to run `nhctl`, `gh` and `orca`. Then:
+Create the bot in the Orca app, with the name from the settings, on this Mac, unless you use one that is there already. `orca automations trigger-options --bot <bot>` has to list `webhook.call`, and the bot has to be able to run `nhctl`, `gh` and `orca`. Then:
 
 ```bash
 nhctl setup plan bot

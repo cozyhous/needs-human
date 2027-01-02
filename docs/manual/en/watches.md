@@ -3,7 +3,9 @@
 What the regular checks of the operator bot look for, where they leave their results, and how to turn on the optional ones. The hourly check itself is made in [step 10 of setup.md](setup.md#10-the-hourly-check-and-the-watches) or by `nhctl setup`.
 None of this applies without an operator bot. All pages are in [the list of documents](../../../README.md#documents).
 
-The placeholders (`<...>`) are explained in [setup.md](setup.md#placeholders-and-settings). Before you follow the commands on this page, set these two in your terminal, and run `orca automations create` there or in the Home Chat of the bot ([why](setup.md#create-the-automation)):
+The placeholders (`<...>`) are explained in [setup.md](setup.md#placeholders-and-settings). Run `orca automations create` in your own terminal, in an ordinary session or in the Home Chat of the bot, not in another chat of the bot ([why](install.md#in-which-session)).
+
+Before you follow the commands on this page, set these two in the shell that runs them, and again in every new one. An agent may use a new shell for every call: then these lines stand in the same call, above the command, each on a line of its own. Without `$S`, an automation is made with a wrong path, and its check never runs.
 
 ```bash
 T=<tool-dir>/skills/needs-human-operator/templates

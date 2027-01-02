@@ -122,7 +122,7 @@ Check: `nhctl whoami` prints the right Agent ID in every workspace, and the issu
    - Two things belong to this installation only under a condition: the file `~/.config/needs-human/instance` when it names `<instance-dir>`, and the link `~/.local/bin/nhctl` when it leads into `<tool-dir>`. Look at both.
    - `~/.config/needs-human/setup.lock` belongs to all installations of this user together. Leave it: it takes no space, and setup may have found it there already, as a file of somebody else.
    - When this user has another installation, for example a trial, compare its settings with these. A folder, a Keychain item, a bot or a tool folder that both use stays.
-2. Delete these automations in Orca, by their IDs, and then the webhook settings of the App. Delete the bot only if you made it for this and nothing else.
+2. Delete these automations in Orca, by their IDs, and then the webhook settings of the App. Delete the bot only if you made it for this and nothing else. When an agent does these steps in a chat of this bot, delete the bot at the very end.
 3. Remove the needs-human section of `<repo>` from the global instructions. When `nhctl setup plan rules` wrote it, it is everything from the line `<!-- needs-human rules: <repo> -->` to the line
    `<!-- end of needs-human rules: <repo> -->`. Remove the links of the skills: `<tool-dir>/skills/install.sh --uninstall` (with the same `--source` as in [step 6 of setup.md](setup.md#6-installing-the-skills), if you
    used it)

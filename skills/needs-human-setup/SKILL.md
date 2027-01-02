@@ -31,11 +31,17 @@ commands exactly as printed.
   need a yes of their own, after the owner has looked at what the text names.
 - Do not do by hand what a step does (`gh repo create`, `gh label create`, `orca automations create` and so on). Setup would not know the result as its own.
 - Run `nhctl`, `gh` and `orca` outside of a sandbox. Inside of one, the Keychain, GitHub and Orca can look as if they were missing.
-- Install nothing without asking, also not Homebrew, Python or `gh`. `nhctl setup status system` says what is missing and how to get it.
+- Install nothing without asking, also not Homebrew, Python or `gh`. Before `install.sh` has run there is no `nhctl`: "What you need" in `docs/manual/en/install.md` has the commands then. After that, `nhctl setup status system` says what is missing and how to get it.
 
 ## Start
 
 Only look until the owner has agreed to the summary in [Decide together](#decide-together). Reading is fine. Make, change or install nothing before that.
+
+**First see whether this session is the right one** (`docs/manual/en/install.md`, "In which session"). It has to run on the Mac on which needs-human is to be installed. When there is an `orca` command, run `orca bot chats`:
+
+- It asks for a name with `--bot`: this is no chat of a bot. Everything can be done here.
+- The chat with `(this chat)` is called Home Chat: everything can be done here too, also when this bot becomes the operator bot.
+- It is another chat: if this bot becomes the operator bot, `webhook` and `automations` have to be done somewhere else. Say so in your first message, and propose to begin in an ordinary session or in the Home Chat, with the same text. When the owner wants to stay here, go on, and remind them before `webhook`.
 
 1. Begin with a short message: what needs-human is for (questions of agents become issues, the owner answers in one place, the answer is recorded), that you only look for now, and what you look at. Then do items 2 to 4 without waiting.
 2. Find the tool folder: a checkout of needs-human on the branch `release`, at a fixed path, outside of any other repository. This skill lies in it
@@ -95,7 +101,8 @@ settled. When the owner does not know, propose your recommendation and wait for 
   `<key>-main`. It goes into the summary. After the yes to that, the owner gives it in Orca, or you do after a yes of its own: `orca terminal rename --terminal <handle> --title "<title>"`
 
 Look whether these names are free: `gh repo view <owner>/<name>` and `ls -d <instance-dir>` find nothing. When something from `docs/manual/en/install.md`, "What you need", is missing, such as the scope `project`, the name and address of git
-or Python, put it into the summary. It comes first after the yes.
+or Python, put it into the summary. It comes first after the yes, and it is no reason to stop the talk. Give the owner the whole command, and say where to run it and how to go on. For the scope `project`: `gh auth refresh -s project` in a terminal window of their own,
+because it asks there and in the browser. They may do that at once. Then they come back to this session and say so, and you look with `gh auth status` whether `project` is among the scopes. When they have to stop here, tell them that nothing has been changed and that the same text begins the talk again in a new session.
 
 The owner may name more values, for a trial or because a name is taken. Use each one where it belongs. Do not ask for them otherwise:
 
@@ -135,7 +142,8 @@ A yes to the summary is not a yes to a step. Each step still shows its plan and 
 4. After the yes: the same command with `apply`, the same options, `--yes` and the ID.
 5. Look at what `apply` prints. Go on when the step is `done`. If it stopped in the middle, plan the same step again. It goes on where it was.
 
-`nhctl setup status` shows the whole list at any time, and `next` names the first step that is left.
+`nhctl setup status` shows the whole list at any time, and `next` names the first step that is left. When this talk was summarized, or the owner goes on in another session, read this skill again and begin at [Start](#start): it says whether `nhctl setup status` can be used already. `status` does not know what the owner has decided for the steps that are left:
+before they leave this session, give them the summary with what is still open.
 
 ## The steps
 
@@ -147,13 +155,13 @@ A yes to the summary is not a yes to a step. Each step still shows its plan and 
 | `labels`, `board`, `forms` | the default labels of GitHub stay. The owner may delete them |
 | `views` | the owner sorts All and Decisions on the page of the board, because no command can. Give them the clicks and the addresses from `status views`, also the last Save. Then the owner looks at the order of the tabs and at the columns: `confirm views` |
 | `workflows` | the owner turns off the built-in workflows on the page of the board: `confirm workflows`. Name each one that `status workflows` shows as on, and ask the owner to go through the whole page too, because that list may not be complete |
-| `app` | the owner runs `nhctl setup app` in their own terminal and says when it is done. Then you plan `app`, and the owner looks whether the App is private: `confirm app-private` |
+| `app` | the owner runs `nhctl setup app` in a terminal window of their own, not in this chat, and says when it is done. Then you plan `app`, and the owner looks whether the App is private: `confirm app-private` |
 | `installation` | the owner installs the App for the one repository. For a 404, ask first whether they clicked Save. When the App can use other repositories, never have them taken away: ask whether something works with it there, and if so, or if nobody is sure, do what `status` says: an App for this installation alone, but no other App once the present one has written an issue or a comment in the issue repository, or when nobody can be sure |
 | `watches` | if there is a list, go through it with the owner, entry by entry. What is on it is never reported again |
 | `skills` | a link with the same name that leads somewhere else stays. Show it |
 | `rules` | talk about it first: [The global instructions](#the-global-instructions) |
-| `bot` | the owner makes the bot in the Orca app |
-| `webhook`, `automations` | ask whether the owner wants the check for waiting sessions, and add `--with agent-wait` only after a yes. Say before that which sessions it reads and what it keeps (`docs/manual/en/install.md`, step 6). Run them in an ordinary terminal or session. In a chat of a bot, Orca would tie the automation to that chat. Say before `apply webhook` that each run of this automation also closes the chats of its earlier runs, an hour after they ended: their history stays, and a chat with another title is left alone. For `webhook` the owner copies the address from Orca to the page of the App: give them the name, the bot and the ID of the automation as `status` prints them, and say twice that the address is a secret. Then `confirm webhook` |
+| `bot` | the owner makes the bot in the Orca app, unless they have chosen one that is there already |
+| `webhook`, `automations` | ask whether the owner wants the check for waiting sessions, and add `--with agent-wait` only after a yes. Say before that which sessions it reads and what it keeps (`docs/manual/en/install.md`, step 6). Run them in an ordinary session or in the Home Chat of a bot, not in another chat of the operator bot: Orca may tie the webhook automation to that chat (`docs/manual/en/install.md`, "In which session"). Say before `apply webhook` that each run of this automation also closes the chats of its earlier runs, an hour after they ended: their history stays, and a chat with another title is left alone. For `webhook` the owner copies the address from Orca to the page of the App: give them the name, the bot and the ID of the automation as `status` prints them, and say twice that the address is a secret. Then `confirm webhook` |
 | `trial` | see below |
 
 ## The global instructions
@@ -196,8 +204,11 @@ The step `rules` changes how every agent of this user works, so it gets a talk o
 
 - Before the start, say what will happen: the webhook automation is turned on, an issue is filed, and the owner is mentioned in it. At the end the other automations are turned on.
 - After each `apply`, `status trial` says who has to do something. When it is the owner, tell them and wait for their word. When it is the bot, look again after a minute or
-  two. The scheduled check comes at the full hour. Do not ask again and again in between.
-- Do not record the answer of the owner yourself, and do not close the issue. The operator bot has to do it, or the check proves nothing.
+  two. Do not ask again and again in between.
+- The scheduled check comes at the full hour. Nothing wakes this session after it, and it may leave no message. So before you end your turn, ask the owner to write here after the full hour, for example "go on with the final check". Then look at `status trial`, and plan and apply what is left: only the last `apply` notes that the
+  check has passed.
+- Do not record the answer of the owner yourself, and do not close the issue. The operator bot has to do it, or the check proves nothing. This also holds when this session is the Home Chat of the operator bot: the webhook starts a run in a chat of its own, and that run does it.
+  The hourly check runs in the Home Chat, so do not keep a command running there while you wait for it.
 - A comment on the issue is no proof of a delivery. Ask the owner whether the message with this issue and this answer is in the session of the agent, and which run in Orca sent
   it. Then `confirm delivery --run <ID>`.
 - If something fails and the owner does not want to go on now, cancel the trial: `nhctl setup plan trial --cancel`, and after a yes `nhctl setup apply trial --cancel --yes --plan <ID>`. The plan alone turns nothing

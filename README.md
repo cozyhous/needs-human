@@ -42,7 +42,7 @@ You need:
 
 - a Mac. The key of the GitHub App is kept in the macOS Keychain, so Linux does not work, also not in a container on a Mac
 - Python 3.11 or newer, the Command Line Tools of Xcode, and git with your name and email address
-- [GitHub CLI](https://cli.github.com) with your login and the scopes `repo` and `project`. GitHub Free is enough
+- [GitHub CLI](https://cli.github.com) with your login and the scopes `repo` and `project` (`gh auth refresh -s project` adds the second one). GitHub Free is enough
 - Orca on one Mac, only if answers are to be delivered automatically. Without it you [do some things yourself](docs/manual/en/setup.md#without-orca)
 
 The installation makes a private repository for the issues, a board and a GitHub App of your own. Know this before you decide:
@@ -62,7 +62,9 @@ Get the tool. `<tool-dir>` is the absolute path of a new folder that is not insi
 gh repo clone cozyhous/needs-human <tool-dir> -- --branch release
 ```
 
-Then tell your coding agent:
+Next, choose the session of your coding agent. An ordinary session on this Mac is best, for example in a terminal. The Home Chat of an Orca bot works too, from the beginning to the end, but do not use another chat of a bot ([why](docs/manual/en/install.md#in-which-session)).
+
+Then tell the agent:
 
 ```text
 Help me install needs-human. The tool is in <tool-dir>. Read skills/needs-human-setup/SKILL.md there and follow it.

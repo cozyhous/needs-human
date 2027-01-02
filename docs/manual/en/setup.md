@@ -590,10 +590,9 @@ that matter. So the App sends the issue events directly to an address of an Orca
 
 ### Create the automation
 
-Run `orca automations create` in this step and in step 10 in your own terminal or in the Home Chat of the bot. An automation that is made in another chat of the
-bot runs in that chat, in spite of `--runs-in new`.
+Run `orca automations create` in this step and in step 10 in your own terminal, in an ordinary session or in the Home Chat of the bot, not in another chat of the bot ([why](install.md#in-which-session)).
 
-`$T` was set in step 7, and step 10 sets `$S`. Set them again when you open a new terminal.
+`$T` was set in step 7, and step 10 sets `$S`. Set them again when you open a new terminal. An agent may use a new shell for every call: then the lines that set them stand in the same call, above the command, each on a line of its own.
 
 ```bash
 nhctl config render "$T/nh-webhook-prompt.md" --set ITEM="<item>" > <instance-dir>/tmp/nh-webhook-prompt.md
